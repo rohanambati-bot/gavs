@@ -1,0 +1,37 @@
+import { expect, test } from "@playwright/test";
+
+test("owner pages send a logged-out visitor to the login screen", async ({ page }) => {
+  await page.goto("/jobs");
+  await expect(page).toHaveURL(/\/login\?next=%2Fjobs/);
+  await expect(page.getByRole("heading", { name: "Open your bahi" })).toBeVisible();
+});
+
+test("a wrong passcode is refused with a clear message", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Passcode").fill("0000");
+  await page.getByRole("button", { name: "Open" }).click();
+  await expect(page.getByText(/shop or passcode is wrong/i)).toBeVisible();
+});
+
+test("a made-up parchi link shows nothing", async ({ page }) => {
+  await page.goto("/p/this-is-not-a-real-token");
+  await expect(page.getByText(/not valid/)).toBeVisible();
+});
+
+test("security headers on pages and the API", async ({ request }) => {
+  const pageRes = await request.get("/login");
+  expect(pageRes.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(pageRes.headers()["x-frame-options"]).toBe("DENY");
+  expect(pageRes.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(pageRes.headers()["x-powered-by"]).toBeUndefined();
+  const apiRes = await request.get("/api/today");
+  expect(apiRes.status()).toBe(401);
+  expect(apiRes.headers()["x-content-type-options"]).toBe("nosniff");
+});
+
+test("the login redirect never sends you to another site", async ({ page }) => {
+  await page.goto("/login?next=//evil.example");
+  await page.getByLabel("Passcode").fill("2026");
+  await page.getByRole("button", { name: "Open" }).click();
+  await expect(page).toHaveURL("http://localhost:3100/");
+});

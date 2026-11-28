@@ -1,0 +1,272 @@
+"""Read models: what each screen needs, shaped once on the server.
+
+Owner views carry everything. Karigar views (parchi, portal) carry only his own job facts.
+Work-record views carry totals only: no shop names, gold values or rupee amounts.
+"""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from typing import Any
+
+from sqlalchemy import Connection, and_, select
+
+from app.context import AppContext
+from app.db import calls, events, jobs, karigars, messages
+from app.domain.job import (
+    Status,
+    awaiting_confirmation,
+    gold_held_mg,
+    issued_gross_mg,
+    owed_paise,
+    paid_paise,
+    pending_due_proposal,
+)
+from app.domain.units import receipt_code
+from app.services.directory import display_name, latest_rates
+from app.services.links import parchi_url, portal_url
+
+
+def _fine_mg(state: dict) -> int:
+    return sum(i["gross_mg"] * i["fineness"] for i in state["issues"]) // 1000
+
+
+def flags(state: dict, today: date) -> list[str]:
+    out = []
+    due = date.fromisoformat(state["due_date"])
+    open_ = state["closed_seq"] is None
+    if awaiting_confirmation(state):
+        out.append("not_confirmed")
+    if state["status"] == Status.DISPUTED:
+        out.append("disputed")
+    if open_ and due < today:
+        out.append("overdue")
+    elif open_ and due == today:
+        out.append("due_today")
+    elif open_ and due == today + timedelta(days=1):
+        out.append("due_tomorrow")
+    prop = pending_due_proposal(state)
+    if prop:
+        out.append("date_change_pending")
+        if prop.get("risk"):
+            out.append("occasion_risk")
+    if state.get("loss") and state["loss"]["verdict"] == "red" and state["status"] == Status.LOSS_CHECKED:
+        out.append("loss_red")
+    st = state.get("settlement")
+    if st and st.get("dispute") and state["status"] == Status.LOSS_CHECKED:
+        out.append("settlement_disputed")
+    if st and state["status"] == Status.LOSS_CHECKED and st["approvals"]["owner"] and not st["approvals"]["karigar"]:
+        out.append("waiting_karigar_settlement")
+    if any(p.get("dispute") for p in state["payments"]):
+        out.append("payment_disputed")
+    if state["problems"] and open_:
+        out.append("problem_reported")
+    if state["callbacks"] and open_:
+        out.append("callback_requested")
+    return out
+
+
+def job_card(state: dict, karigar: dict | None, today: date) -> dict[str, Any]:
+    return {
+        "id": state["job_id"], "job_no": state["job_no"], "item": state["item"], "karat": state["karat"],
+        "fineness": state["fineness"], "status": state["status"], "due_date": state["due_date"],
+        "issued_mg": issued_gross_mg(state), "fine_mg": _fine_mg(state), "wastage_bp": state["wastage_bp"],
+        "labour_paise": state["labour_paise"], "gold_held_mg": gold_held_mg(state),
+        "owed_paise": owed_paise(state), "verdict": (state.get("loss") or {}).get("verdict"),
+        "excess_mg": (state.get("loss") or {}).get("excess_mg"),
+        "karigar": {"id": state["karigar_id"], "name": display_name(karigar)},
+        "flags": flags(state, today), "occasion": state.get("occasion"), "updated_at": state["last_at"],
+    }
+
+
+def _event_view(e: dict) -> dict[str, Any]:
+    return {"seq": e["seq"], "type": e["type"], "actor": e["actor"], "channel": e["channel"],
+            "created_at": e["created_at"], "payload": e["payload"], "receipt_code": receipt_code(e["hash"])}
+
+
+def job_detail(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, Any]:
+    state = job_row["state"]
+    k = conn.execute(select(karigars).where(karigars.c.id == state["karigar_id"])).mappings().first()
+    evs = conn.execute(select(events).where(events.c.job_id == state["job_id"]).order_by(events.c.seq)).mappings()
+    call_rows = conn.execute(select(calls).where(calls.c.job_id == state["job_id"]).order_by(calls.c.created_at))
+    msg_rows = conn.execute(select(messages.c.id, messages.c.kind, messages.c.status, messages.c.direction,
+                                   messages.c.created_at, messages.c.error, messages.c.to_role)
+                            .where(messages.c.job_id == state["job_id"]).order_by(messages.c.created_at))
+    return {
+        **job_card(state, dict(k) if k else None, ctx.clock.today()),
+        "karigar": {"id": state["karigar_id"], "name": display_name(k), "phone": k["phone"] if k else None,
+                    "language": k["language"] if k else None},
+        "state": state,
+        "timeline": [_event_view(dict(e)) for e in evs],
+        "calls": [_call_view(dict(c)) for c in call_rows.mappings()],
+        "messages": [dict(m) for m in msg_rows.mappings()],
+        "parchi_url": parchi_url(ctx.settings, state["job_id"]),
+        "paid_paise": paid_paise(state),
+    }
+
+
+def _call_view(c: dict) -> dict[str, Any]:
+    return {k: c[k] for k in ("id", "direction", "purpose", "transport", "status", "transcript", "summary",
+                              "outcome", "created_at", "started_at", "ended_at", "attempt_date")}
+
+
+def parchi_view(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, Any]:
+    """What the karigar (or a judge playing him) sees on the parchi link."""
+    state = job_row["state"]
+    k = conn.execute(select(karigars).where(karigars.c.id == state["karigar_id"])).mappings().first()
+    from app.services.directory import get_shop
+
+    shop = get_shop(conn, state["shop_id"])
+    evs = [dict(e) for e in conn.execute(select(events).where(events.c.job_id == state["job_id"])
+                                         .order_by(events.c.seq)).mappings()]
+    by_seq = {e["seq"]: e for e in evs}
+    version = by_seq.get(state["version_seq"])
+    confirmed = by_seq.get(state["confirmations"][-1]["seq"]) if state["confirmations"] else None
+    st = state.get("settlement")
+    all_owed = karigar_dues(conn, state["karigar_id"])
+    return {
+        "shop": {"name": shop["name"], "name_local": shop["name_local"]},
+        "karigar": {"name": display_name(k), "name_local": k["name_local"] if k else None,
+                    "language": k["language"] if k else "hi"},
+        "job": {
+            "job_no": state["job_no"], "item": state["item"], "karat": state["karat"], "fineness": state["fineness"],
+            "issues": [{"kind": i["kind"], "gross_mg": i["gross_mg"], "fineness": i["fineness"]}
+                       for i in state["issues"]],
+            "issued_mg": issued_gross_mg(state), "fine_mg": _fine_mg(state), "wastage_bp": state["wastage_bp"],
+            "labour_paise": state["labour_paise"], "due_date": state["due_date"], "status": state["status"],
+            "issued_at": state["issued_at"],
+        },
+        "version_seq": state["version_seq"],
+        "receipt": {"id": f"HGH-{state['job_no']:04d}-{state['version_seq']}",
+                    "code": receipt_code(version["hash"]) if version else None},
+        "owner_side": {"at": version["created_at"] if version else None},
+        "karigar_side": {
+            "confirmed": state["status"] != Status.ISSUED and state["status"] != Status.DISPUTED
+                         and state["confirmed_seq"] is not None,
+            "at": confirmed["created_at"] if confirmed else None,
+            "code": receipt_code(confirmed["hash"]) if confirmed else None,
+            "channel": confirmed["channel"] if confirmed else None,
+        },
+        "disputes": [{"text": d["text"], "at": d["at"], "resolved": d["resolved_by_seq"] is not None}
+                     for d in state["disputes"]],
+        "returns": [{k2: r[k2] for k2 in ("return_no", "piece_mg", "stones_mg", "scrap_mg", "dust_mg")}
+                    for r in state["returns"]],
+        "loss": _karigar_loss(state),
+        "settlement": None if not st else {
+            "seq": st["seq"], "option": st["option"], "adjust_paise": st["adjust_paise"],
+            "gold_back_mg": st["gold_back_mg"], "owner_approved": bool(st["approvals"]["owner"]),
+            "karigar_approved": bool(st["approvals"]["karigar"]), "disputed": st["dispute"] is not None,
+            "owed_after_paise": state["labour_paise"] + st["adjust_paise"],
+        },
+        "payments": [{"seq": p["seq"], "amount_paise": p["amount_paise"], "date": p["date"], "method": p["method"],
+                      "disputed": p["dispute"] is not None} for p in state["payments"]],
+        "owed_paise": owed_paise(state),
+        "total_owed_paise": all_owed["total_paise"],
+        "can_confirm": state["status"] == Status.ISSUED,
+        "can_settle": bool(st) and state["status"] == Status.LOSS_CHECKED and not st["approvals"]["karigar"]
+                      and st["dispute"] is None,
+        "demo": ctx.settings.demo_mode,
+    }
+
+
+def _karigar_loss(state: dict) -> dict | None:
+    loss = state.get("loss")
+    if not loss:
+        return None
+    keep = ("issued_mg", "returned_mg", "piece_net_mg", "scrap_mg", "dust_mg", "actual_loss_mg", "agreed_wastage_mg",
+            "excess_mg", "excess_value_paise", "rate_paise_per_g", "rate_karat", "rate_date", "rate_source", "verdict",
+            "dust_unrefined", "basis")
+    return {k: loss[k] for k in keep if k in loss}
+
+
+def karigar_dues(conn: Connection, karigar_id: str) -> dict[str, Any]:
+    rows = conn.execute(select(jobs.c.state).where(jobs.c.karigar_id == karigar_id)).all()
+    lines, total, held, pending_labour = [], 0, 0, 0
+    for (state,) in rows:
+        owed = owed_paise(state)
+        held += gold_held_mg(state)
+        if owed is None:
+            if state["status"] != Status.PAID:
+                pending_labour += state["labour_paise"]
+            continue
+        if owed > 0:
+            total += owed
+            lines.append({"job_id": state["job_id"], "job_no": state["job_no"], "owed_paise": owed,
+                          "since": state["settled_at"]})
+    return {"total_paise": total, "lines": sorted(lines, key=lambda x: x["job_no"]), "gold_held_mg": held,
+            "labour_pending_settlement_paise": pending_labour}
+
+
+def karigar_summary(ctx: AppContext, conn: Connection, k: dict) -> dict[str, Any]:
+    dues = karigar_dues(conn, k["id"])
+    open_jobs = conn.execute(select(jobs.c.state).where(and_(jobs.c.karigar_id == k["id"]))).all()
+    open_count = sum(1 for (s,) in open_jobs if s["closed_seq"] is None)
+    return {
+        "id": k["id"], "name": k["name"], "name_local": k["name_local"], "phone": k["phone"],
+        "language": k["language"], "calls_consent": bool(k["calls_consent_at"]),
+        "calls_consent_at": k["calls_consent_at"], "erased": bool(k["erased_at"]), "created_at": k["created_at"],
+        "owed_paise": dues["total_paise"], "gold_held_mg": dues["gold_held_mg"], "open_jobs": open_count,
+        "portal_url": portal_url(ctx.settings, k["id"]) if not k["erased_at"] else None,
+    }
+
+
+def today_view(ctx: AppContext, conn: Connection, shop_id: str) -> dict[str, Any]:
+    today = ctx.clock.today()
+    month_start = today.replace(day=1).isoformat()
+    rows = conn.execute(select(jobs.c.state).where(jobs.c.shop_id == shop_id)).all()
+    ks = {r["id"]: dict(r) for r in conn.execute(select(karigars).where(karigars.c.shop_id == shop_id)).mappings()}
+    rates = {r["karat"]: r for r in latest_rates(conn, shop_id, today.isoformat())}
+    cards = []
+    issued_month_mg = held_mg = held_value = owed_total = 0
+    for (state,) in rows:
+        card = job_card(state, ks.get(state["karigar_id"]), today)
+        cards.append(card)
+        for i in state["issues"]:
+            ev_day = state["issued_at"][:10] if i["kind"] == "issue" else state["last_at"][:10]
+            if ev_day >= month_start:
+                issued_month_mg += i["gross_mg"]
+        h = gold_held_mg(state)
+        held_mg += h
+        rate = rates.get(state["karat"])
+        if rate:
+            held_value += h * rate["paise_per_g"] // 1000
+        if card["owed_paise"]:
+            owed_total += card["owed_paise"]
+
+    def having(flag):
+        return [c for c in cards if flag in c["flags"]]
+
+    open_cards = sorted((c for c in cards if c["status"] in (Status.ISSUED, Status.CONFIRMED, Status.DISPUTED)),
+                        key=lambda c: c["due_date"])
+    red_flags = [c for c in cards if {"loss_red", "disputed", "settlement_disputed", "payment_disputed",
+                                       "occasion_risk", "problem_reported", "overdue"} & set(c["flags"])]
+    return {
+        "today": today.isoformat(),
+        "local_hour": ctx.clock.local_now().hour,
+        "clock_offset_s": ctx.clock.offset_s,
+        "totals": {"issued_this_month_mg": issued_month_mg, "with_karigars_mg": held_mg,
+                   "with_karigars_value_paise": held_value, "owed_to_karigars_paise": owed_total},
+        "due_today": having("due_today"),
+        "due_tomorrow": having("due_tomorrow"),
+        "awaiting_confirmation": having("not_confirmed"),
+        "awaiting_settlement": [c for c in cards if c["status"] in (Status.RETURNED, Status.LOSS_CHECKED)],
+        "date_changes": having("date_change_pending"),
+        "red_flags": red_flags,
+        "open_jobs": open_cards,
+        "recent": sorted(cards, key=lambda c: c["updated_at"] or "", reverse=True)[:8],
+        "rates": [{"karat": r["karat"], "paise_per_g": r["paise_per_g"], "date": r["date"], "source": r["source"]}
+                  for r in rates.values()],
+    }
+
+
+def list_jobs(ctx: AppContext, conn: Connection, shop_id: str, *, status: str | None = None,
+              karigar_id: str | None = None) -> list[dict[str, Any]]:
+    q = select(jobs.c.state).where(jobs.c.shop_id == shop_id)
+    if status:
+        q = q.where(jobs.c.status == status)
+    if karigar_id:
+        q = q.where(jobs.c.karigar_id == karigar_id)
+    ks = {r["id"]: dict(r) for r in conn.execute(select(karigars).where(karigars.c.shop_id == shop_id)).mappings()}
+    today = ctx.clock.today()
+    cards = [job_card(s, ks.get(s["karigar_id"]), today) for (s,) in conn.execute(q).all()]
+    return sorted(cards, key=lambda c: c["job_no"], reverse=True)

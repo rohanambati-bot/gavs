@@ -1,0 +1,140 @@
+"""Settings, read from the environment (or backend/.env). Every integration is optional:
+without keys the app runs on clearly labelled simulators so the whole story still works."""
+
+from __future__ import annotations
+
+import secrets
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Literal
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_env: Literal["dev", "test", "prod"] = "dev"
+    demo_mode: bool = True
+    secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
+    timezone: str = "Asia/Kolkata"
+
+    database_url: str = f"sqlite:///{BACKEND_DIR / 'data' / 'hgh.db'}"
+    # Optional elevated connection used only by Demo controls (tamper demo and reset) on Postgres.
+    database_admin_url: str | None = None
+
+    public_web_url: str = "http://localhost:3000"
+    public_api_url: str = "http://localhost:8000"
+    # Comma-separated in the environment: CORS_ORIGINS=https://a.example,https://b.example
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    session_cookie_secure: bool = False
+    session_max_age_s: int = 60 * 60 * 24 * 14
+
+    storage_dir: Path = BACKEND_DIR / "data" / "uploads"
+    backup_dir: Path = BACKEND_DIR / "data" / "backups"
+    max_upload_bytes: int = 8 * 1024 * 1024
+
+    # Sarvam (speech). Model names change often: keep them in config.
+    sarvam_api_key: str | None = None
+    sarvam_base_url: str = "https://api.sarvam.ai"
+    sarvam_stt_model: str = "saaras:v4"
+    sarvam_stt_mode: str | None = "codemix"
+    sarvam_stt_realtime_model: str = "saaras:v3-realtime"
+    sarvam_tts_model: str = "bulbul:v3"
+    sarvam_tts_speaker: str | None = None
+    sarvam_timeout_s: float = 20.0
+
+    # Gemini (reasoning, extraction, vision). A second key is a quota fallback.
+    gemini_api_key: str | None = None
+    gemini_api_key_secondary: str | None = None
+    gemini_model: str = "gemini-flash-latest"
+    gemini_fast_model: str = "gemini-flash-lite-latest"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    gemini_timeout_s: float = 20.0
+
+    # WhatsApp: "simulator" keeps messages in the database and shows them on the demo phone.
+    whatsapp_provider: Literal["simulator", "meta"] = "simulator"
+    meta_wa_token: str | None = None
+    meta_wa_phone_number_id: str | None = None
+    meta_wa_app_secret: str | None = None
+    meta_wa_verify_token: str | None = None
+    meta_graph_version: str = "v21.0"
+    meta_wa_template_name: str | None = None  # used outside the 24-hour window
+    meta_wa_template_lang: str = "hi"
+
+    # Phone calls: "browser" rings the demo phone page; "plivo" places a real call.
+    telephony_provider: Literal["browser", "plivo"] = "browser"
+    plivo_auth_id: str | None = None
+    plivo_auth_token: str | None = None
+    plivo_number: str | None = None
+
+    # Agent guardrails
+    call_hours_start: int = 9
+    call_hours_end: int = 20
+    call_max_attempts_per_day: int = 2
+    unconfirmed_reminder_hours: int = 2
+    unpaid_nudge_days: int = 3
+    scheduler_interval_s: int = 60
+    scheduler_enabled: bool = True
+
+    rate_limit_per_minute: int = 30
+    login_rate_limit_per_minute: int = 10
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _split_origins(cls, v):
+        if isinstance(v, str):
+            return [o.strip() for o in v.split(",") if o.strip()]
+        return v
+
+    @model_validator(mode="after")
+    def _stable_dev_secret(self):
+        # Parchi links are derived from the secret, so a dev secret must survive restarts.
+        if "secret_key" not in self.model_fields_set and self.app_env == "dev":
+            path = BACKEND_DIR / "data" / "secret.key"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.exists():
+                path.write_text(secrets.token_urlsafe(32))
+                path.chmod(0o600)
+            self.secret_key = path.read_text().strip()
+        return self
+
+    @model_validator(mode="after")
+    def _prod_safety(self):
+        if self.app_env == "prod":
+            if self.demo_mode:
+                raise ValueError("DEMO_MODE must be false in prod")
+            if len(self.secret_key) < 32:
+                raise ValueError("SECRET_KEY must be set (32+ chars) in prod")
+            if not self.session_cookie_secure:
+                raise ValueError("SESSION_COOKIE_SECURE must be true in prod")
+        if self.whatsapp_provider == "meta":
+            missing = [k for k in ("meta_wa_token", "meta_wa_phone_number_id", "meta_wa_app_secret",
+                                   "meta_wa_verify_token") if not getattr(self, k)]
+            if missing:
+                raise ValueError(f"WHATSAPP_PROVIDER=meta needs {', '.join(m.upper() for m in missing)}")
+        if self.telephony_provider == "plivo":
+            missing = [k for k in ("plivo_auth_id", "plivo_auth_token", "plivo_number") if not getattr(self, k)]
+            if missing:
+                raise ValueError(f"TELEPHONY_PROVIDER=plivo needs {', '.join(m.upper() for m in missing)}")
+        return self
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+    @property
+    def sarvam_enabled(self) -> bool:
+        return bool(self.sarvam_api_key)
+
+    @property
+    def gemini_enabled(self) -> bool:
+        return bool(self.gemini_api_key)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

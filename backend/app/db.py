@@ -1,0 +1,290 @@
+"""Database schema and engine.
+
+One append-only `events` table is the real record. Everything else is either a summary rebuilt
+from it (`jobs`), personal data kept apart so it can be erased (`karigars`), or operational
+state that is not part of the record (messages, calls, links, settings).
+
+Events never hold names or phone numbers, only ids, weights, money and times. That is what lets
+a karigar's personal details be erased without breaking the chain.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Column,
+    Engine,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    PrimaryKeyConstraint,
+    String,
+    Table,
+    Text,
+    UniqueConstraint,
+    create_engine,
+    event,
+    text,
+)
+
+metadata = MetaData()
+
+shops = Table(
+    "shops", metadata,
+    Column("id", String(40), primary_key=True),
+    Column("name", String(120), nullable=False),
+    Column("name_local", String(120)),
+    Column("owner_name", String(120)),
+    Column("owner_phone", String(20)),
+    Column("language", String(8), nullable=False, default="hi"),
+    Column("passcode_hash", String(200), nullable=False),
+    Column("loss_tolerance_mg", Integer, nullable=False, default=20),
+    Column("created_at", String(32), nullable=False),
+)
+
+karigars = Table(
+    "karigars", metadata,
+    Column("id", String(40), primary_key=True),
+    Column("shop_id", String(40), ForeignKey("shops.id"), nullable=False),
+    Column("name", String(120)),
+    Column("name_local", String(120)),
+    Column("phone", String(20)),
+    Column("language", String(8), nullable=False, default="hi"),
+    Column("calls_consent_at", String(32)),
+    Column("data_consent_at", String(32)),
+    Column("portal_token_hash", String(64), unique=True),
+    Column("last_inbound_at", String(32)),
+    Column("created_at", String(32), nullable=False),
+    Column("erased_at", String(32)),
+    UniqueConstraint("shop_id", "phone", name="uq_karigar_phone"),
+)
+
+jobs = Table(
+    "jobs", metadata,
+    Column("id", String(40), primary_key=True),
+    Column("shop_id", String(40), ForeignKey("shops.id"), nullable=False),
+    Column("karigar_id", String(40), ForeignKey("karigars.id"), nullable=False),
+    Column("job_no", Integer, nullable=False),
+    Column("status", String(20), nullable=False),
+    Column("due_date", String(10), nullable=False),
+    Column("issued_mg", BigInteger, nullable=False),
+    Column("state", JSON, nullable=False),
+    Column("parchi_token_hash", String(64), unique=True, nullable=False),
+    Column("last_seq", BigInteger, nullable=False),
+    Column("updated_at", String(32), nullable=False),
+    UniqueConstraint("shop_id", "job_no", name="uq_job_no"),
+    Index("ix_jobs_shop_status", "shop_id", "status"),
+    Index("ix_jobs_karigar", "karigar_id"),
+)
+
+events = Table(
+    "events", metadata,
+    Column("shop_id", String(40), ForeignKey("shops.id"), nullable=False),
+    Column("seq", BigInteger, nullable=False),
+    Column("job_id", String(40)),
+    Column("karigar_id", String(40)),
+    Column("type", String(40), nullable=False),
+    Column("payload", JSON, nullable=False),
+    Column("actor", String(20), nullable=False),
+    Column("channel", String(20), nullable=False),
+    Column("created_at", String(32), nullable=False),
+    Column("prev_hash", String(64), nullable=False),
+    Column("hash", String(64), nullable=False),
+    PrimaryKeyConstraint("shop_id", "seq", name="pk_events"),
+    UniqueConstraint("shop_id", "prev_hash", name="uq_events_prev"),  # no forks in the chain
+    Index("ix_events_job", "job_id", "seq"),
+    Index("ix_events_hash8", "hash"),
+)
+
+gold_rates = Table(
+    "gold_rates", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("shop_id", String(40), ForeignKey("shops.id"), nullable=False),
+    Column("date", String(10), nullable=False),
+    Column("karat", Integer, nullable=False),
+    Column("paise_per_g", BigInteger, nullable=False),
+    Column("source", String(80), nullable=False),
+    Column("created_at", String(32), nullable=False),
+    UniqueConstraint("shop_id", "date", "karat", name="uq_rate_day"),
+)
+
+calls = Table(
+    "calls", metadata,
+    Column("id", String(40), primary_key=True),
+    Column("shop_id", String(40), ForeignKey("shops.id"), nullable=False),
+    Column("job_id", String(40)),
+    Column("karigar_id", String(40)),
+    Column("direction", String(10), nullable=False),  # outbound | inbound
+    Column("purpose", String(30), nullable=False),  # due_tomorrow | overdue | unconfirmed | inbound
+    Column("transport", String(20), nullable=False),  # browser | plivo
+    Column("status", String(20), nullable=False),  # ringing | in_progress | completed | no_answer | failed
+    Column("token_hash", String(64), unique=True),
+    Column("provider_call_id", String(80)),
+    Column("attempt_date", String(10), nullable=False),
+    Column("transcript", JSON, nullable=False, default=list),
+    Column("state", JSON),  # dialogue state, so any transport can resume the call
+    Column("summary", Text),
+    Column("outcome", JSON),
+    Column("audio_url", String(300)),
+    Column("created_at", String(32), nullable=False),
+    Column("started_at", String(32)),
+    Column("ended_at", String(32)),
+    Index("ix_calls_job", "job_id"),
+)
+
+messages = Table(
+    "messages", metadata,
+    Column("id", String(40), primary_key=True),
+    Column("shop_id", String(40), ForeignKey("shops.id"), nullable=False),
+    Column("karigar_id", String(40)),
+    Column("to_role", String(10), nullable=False),  # karigar | owner
+    Column("direction", String(4), nullable=False),  # out | in
+    Column("kind", String(30), nullable=False),
+    Column("body", Text, nullable=False),
+    Column("buttons", JSON),
+    Column("link", String(300)),
+    Column("job_id", String(40)),
+    Column("event_seq", BigInteger),
+    Column("receipt_code", String(9)),
+    Column("provider", String(20), nullable=False),
+    Column("provider_message_id", String(120)),
+    Column("status", String(20), nullable=False),  # queued | sent | delivered | read | failed | window_closed
+    Column("error", Text),
+    Column("created_at", String(32), nullable=False),
+    Index("ix_messages_karigar", "karigar_id", "created_at"),
+    Index("ix_messages_provider_id", "provider_message_id"),
+)
+
+conversation_state = Table(
+    "conversation_state", metadata,
+    Column("karigar_id", String(40), primary_key=True),
+    Column("kind", String(30), nullable=False),
+    Column("data", JSON, nullable=False),
+    Column("expires_at", String(32), nullable=False),
+)
+
+share_links = Table(
+    "share_links", metadata,
+    Column("id", String(40), primary_key=True),
+    Column("karigar_id", String(40), ForeignKey("karigars.id"), nullable=False),
+    Column("token_hash", String(64), unique=True, nullable=False),
+    Column("created_at", String(32), nullable=False),
+    Column("expires_at", String(32), nullable=False),
+    Column("revoked_at", String(32)),
+)
+
+anchors = Table(
+    "anchors", metadata,
+    Column("shop_id", String(40), ForeignKey("shops.id"), nullable=False),
+    Column("day", String(10), nullable=False),
+    Column("seq", BigInteger, nullable=False),
+    Column("hash", String(64), nullable=False),
+    Column("sent_at", String(32), nullable=False),
+    PrimaryKeyConstraint("shop_id", "day", name="pk_anchors"),
+)
+
+uploads = Table(
+    "uploads", metadata,
+    Column("id", String(40), primary_key=True),
+    Column("shop_id", String(40), ForeignKey("shops.id"), nullable=False),
+    Column("kind", String(20), nullable=False),  # scale_photo | voice_note | call_audio
+    Column("content_type", String(80), nullable=False),
+    Column("path", String(300), nullable=False),
+    Column("sha256", String(64), nullable=False),
+    Column("size", Integer, nullable=False),
+    Column("reading", JSON),
+    Column("created_at", String(32), nullable=False),
+)
+
+app_settings = Table(
+    "app_settings", metadata,
+    Column("key", String(60), primary_key=True),
+    Column("value", JSON, nullable=False),
+)
+
+APPEND_ONLY_MESSAGE = "events are append-only; add a correction instead"
+
+SQLITE_TRIGGERS = [
+    f"""CREATE TRIGGER IF NOT EXISTS events_no_update BEFORE UPDATE ON events
+        BEGIN SELECT RAISE(ABORT, '{APPEND_ONLY_MESSAGE}'); END""",
+    f"""CREATE TRIGGER IF NOT EXISTS events_no_delete BEFORE DELETE ON events
+        BEGIN SELECT RAISE(ABORT, '{APPEND_ONLY_MESSAGE}'); END""",
+]
+
+POSTGRES_TRIGGERS = [
+    f"""CREATE OR REPLACE FUNCTION forbid_change() RETURNS trigger AS $$
+        BEGIN RAISE EXCEPTION '{APPEND_ONLY_MESSAGE}'; END; $$ LANGUAGE plpgsql""",
+    "DROP TRIGGER IF EXISTS events_append_only ON events",
+    """CREATE TRIGGER events_append_only BEFORE UPDATE OR DELETE ON events
+        FOR EACH ROW EXECUTE FUNCTION forbid_change()""",
+    # Row triggers do not fire on TRUNCATE, so that needs its own statement trigger.
+    "DROP TRIGGER IF EXISTS events_no_truncate ON events",
+    """CREATE TRIGGER events_no_truncate BEFORE TRUNCATE ON events
+        FOR EACH STATEMENT EXECUTE FUNCTION forbid_change()""",
+]
+
+
+def make_engine(url: str) -> Engine:
+    if url.startswith("sqlite"):
+        path = url.removeprefix("sqlite:///")
+        if path and path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        eng = create_engine(url, connect_args={"check_same_thread": False, "timeout": 30})
+
+        @event.listens_for(eng, "connect")
+        def _sqlite_connect(dbapi_conn, _record):
+            dbapi_conn.isolation_level = None  # let SQLAlchemy's "begin" hook decide how to begin
+            cur = dbapi_conn.cursor()
+            cur.execute("PRAGMA foreign_keys=ON")
+            cur.execute("PRAGMA journal_mode=WAL")
+            cur.execute("PRAGMA busy_timeout=30000")
+            cur.close()
+
+        @event.listens_for(eng, "begin")
+        def _sqlite_begin(conn):
+            # Write transactions take the write lock up front, so two appends can never read the same
+            # chain head. Reads stay deferred so they never wait on, or block, a writer (WAL mode).
+            immediate = conn.get_execution_options().get("sqlite_immediate")
+            conn.exec_driver_sql("BEGIN IMMEDIATE" if immediate else "BEGIN")
+
+        return eng
+    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5)
+
+
+def write_begin(engine: Engine):
+    """Begin a write transaction (BEGIN IMMEDIATE on SQLite; a normal transaction on Postgres)."""
+    return engine.execution_options(sqlite_immediate=True).begin()
+
+
+def install_append_only(engine: Engine) -> None:
+    statements = SQLITE_TRIGGERS if engine.dialect.name == "sqlite" else POSTGRES_TRIGGERS
+    with engine.begin() as conn:
+        for stmt in statements:
+            conn.execute(text(stmt))
+
+
+def init_db(engine: Engine) -> None:
+    metadata.create_all(engine)
+    install_append_only(engine)
+
+
+def postgres_ddl() -> str:
+    """SQL to paste into the Supabase SQL editor (tables, then the append-only lock)."""
+    from sqlalchemy.dialects import postgresql
+    from sqlalchemy.schema import CreateIndex, CreateTable
+
+    dialect = postgresql.dialect()
+    parts = []
+    for table in metadata.sorted_tables:
+        parts.append(str(CreateTable(table).compile(dialect=dialect)).strip() + ";")
+        parts.extend(str(CreateIndex(ix).compile(dialect=dialect)).strip() + ";" for ix in table.indexes)
+    parts.extend(s.strip() + ";" for s in POSTGRES_TRIGGERS)
+    parts.append(
+        "-- The app's own role must not be able to rewrite history, even without the trigger:\n"
+        "-- REVOKE UPDATE, DELETE, TRUNCATE ON events FROM app_user;"
+    )
+    return "\n\n".join(parts)

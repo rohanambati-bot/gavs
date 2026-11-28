@@ -1,0 +1,10 @@
+{
+  "name": "Har Gram Hisab",
+  "short_name": "Hisab",
+  "description": "One shared, confirmed record of every gram between a jeweller and a karigar.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8f3e9",
+  "theme_color": "#8e1c17",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

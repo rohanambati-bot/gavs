@@ -1,0 +1,272 @@
+"""Karigar-side and public API: no login, each link is its own (unguessable) key.
+
+* /api/p/{token}       the digital parchi (also what a judge sees after scanning the QR)
+* /api/k/{token}       the karigar's own page: his jobs, dues, record sharing, phone line
+* /api/r/{token}       a work record he chose to share (expires in 7 days)
+* /api/check/{code}    anyone can check a receipt code against the log
+* /api/calls/{id}/...  the browser phone for agent calls (call token)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi.responses import Response
+from sqlalchemy import insert, select
+
+from app.agent import calls as agent_calls
+from app.agent.script import line
+from app.api.deps import ApiError, get_ctx, limit
+from app.api.schemas import ConfirmIn, DisputeIn, PaymentDisputeIn, SayIn, SettleDecisionIn
+from app.context import AppContext
+from app.core.security import new_id
+from app.db import calls, jobs, uploads, write_begin
+from app.integrations.sarvam import SpeechUnavailable
+from app.integrations.storage import UploadRejected
+from app.services import directory, ledger, records, views
+from app.services import jobs as cmd
+
+router = APIRouter(prefix="/api")
+
+PUBLIC_LIMIT = [Depends(limit("public", 60))]
+
+
+def _job(ctx: AppContext, token: str) -> dict:
+    job = cmd.job_by_parchi_token(ctx, token)
+    if job is None:
+        raise ApiError(404, "no_parchi", "this parchi link is not valid")
+    return job
+
+
+def _parchi(ctx: AppContext, job_id: str) -> dict:
+    with ctx.engine.connect() as conn:
+        row = conn.execute(select(jobs).where(jobs.c.id == job_id)).mappings().one()
+        return views.parchi_view(ctx, conn, dict(row))
+
+
+# ---------------------------------------------------------------------- parchi
+
+
+@router.get("/p/{token}", dependencies=PUBLIC_LIMIT)
+def parchi_get(token: str, ctx: AppContext = Depends(get_ctx)):
+    return _parchi(ctx, _job(ctx, token)["id"])
+
+
+@router.post("/p/{token}/confirm", dependencies=PUBLIC_LIMIT)
+def parchi_confirm(token: str, body: ConfirmIn, ctx: AppContext = Depends(get_ctx)):
+    job = _job(ctx, token)
+    out = cmd.karigar_confirm(ctx, job_id=job["id"], version_seq=body.version_seq, channel="parchi_link")
+    return {"result": out.result, "parchi": _parchi(ctx, job["id"])}
+
+
+@router.post("/p/{token}/dispute", dependencies=PUBLIC_LIMIT)
+def parchi_dispute(token: str, body: DisputeIn, ctx: AppContext = Depends(get_ctx)):
+    job = _job(ctx, token)
+    out = cmd.karigar_dispute(ctx, job_id=job["id"], version_seq=None, text=body.text, channel="parchi_link",
+                              audio_id=body.audio_id)
+    return {"result": out.result, "parchi": _parchi(ctx, job["id"])}
+
+
+@router.post("/p/{token}/voice-note", status_code=201, dependencies=PUBLIC_LIMIT)
+async def parchi_voice_note(token: str, audio: UploadFile = File(...), ctx: AppContext = Depends(get_ctx)):
+    """A karigar who would rather speak than type: keep the recording, and transcribe it if we can."""
+    job = _job(ctx, token)
+    data = await audio.read(ctx.settings.max_upload_bytes + 1)
+    try:
+        stored = ctx.storage.save(data, audio.content_type or "", kind="voice_note")
+    except UploadRejected as exc:
+        raise ApiError(415, "bad_upload", str(exc)) from exc
+    text = ""
+    with contextlib.suppress(SpeechUnavailable):
+        text = (await asyncio.to_thread(ctx.sarvam.transcribe, data, stored.content_type)).text
+    upload_id = new_id("up")
+    with write_begin(ctx.engine) as conn:
+        conn.execute(insert(uploads).values(id=upload_id, shop_id=job["shop_id"], kind="voice_note",
+                                            content_type=stored.content_type, path=stored.path, sha256=stored.sha256,
+                                            size=stored.size, reading={"text": text}, created_at=ctx.clock.now_iso()))
+    return {"audio_id": upload_id, "text": text}
+
+
+@router.post("/p/{token}/settlement", dependencies=PUBLIC_LIMIT)
+def parchi_settlement(token: str, body: SettleDecisionIn, ctx: AppContext = Depends(get_ctx)):
+    job = _job(ctx, token)
+    out = cmd.karigar_settlement(ctx, job_id=job["id"], approve=body.approve, proposal_seq=body.proposal_seq,
+                                 channel="parchi_link", text=body.text)
+    return {"result": out.result, "parchi": _parchi(ctx, job["id"])}
+
+
+@router.post("/p/{token}/payment-dispute", dependencies=PUBLIC_LIMIT)
+def parchi_payment_dispute(token: str, body: PaymentDisputeIn, ctx: AppContext = Depends(get_ctx)):
+    job = _job(ctx, token)
+    out = cmd.karigar_dispute_payment(ctx, job_id=job["id"], payment_seq=body.payment_seq, text=body.text,
+                                      channel="parchi_link")
+    return {"result": out.result, "parchi": _parchi(ctx, job["id"])}
+
+
+# --------------------------------------------------------------- karigar page
+
+
+def _karigar(ctx: AppContext, token: str) -> dict:
+    with ctx.engine.connect() as conn:
+        k = directory.find_by_portal_token(conn, token)
+    if k is None:
+        raise ApiError(404, "no_link", "this link is not valid")
+    return k
+
+
+@router.get("/k/{token}", dependencies=PUBLIC_LIMIT)
+def portal_get(token: str, ctx: AppContext = Depends(get_ctx)):
+    k = _karigar(ctx, token)
+    with ctx.engine.connect() as conn:
+        shop = directory.get_shop(conn, k["shop_id"])
+        states = [r.state for r in conn.execute(select(jobs.c.state).where(jobs.c.karigar_id == k["id"]))]
+        dues = views.karigar_dues(conn, k["id"])
+    from app.services.links import parchi_token
+
+    today = ctx.clock.today()
+    return {
+        "karigar": {"name": directory.display_name(k), "name_local": k["name_local"], "language": k["language"],
+                    "calls_consent": bool(k["calls_consent_at"])},
+        "shop": {"name": shop["name"], "name_local": shop["name_local"]},
+        "jobs": sorted(({**views.job_card(s, k, today), "parchi_token": parchi_token(ctx.settings, s["job_id"])}
+                        for s in states), key=lambda c: c["job_no"], reverse=True),
+        "dues": dues,
+        "shares": records.list_shares(ctx, k["id"]),
+        "demo": ctx.settings.demo_mode,
+    }
+
+
+@router.post("/k/{token}/record-share", status_code=201, dependencies=PUBLIC_LIMIT)
+def portal_share(token: str, ctx: AppContext = Depends(get_ctx)):
+    k = _karigar(ctx, token)
+    share = records.create_share(ctx, k["id"])
+    return {"url": share["url"], "expires_at": share["expires_at"]}
+
+
+@router.delete("/k/{token}/record-share", dependencies=PUBLIC_LIMIT)
+def portal_unshare(token: str, ctx: AppContext = Depends(get_ctx)):
+    k = _karigar(ctx, token)
+    return {"revoked": records.revoke_all(ctx, k["id"])}
+
+
+@router.post("/k/{token}/call-line", dependencies=PUBLIC_LIMIT)
+def portal_call_line(token: str, ctx: AppContext = Depends(get_ctx)):
+    """The karigar 'dials' the shop's ledger line from his phone page (browser transport)."""
+    k = _karigar(ctx, token)
+    started = agent_calls.start_inbound(ctx, from_phone=k["phone"], transport="browser")
+    return started
+
+
+@router.get("/k/{token}/calls/active", dependencies=PUBLIC_LIMIT)
+def portal_active_call(token: str, ctx: AppContext = Depends(get_ctx)):
+    k = _karigar(ctx, token)
+    with ctx.engine.connect() as conn:
+        row = conn.execute(select(calls).where(calls.c.karigar_id == k["id"], calls.c.status == "ringing")
+                           .order_by(calls.c.created_at.desc()).limit(1)).mappings().first()
+    if row is None:
+        return {"ringing": None}
+    return {"ringing": {"call_id": row["id"], "token": agent_calls.call_token(ctx, row["id"]),
+                        "purpose": row["purpose"]}}
+
+
+# --------------------------------------------------------------- work record
+
+
+@router.get("/r/{token}", dependencies=PUBLIC_LIMIT)
+def record_get(token: str, ctx: AppContext = Depends(get_ctx)):
+    karigar_id = records.resolve_share(ctx, token)
+    if karigar_id is None:
+        raise ApiError(404, "no_record", "this link has expired or was switched off")
+    return records.work_record(ctx, karigar_id)
+
+
+@router.get("/check/{code}", dependencies=[Depends(limit("check", 20))])
+def receipt_check(code: str, ctx: AppContext = Depends(get_ctx)):
+    if len(code) > 20:
+        raise ApiError(400, "bad_code", "a receipt code looks like 7F3A-91C2")
+    return ledger.check_receipt_code(ctx, code)
+
+
+# ---------------------------------------------------------------- calls
+
+
+def _call(ctx: AppContext, call_id: str, token: str) -> dict:
+    call = agent_calls.call_by_token(ctx, call_id, token)
+    if call is None:
+        raise ApiError(404, "no_call", "call not found")
+    return call
+
+
+def _turns(ctx: AppContext, call_id: str, reply) -> dict:
+    call = agent_calls._load(ctx, call_id)
+    return {"lines": reply.lines, "ended": reply.end is not None, "outcome": reply.end[0] if reply.end else None,
+            "status": call["status"], "speech": ctx.sarvam.enabled,
+            "lang": agent_calls._facts(ctx, call).lang}
+
+
+@router.get("/calls/{call_id}/session", dependencies=PUBLIC_LIMIT)
+def call_session(call_id: str, token: str = Query(...), ctx: AppContext = Depends(get_ctx)):
+    return agent_calls.call_view(ctx, _call(ctx, call_id, token))
+
+
+@router.post("/calls/{call_id}/answer", dependencies=PUBLIC_LIMIT)
+def call_answer(call_id: str, token: str = Query(...), ctx: AppContext = Depends(get_ctx)):
+    _call(ctx, call_id, token)
+    try:
+        return _turns(ctx, call_id, agent_calls.answer(ctx, call_id))
+    except agent_calls.CallRefused as exc:
+        raise ApiError(409, exc.code, exc.message) from exc
+
+
+@router.post("/calls/{call_id}/say", dependencies=PUBLIC_LIMIT)
+def call_say(call_id: str, body: SayIn, token: str = Query(...), ctx: AppContext = Depends(get_ctx)):
+    _call(ctx, call_id, token)
+    try:
+        return _turns(ctx, call_id, agent_calls.say(ctx, call_id, body.text))
+    except agent_calls.CallRefused as exc:
+        raise ApiError(409, exc.code, exc.message) from exc
+
+
+@router.post("/calls/{call_id}/say-audio", dependencies=PUBLIC_LIMIT)
+async def call_say_audio(call_id: str, token: str = Query(...), audio: UploadFile = File(...),
+                         language: str = Form("hi"), ctx: AppContext = Depends(get_ctx)):
+    _call(ctx, call_id, token)
+    data = await audio.read(ctx.settings.max_upload_bytes + 1)
+    if not data or len(data) > ctx.settings.max_upload_bytes:
+        raise ApiError(413, "too_large", "recording is empty or too long")
+    try:
+        heard = await asyncio.to_thread(ctx.sarvam.transcribe, data, audio.content_type or "audio/webm",
+                                        language=language)
+    except SpeechUnavailable as exc:
+        raise ApiError(503, "speech_unavailable", str(exc)) from exc
+    if not heard.text:
+        return {"heard": "", "lines": [line(language, "unclear")], "ended": False, "status": "in_progress"}
+    try:
+        reply = await asyncio.to_thread(agent_calls.say, ctx, call_id, heard.text)
+    except agent_calls.CallRefused as exc:
+        raise ApiError(409, exc.code, exc.message) from exc
+    return {"heard": heard.text, **_turns(ctx, call_id, reply)}
+
+
+@router.post("/calls/{call_id}/hangup", dependencies=PUBLIC_LIMIT)
+def call_hangup(call_id: str, token: str = Query(...), decline: bool = False, ctx: AppContext = Depends(get_ctx)):
+    _call(ctx, call_id, token)
+    agent_calls.hang_up(ctx, call_id, by="decline" if decline else "karigar")
+    return {"ok": True}
+
+
+@router.post("/calls/{call_id}/tts", dependencies=[Depends(limit("tts", 60))])
+def call_tts(call_id: str, body: SayIn, token: str = Query(...), ctx: AppContext = Depends(get_ctx)):
+    """Agent speech as audio for the browser phone. Only lines the agent actually said can be voiced."""
+    call = _call(ctx, call_id, token)
+    said = {t["text"] for t in (call["transcript"] or []) if t["role"] == "agent"}
+    if body.text not in said:
+        raise ApiError(403, "not_said", "only the agent's own lines can be voiced")
+    lang = agent_calls._facts(ctx, call).lang
+    try:
+        wav = ctx.sarvam.synthesize(body.text, language=lang)
+    except SpeechUnavailable as exc:
+        raise ApiError(503, "speech_unavailable", str(exc)) from exc
+    return Response(content=wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})

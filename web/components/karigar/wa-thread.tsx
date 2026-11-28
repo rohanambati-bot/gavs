@@ -1,0 +1,141 @@
+"use client";
+
+import { CheckCheck, ExternalLink, Mic, Send, Square } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { api, errorText } from "@/lib/api";
+import { fmtTime } from "@/lib/format";
+import { browserRecognitionAvailable, recordingAvailable, startRecognition, startRecording } from "@/lib/speech";
+import type { WaMessage } from "@/lib/types";
+
+/** Linkify the parchi/record links inside a message body, keeping everything else as text. */
+function Body({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/\S+)/g);
+  return (
+    <p className="whitespace-pre-wrap break-words text-[14.5px] leading-snug">
+      {parts.map((p, i) => /^https?:\/\//.test(p) ? (
+        <a key={i} href={p.replace(/^https?:\/\/[^/]+/, "")} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-semibold text-info underline">
+          {p.replace(/^https?:\/\/[^/]+/, "").slice(0, 24)}…<ExternalLink className="size-3" aria-hidden />
+        </a>
+      ) : <span key={i}>{p}</span>)}
+    </p>
+  );
+}
+
+/**
+ * The karigar's WhatsApp, simulated for the demo. Taps and replies go through the same inbound
+ * handler as the real Cloud API webhook.
+ */
+export function WaThread({ token, messages, onSent, shopName }: {
+  token: string; messages: WaMessage[]; onSent: () => void; shopName: string;
+}) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const rec = useRef<Awaited<ReturnType<typeof startRecording>> | null>(null);
+  const heard = useRef("");
+  const stopRecog = useRef<null | (() => void)>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+  // A button message counts as answered once a later reply from him matches one of its buttons.
+  const answered = new Set(messages.filter((m, i) => m.buttons?.length && messages.slice(i + 1)
+    .some((r) => r.direction === "in" && m.buttons!.some((b) => b.title === r.body))).map((m) => m.id));
+
+  useEffect(() => { bottom.current?.scrollIntoView({ block: "end" }); }, [messages.length]);
+
+  async function send(body: { text?: string; button_id?: string; button_title?: string }) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/sim/whatsapp/${token}/send`, { body });
+      setText("");
+      onSent();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function voiceNote() {
+    if (recording) {
+      setRecording(false);
+      stopRecog.current?.();
+      const r = rec.current;
+      rec.current = null;
+      if (!r) return;
+      const blob = await r.stop();
+      const form = new FormData();
+      form.append("audio", blob, "note.webm");
+      form.append("text", heard.current);
+      setBusy(true);
+      try {
+        await api(`/api/sim/whatsapp/${token}/voice-note`, { form });
+        onSent();
+      } catch (e) {
+        setError(errorText(e));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (!recordingAvailable()) return setError("Voice notes need a microphone.");
+    try {
+      heard.current = "";
+      rec.current = await startRecording();
+      setRecording(true);
+      if (browserRecognitionAvailable()) stopRecog.current = startRecognition("hi", (t) => { heard.current = t; }, () => {});
+    } catch {
+      setError("Microphone blocked.");
+    }
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-[#efe7da]">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-4 [background-image:radial-gradient(rgb(33_25_21/0.05)_1px,transparent_1px)] [background-size:14px_14px]" lang="hi">
+        <p className="mx-auto w-fit rounded-lg bg-white/80 px-3 py-1 text-center text-[11px] font-semibold text-muted">
+          WhatsApp (simulated for the demo) · {shopName}
+        </p>
+        {messages.map((m) => {
+          const mine = m.direction === "in";
+          return (
+            <div key={m.id} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
+              <div className={`max-w-[86%] rounded-2xl px-3 py-2 shadow-sm ${mine ? "rounded-tr-sm bg-[#d8ecd9]" : "rounded-tl-sm bg-white"}`}>
+                <Body text={m.body} />
+                <p className="mt-1 flex items-center justify-end gap-1 text-[10.5px] text-muted">
+                  {fmtTime(m.created_at)}
+                  {!mine && m.status === "failed" && <span className="font-semibold text-bad">· not sent</span>}
+                  {mine && <CheckCheck className="size-3.5 text-info" aria-hidden />}
+                </p>
+              </div>
+              {!mine && m.buttons && m.buttons.length > 0 && (
+                <div className="mt-1 flex w-full max-w-[86%] flex-col gap-1">
+                  {m.buttons.map((b) => (
+                    <button key={b.id} type="button" disabled={busy || answered.has(m.id)} onClick={() => send({ button_id: b.id, button_title: b.title })}
+                      className="rounded-xl bg-white px-3 py-2 text-center text-[14.5px] font-semibold text-info shadow-sm hover:bg-white/80 disabled:opacity-50">
+                      {b.title}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <div ref={bottom} />
+      </div>
+      {error && <p role="alert" className="bg-bad-soft px-3 py-1.5 text-sm text-bad">{error}</p>}
+      <form className="flex items-center gap-2 border-t border-line bg-[#f6f1e8] px-2.5 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+        onSubmit={(e) => { e.preventDefault(); if (text.trim()) send({ text: text.trim() }); }}>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="संदेश लिखें · kaam / baaki / record"
+          aria-label="Message" className="h-11 min-w-0 flex-1 rounded-full border border-line bg-white px-4 text-[16px] focus:border-gold focus:outline-none" />
+        {text.trim() ? (
+          <button type="submit" disabled={busy} aria-label="Send" className="flex size-11 items-center justify-center rounded-full bg-ok text-white"><Send className="size-5" aria-hidden /></button>
+        ) : (
+          <button type="button" onClick={voiceNote} aria-label={recording ? "Send voice note" : "Record voice note"}
+            className={`flex size-11 items-center justify-center rounded-full text-white ${recording ? "bg-bad animate-pulse-soft" : "bg-ok"}`}>
+            {recording ? <Square className="size-4 fill-current" aria-hidden /> : <Mic className="size-5" aria-hidden />}
+          </button>
+        )}
+      </form>
+    </div>
+  );
+}

@@ -1,0 +1,237 @@
+"""Everything the karigar (or owner) sends on WhatsApp: button taps, text, voice notes.
+
+The real webhook and the demo phone both land here, so the demo exercises the production path.
+A button only acts on a job that belongs to the sender: a forwarded or forged button id from
+another number is ignored.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from datetime import timedelta
+from typing import Any
+
+from sqlalchemy import delete, insert, select
+
+from app.context import AppContext
+from app.core.clock import iso, parse_iso
+from app.db import conversation_state, jobs, write_begin
+from app.domain.job import gold_held_mg
+from app.domain.units import format_mg, format_paise, receipt_code
+from app.i18n import fmt_date, item_name, owner_t, t
+from app.integrations.sarvam import SpeechUnavailable
+from app.integrations.whatsapp import InboundMessage
+from app.services import jobs as job_cmds
+from app.services import notify, records
+from app.services.directory import display_name, find_by_phone, touch_inbound
+from app.services.store import unit_of_work
+from app.services.views import karigar_dues
+
+log = logging.getLogger(__name__)
+
+STATE_TTL = timedelta(hours=6)
+BUTTON_RE = re.compile(r"^(c|d|sa|sd|pd|mp):(job_[0-9a-f]{12}):?(\d+)?$")
+
+CMD_JOBS = re.compile(r"^\s*(kaam|kam|jobs?|काम)\s*[?.!]*\s*$", re.I)
+CMD_DUES = re.compile(r"^\s*(baaki|baki|dues?|बाकी|बाक़ी|पैसा)\s*[?.!]*\s*$", re.I)
+CMD_RECORD = re.compile(r"^\s*(record|रिकॉर्ड|रेकॉर्ड)\s*[?.!]*\s*$", re.I)
+CMD_RECORD_OFF = re.compile(r"^\s*(record\s*(band|off|stop)|रिकॉर्ड\s*बंद)\s*$", re.I)
+
+
+def _reply(ctx: AppContext, karigar: dict, body: str, *, kind: str = "reply", link: str | None = None) -> None:
+    with unit_of_work(ctx.engine) as uow:
+        notify.queue(uow, ctx, shop_id=karigar["shop_id"], to_role="karigar", karigar_id=karigar["id"], kind=kind,
+                     body=body, link=link)
+
+
+def _set_state(ctx: AppContext, karigar_id: str, kind: str, data: dict) -> None:
+    with write_begin(ctx.engine) as conn:
+        conn.execute(delete(conversation_state).where(conversation_state.c.karigar_id == karigar_id))
+        conn.execute(insert(conversation_state).values(karigar_id=karigar_id, kind=kind, data=data,
+                                                       expires_at=iso(ctx.clock.now() + STATE_TTL)))
+
+
+def _pop_state(ctx: AppContext, karigar_id: str) -> dict | None:
+    with write_begin(ctx.engine) as conn:
+        row = conn.execute(select(conversation_state).where(conversation_state.c.karigar_id == karigar_id)) \
+            .mappings().first()
+        conn.execute(delete(conversation_state).where(conversation_state.c.karigar_id == karigar_id))
+    if row is None or parse_iso(row["expires_at"]) <= ctx.clock.now():
+        return None
+    return {"kind": row["kind"], **row["data"]}
+
+
+def handle_inbound(ctx: AppContext, msg: InboundMessage, *, audio: tuple[bytes, str] | None = None,
+                   audio_id: str | None = None) -> dict[str, Any]:
+    with write_begin(ctx.engine) as conn:
+        who = find_by_phone(conn, msg.from_phone)
+        if who is None:
+            log.info("whatsapp from unknown number ignored")
+            return {"result": "unknown_sender"}
+        role, person = who
+        if role == "karigar":
+            touch_inbound(conn, ctx.clock, person["id"])
+            notify.log_inbound(conn, ctx, shop_id=person["shop_id"], karigar_id=person["id"], to_role="karigar",
+                               body=msg.text or ("🎙 voice note" if msg.kind == "audio" else msg.kind),
+                               provider_message_id=msg.provider_message_id)
+        else:
+            notify.log_inbound(conn, ctx, shop_id=person["id"], karigar_id=None, to_role="owner",
+                               body=msg.text or msg.kind, provider_message_id=msg.provider_message_id)
+    if role == "owner":
+        ctx.put_setting(f"owner_last_inbound:{person['id']}", ctx.clock.now_iso())
+        return _owner(ctx, person, msg)
+    ctx.hub.publish(f"karigar:{person['id']}", {"kind": "message"})
+
+    if msg.kind == "button" and msg.button_id:
+        return _button(ctx, person, msg)
+
+    text = (msg.text or "").strip()
+    if msg.kind == "audio":
+        text = _transcribe(ctx, person, msg, audio)
+        if text is None:
+            _reply(ctx, person, t(person["language"], "dispute_prompt"))
+            return {"result": "audio_not_understood"}
+
+    pending = _pop_state(ctx, person["id"])
+    if pending and text:
+        if pending["kind"] == "dispute_issue":
+            out = job_cmds.karigar_dispute(ctx, job_id=pending["job_id"], version_seq=pending.get("version_seq"),
+                                           text=text, channel="whatsapp", audio_id=audio_id, karigar_id=person["id"])
+            return {"result": out.result}
+        if pending["kind"] == "settlement_dispute":
+            out = job_cmds.karigar_settlement(ctx, job_id=pending["job_id"], approve=False,
+                                              proposal_seq=pending.get("proposal_seq"), channel="whatsapp", text=text,
+                                              karigar_id=person["id"])
+            return {"result": out.result}
+    return _command(ctx, person, text)
+
+
+def _transcribe(ctx: AppContext, person: dict, msg: InboundMessage, audio: tuple[bytes, str] | None) -> str | None:
+    try:
+        if audio is None and msg.media_id:
+            audio = ctx.whatsapp.download_media(msg.media_id)
+        if audio is None:
+            return None
+        return ctx.sarvam.transcribe(audio[0], audio[1], language=person["language"]).text or None
+    except (SpeechUnavailable, LookupError, OSError) as exc:
+        log.info("voice note not transcribed: %s", exc)
+        return None
+    except Exception:  # provider errors must never drop the karigar's message silently
+        log.exception("voice note download failed")
+        return None
+
+
+def _button(ctx: AppContext, person: dict, msg: InboundMessage) -> dict[str, Any]:
+    m = BUTTON_RE.match(msg.button_id or "")
+    if not m:
+        return _command(ctx, person, msg.text or "")
+    action, job_id, num = m.group(1), m.group(2), int(m.group(3)) if m.group(3) else None
+    with ctx.engine.connect() as conn:
+        job = conn.execute(select(jobs).where(jobs.c.id == job_id)).mappings().first()
+    if job is None or job["karigar_id"] != person["id"]:
+        log.warning("button for a job that is not the sender's was ignored")
+        return {"result": "not_yours"}
+    lang = person["language"]
+    from app.services.links import parchi_url
+
+    if action == "c":
+        out = job_cmds.karigar_confirm(ctx, job_id=job_id, version_seq=num, channel="whatsapp",
+                                       message_id=msg.provider_message_id, karigar_id=person["id"])
+        if out.result == "already_confirmed":
+            code = _confirmation_code(ctx, out.job)
+            _reply(ctx, person, t(lang, "already_confirmed", code=code))
+        elif out.result == "stale_version":
+            _reply(ctx, person, t(lang, "stale_parchi", link=parchi_url(ctx.settings, job_id)))
+        return {"result": out.result}
+    if action == "d":
+        if job["state"]["status"] != "issued":
+            _reply(ctx, person, t(lang, "already_confirmed", code=_confirmation_code(ctx, job["state"])))
+            return {"result": "already_answered"}
+        _set_state(ctx, person["id"], "dispute_issue", {"job_id": job_id, "version_seq": num})
+        _reply(ctx, person, t(lang, "dispute_prompt"), kind="dispute_prompt")
+        return {"result": "awaiting_dispute_text"}
+    if action == "sa":
+        out = job_cmds.karigar_settlement(ctx, job_id=job_id, approve=True, proposal_seq=num, channel="whatsapp",
+                                          karigar_id=person["id"])
+        return {"result": out.result}
+    if action == "sd":
+        _set_state(ctx, person["id"], "settlement_dispute", {"job_id": job_id, "proposal_seq": num})
+        _reply(ctx, person, t(lang, "settlement_dispute_prompt"), kind="dispute_prompt")
+        return {"result": "awaiting_dispute_text"}
+    if action == "pd" and num is not None:
+        out = job_cmds.karigar_dispute_payment(ctx, job_id=job_id, payment_seq=num, text="not received",
+                                               channel="whatsapp", karigar_id=person["id"])
+        return {"result": out.result}
+    return {"result": "ignored"}
+
+
+def _confirmation_code(ctx: AppContext, state: dict) -> str:
+    from app.db import events
+
+    if not state.get("confirmations"):
+        return "—"
+    seq = state["confirmations"][-1]["seq"]
+    with ctx.engine.connect() as conn:
+        h = conn.execute(select(events.c.hash).where(events.c.job_id == state["job_id"], events.c.seq == seq)).scalar()
+    return receipt_code(h) if h else "—"
+
+
+def _command(ctx: AppContext, person: dict, text: str) -> dict[str, Any]:
+    lang = person["language"]
+    if CMD_RECORD_OFF.match(text):
+        records.revoke_all(ctx, person["id"])
+        _reply(ctx, person, t(lang, "cmd_record_off"))
+        return {"result": "record_off"}
+    if CMD_RECORD.match(text):
+        share = records.create_share(ctx, person["id"])
+        _reply(ctx, person, t(lang, "cmd_record", link=share["url"]), kind="record_link")
+        return {"result": "record_link"}
+    if CMD_JOBS.match(text):
+        with ctx.engine.connect() as conn:
+            states = [s for (s,) in conn.execute(select(jobs.c.state).where(jobs.c.karigar_id == person["id"])).all()
+                      if s["closed_seq"] is None]
+        if not states:
+            _reply(ctx, person, t(lang, "cmd_jobs_none"))
+        else:
+            lines = [t(lang, "cmd_jobs_line", job_no=s["job_no"], item=item_name(s["item"], lang),
+                       held=format_mg(gold_held_mg(s)), due=fmt_date(s["due_date"], lang))
+                     for s in sorted(states, key=lambda s: s["due_date"])]
+            _reply(ctx, person, t(lang, "cmd_jobs_head") + "\n" + "\n".join(lines))
+        return {"result": "jobs"}
+    if CMD_DUES.match(text):
+        with ctx.engine.connect() as conn:
+            dues = karigar_dues(conn, person["id"])
+        if dues["total_paise"] <= 0:
+            _reply(ctx, person, t(lang, "cmd_dues_none"))
+        else:
+            lines = "\n".join(t(lang, "cmd_dues_line", job_no=x["job_no"], owed=format_paise(x["owed_paise"]))
+                              for x in dues["lines"])
+            _reply(ctx, person, t(lang, "cmd_dues", total=format_paise(dues["total_paise"]), lines=lines))
+        return {"result": "dues"}
+    _reply(ctx, person, t(lang, "help", name=display_name(person, lang)), kind="help")
+    return {"result": "help"}
+
+
+def _owner(ctx: AppContext, shop: dict, msg: InboundMessage) -> dict[str, Any]:
+    m = BUTTON_RE.match(msg.button_id or "")
+    if not (m and m.group(1) == "mp"):
+        return {"result": "owner_message_logged"}
+    job_id = m.group(2)
+    with ctx.engine.connect() as conn:
+        job = conn.execute(select(jobs).where(jobs.c.id == job_id, jobs.c.shop_id == shop["id"])).mappings().first()
+    if job is None:
+        return {"result": "not_yours"}
+    from app.domain.job import owed_paise
+
+    owed = owed_paise(job["state"]) or 0
+    if owed <= 0:
+        return {"result": "nothing_owed"}
+    out = job_cmds.record_payment(ctx, shop_id=shop["id"], job_id=job_id, amount_paise=owed, on=ctx.clock.today(),
+                                  method="other", reference="marked paid on WhatsApp", channel="whatsapp")
+    with unit_of_work(ctx.engine) as uow:
+        notify.owner_message(uow, ctx, out.job, "marked_paid", amount=format_paise(owed))
+    return {"result": "paid"}
+
+
+__all__ = ["handle_inbound", "owner_t"]

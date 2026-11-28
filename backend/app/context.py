@@ -1,0 +1,58 @@
+"""The app's dependencies in one place, built once at startup and handed to services."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from sqlalchemy import Engine, select
+
+from app.config import Settings
+from app.core.clock import Clock
+from app.core.realtime import Hub
+from app.db import app_settings, init_db, make_engine, write_begin
+from app.integrations.gemini import GeminiClient
+from app.integrations.sarvam import SarvamClient
+from app.integrations.storage import LocalStorage
+from app.integrations.whatsapp import WhatsAppProvider, make_whatsapp
+
+
+@dataclass
+class AppContext:
+    settings: Settings
+    engine: Engine
+    clock: Clock
+    hub: Hub
+    whatsapp: WhatsAppProvider
+    sarvam: SarvamClient
+    gemini: GeminiClient
+    storage: LocalStorage
+
+    def setting(self, key: str, default=None):
+        with self.engine.connect() as conn:
+            row = conn.execute(select(app_settings.c.value).where(app_settings.c.key == key)).first()
+        return row.value if row else default
+
+    def put_setting(self, key: str, value) -> None:
+        from sqlalchemy import delete, insert
+
+        with write_begin(self.engine) as conn:
+            conn.execute(delete(app_settings).where(app_settings.c.key == key))
+            conn.execute(insert(app_settings).values(key=key, value=value))
+
+
+def build_context(settings: Settings, *, engine: Engine | None = None) -> AppContext:
+    engine = engine or make_engine(settings.database_url)
+    init_db(engine)
+    ctx = AppContext(
+        settings=settings,
+        engine=engine,
+        clock=Clock(settings.timezone),
+        hub=Hub(),
+        whatsapp=make_whatsapp(settings),
+        sarvam=SarvamClient(settings),
+        gemini=GeminiClient(settings),
+        storage=LocalStorage(settings.storage_dir, settings.max_upload_bytes),
+    )
+    offset = ctx.setting("clock_offset_s", 0) if settings.demo_mode else 0
+    ctx.clock.set_offset(float(offset or 0))
+    return ctx

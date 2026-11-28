@@ -1,0 +1,350 @@
+"""Two interchangeable brains for the call agent.
+
+ScriptedPolicy is a small, deterministic dialogue (works with no API key, and is what the tests
+pin down). GeminiPolicy lets the model talk more naturally, but with the same tools and one hard
+rule checked in code: every number it says must already be in the job facts or a tool result.
+If it breaks that rule, or the model is unavailable, the call drops to the script mid-call.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from typing import Any
+
+from app.agent import script as S
+from app.agent.tools import DECLARATIONS, OUTCOMES, ToolBox, ToolError
+from app.domain.hinglish import parse_due_date, parse_extra_days
+from app.i18n import fmt_date
+from app.integrations.gemini import GeminiClient, LLMUnavailable
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Facts:
+    lang: str
+    purpose: str  # due_tomorrow | overdue | unconfirmed | inbound
+    name: str
+    shop: str
+    today: date
+    job: dict[str, Any] | None = None  # job_no, item (spoken), weight (spoken), due (iso), due_words, occasion
+
+
+@dataclass
+class Reply:
+    lines: list[str]
+    end: tuple[str, str] | None = None  # (outcome, summary)
+
+
+@dataclass
+class ScriptedPolicy:
+    name: str = "scripted"
+
+    def opening(self, st: dict, f: Facts, tools: ToolBox) -> Reply:
+        if f.purpose == "inbound":
+            st["step"] = "menu"
+            return Reply([S.line(f.lang, "in_greet", name=f.name, shop=f.shop)])
+        st["step"] = "identity"
+        return Reply([S.line(f.lang, "greet", name=f.name, shop=f.shop)])
+
+    # ------------------------------------------------------------------ outbound
+
+    def respond(self, st: dict, f: Facts, text: str, tools: ToolBox) -> Reply:
+        if f.purpose == "inbound":
+            return self._inbound(st, f, text, tools)
+        step = st.get("step", "identity")
+        t = text.strip()
+
+        if step == "identity":
+            if S.NO.search(t) and not S.YES.search(t):
+                return Reply([S.line(f.lang, "wrong_person")], ("no_answer", "Someone else answered."))
+            st["step"] = "ask"
+            key = {"due_tomorrow": "state_due_tomorrow", "overdue": "state_overdue",
+                   "unconfirmed": "state_unconfirmed"}[f.purpose]
+            return Reply([S.line(f.lang, key, item=f.job["item"], weight=f.job["weight"], due=f.job["due_words"])])
+
+        if step == "ask":
+            if f.purpose == "unconfirmed":
+                return self._unconfirmed(st, f, t, tools)
+            return self._ask_ready(st, f, t, tools)
+
+        if step == "ask_days":
+            new = self._date_from(t, f, more_days=True)
+            if new is None:
+                return self._retry(st, f, "ask_days")
+            return self._confirm(st, f, new)
+
+        if step == "confirm_date":
+            if S.YES.search(t) and not S.NO.search(t):
+                return self._propose(st, f, tools, reason=st.get("reason") or t)
+            new = self._date_from(t, f)
+            if new is not None:
+                return self._confirm(st, f, new)
+            st["step"] = "ask_days"
+            return Reply([S.line(f.lang, "ask_which_date")])
+
+        if step == "ask_problem":
+            tools.report_problem(kind=_problem_kind(t), text=t)
+            st["step"] = "offer_callback"
+            st["problem"] = t
+            return Reply([S.line(f.lang, "problem_logged")])
+
+        if step == "offer_callback":
+            if S.YES.search(t) and not S.NO.search(t):
+                tools.request_callback()
+                return Reply([S.line(f.lang, "callback_yes")],
+                             ("problem_reported", f"Problem reported: {st.get('problem', '')[:120]}. Callback asked."))
+            return Reply([S.line(f.lang, "callback_no")],
+                         ("problem_reported", f"Problem reported: {st.get('problem', '')[:120]}."))
+
+        return Reply([S.line(f.lang, "bye")], ("callback_requested", "Conversation went off script."))
+
+    def _ask_ready(self, st: dict, f: Facts, t: str, tools: ToolBox) -> Reply:
+        if S.PERSON.search(t):
+            tools.request_callback()
+            return Reply([S.line(f.lang, "callback")], ("callback_requested", "Karigar asked to speak to the owner."))
+        if S.PROBLEM.search(t):
+            st["step"] = "ask_problem"
+            if len(t.split()) >= 4:  # he already said what the problem is
+                return self.respond(st, f, t, tools)
+            return Reply([S.line(f.lang, "ask_problem")])
+        new = self._date_from(t, f)
+        if new is not None or S.MORE_TIME.search(t):
+            st["reason"] = t[:200]
+            if new is None:
+                st["step"] = "ask_days"
+                return Reply([S.line(f.lang, "ask_days")])
+            return self._confirm(st, f, new)
+        if S.NO.search(t):
+            st["step"] = "ask_days"
+            return Reply([S.line(f.lang, "ask_days")])
+        if S.YES.search(t):
+            return Reply([S.line(f.lang, "on_track", due=f.job["due_words"], item=f.job["item"])],
+                         ("on_track", f"Karigar confirmed job #{f.job['job_no']} will be ready by {f.job['due']}."))
+        return self._retry(st, f, "ask")
+
+    def _unconfirmed(self, st: dict, f: Facts, t: str, tools: ToolBox) -> Reply:
+        if S.YES.search(t) and not S.NO.search(t):
+            tools.log_note(text=f"On the call he said he received the gold and the parchi is right: “{t[:200]}”")
+            return Reply([S.line(f.lang, "unconfirmed_yes")],
+                         ("on_track", "Karigar said he received the gold; asked him to confirm on WhatsApp."))
+        if S.NO.search(t) or S.PROBLEM.search(t):
+            tools.report_problem(kind="other", text=t)
+            return Reply([S.line(f.lang, "unconfirmed_no")], ("problem_reported", f"Parchi doubt: {t[:120]}"))
+        return self._retry(st, f, "ask")
+
+    def _date_from(self, t: str, f: Facts, *, more_days: bool = False) -> date | None:
+        """'9 tareekh' and 'kal' are calendar dates; 'do din aur' (or a bare 'teen din' in answer to
+        'how many more days?') counts from the due date."""
+        due = date.fromisoformat(f.job["due"])
+        base = max(due, f.today)
+        explicit = parse_due_date(t, f.today)
+        days = parse_extra_days(t)
+        calendar_words = re.search(r"tareekh|tarikh|date|तारीख|kal|कल|parson|परसों|[a-z]{3,}\s*$", t, re.I) and \
+            not re.search(r"din|दिन|day|hafta|हफ्ता|week", t, re.I)
+        if days and (more_days or S.MORE_TIME.search(t)) and not calendar_words:
+            return base + timedelta(days=days)
+        if explicit and explicit > f.today:
+            return explicit
+        if days:
+            return base + timedelta(days=days)
+        return None
+
+    def _confirm(self, st: dict, f: Facts, new: date) -> Reply:
+        st["step"] = "confirm_date"
+        st["pending_date"] = new.isoformat()
+        return Reply([S.line(f.lang, "confirm_date", new_date=fmt_date(new, f.lang))])
+
+    def _propose(self, st: dict, f: Facts, tools: ToolBox, reason: str) -> Reply:
+        res = tools.propose_due_date(date=st["pending_date"], reason=reason)
+        risk = res.get("occasion_risk")
+        summary = f"Karigar asked to move job #{f.job['job_no']} to {st['pending_date']}: “{reason[:120]}”."
+        if risk:
+            summary += " Occasion risk flagged."
+        return Reply([S.line(f.lang, "date_risk" if risk else "date_proposed")], ("new_date_proposed", summary))
+
+    def _retry(self, st: dict, f: Facts, step: str) -> Reply:
+        st["retries"] = st.get("retries", 0) + 1
+        if st["retries"] >= 2:
+            tools_note = "Could not understand the karigar twice; asked the owner to call back."
+            return Reply([S.line(f.lang, "callback")], ("callback_requested", tools_note))
+        st["step"] = step
+        return Reply([S.line(f.lang, "unclear")])
+
+    # ------------------------------------------------------------------ inbound
+
+    def _inbound(self, st: dict, f: Facts, text: str, tools: ToolBox) -> Reply:
+        t = text.strip()
+        if st.get("step") == "note":
+            tools.log_note(text=t)
+            st["step"] = "menu"
+            return Reply([S.line(f.lang, "in_note_saved", text=t[:120]), S.line(f.lang, "in_more")])
+        if S.NOTE.search(t):
+            body = re.sub(S.NOTE.pattern, "", t, flags=re.I).strip(" ,.")
+            if len(body.split()) >= 2 or "de dunga" in t.lower() or "दे दूँगा" in t:
+                tools.log_note(text=t)
+                return Reply([S.line(f.lang, "in_note_saved", text=t[:120]), S.line(f.lang, "in_more")])
+            st["step"] = "note"
+            return Reply([S.line(f.lang, "in_note_ask")])
+        if S.DUES.search(t) and not S.GOLD.search(t):
+            d = tools.get_dues()
+            if d["total_owed_paise"] <= 0:
+                return Reply([S.line(f.lang, "in_dues_none"), S.line(f.lang, "in_more")])
+            lines = [S.line(f.lang, "in_dues", total=d["total_owed"].removeprefix("₹"))]
+            lines += [S.line(f.lang, "in_dues_job", job_no=x["job_no"], owed=x["owed"].removeprefix("₹"))
+                      for x in d["per_job"][:3]]
+            return Reply([*lines, S.line(f.lang, "in_more")])
+        if S.GOLD.search(t):
+            j = tools.list_open_jobs()
+            w = j["gold_held_total"].removesuffix(" g")
+            return Reply([S.line(f.lang, "in_gold", weight=_trim(w)), S.line(f.lang, "in_more")])
+        if S.NEXT.search(t):
+            jobs = tools.list_open_jobs()["open_jobs"]
+            if not jobs:
+                return Reply([S.line(f.lang, "in_jobs_none"), S.line(f.lang, "in_more")])
+            j = jobs[0]
+            return Reply([S.line(f.lang, "in_next", due=fmt_date(j["due_date"], f.lang), item=_item(j["item"], f.lang)),
+                          S.line(f.lang, "in_more")])
+        if S.JOBS.search(t):
+            jobs = tools.list_open_jobs()["open_jobs"]
+            if not jobs:
+                return Reply([S.line(f.lang, "in_jobs_none"), S.line(f.lang, "in_more")])
+            lines = [S.line(f.lang, "in_jobs", count=len(jobs))]
+            lines += [S.line(f.lang, "in_job_line", item=_item(j["item"], f.lang),
+                             weight=_trim(j["gold_held"].removesuffix(" g")), due=fmt_date(j["due_date"], f.lang))
+                      for j in jobs[:3]]
+            return Reply([*lines, S.line(f.lang, "in_more")])
+        if S.BYE.search(t) or (S.NO.search(t) and len(t.split()) <= 2):
+            return Reply([S.line(f.lang, "bye")], ("on_track", "Karigar called in for information."))
+        if S.PERSON.search(t):
+            tools.request_callback()
+            return Reply([S.line(f.lang, "callback")], ("callback_requested", "Karigar asked for the owner."))
+        st["retries"] = st.get("retries", 0) + 1
+        if st["retries"] >= 3:
+            return Reply([S.line(f.lang, "bye")], ("on_track", "Inbound call ended."))
+        return Reply([S.line(f.lang, "in_help")])
+
+
+def _trim(weight: str) -> str:
+    return weight.rstrip("0").rstrip(".") if "." in weight else weight
+
+
+def _item(item: str, lang: str) -> str:
+    from app.i18n import item_name
+
+    return item_name(item, lang).split(" (")[0]
+
+
+def _problem_kind(t: str) -> str:
+    low = t.lower()
+    if any(w in low for w in ("pathar", "patthar", "stone", "nag", "पत्थर", "नग")):
+        return "stone_missing"
+    if any(w in low for w in ("design", "डिज़ाइन", "डिजाइन", "samajh")):
+        return "design_doubt"
+    if any(w in low for w in ("toot", "tut", "broken", "टूट")):
+        return "breakage"
+    return "other"
+
+
+# ---------------------------------------------------------------------------- LLM
+
+SYSTEM_TEMPLATE = """You are a polite phone assistant for {shop}, talking with karigar {name} in {language}.
+You are automated; say so in your first sentence.
+Goal: {goal}
+Today is {today}. Job facts (the only facts you may state): {job_json}
+Rules: one question at a time; short sentences (under 20 words); repeat back any date or number
+before saving it; never accuse, never mention theft, never discuss other karigars; never promise
+payment dates; you cannot change weights or money; if unsure, call request_callback. When the
+conversation is done, call end_call with outcome in {outcomes}. Speak {language} in its own script."""
+
+GOALS = {
+    "due_tomorrow": "the job is due tomorrow; find out if it will be ready, and if not, agree a new date to propose.",
+    "overdue": "the job is past its due date; find out when it will be ready and propose that date.",
+    "unconfirmed": "the karigar has not confirmed today's parchi; check he received the gold and ask him to confirm "
+                   "on WhatsApp. You cannot confirm on his behalf.",
+    "inbound": "the karigar called in; answer questions about his open jobs, gold he holds, dues and next date "
+               "using the tools, and note any message for the owner.",
+}
+
+LANG_NAMES = {"hi": "Hindi", "en": "English", "bn": "Bengali"}
+_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def grounded(reply: str, corpus: str) -> bool:
+    """Every number in the reply must appear in the facts the agent was given."""
+    have = {n.replace(",", "") for n in _NUM.findall(corpus)}
+    have |= {n.rstrip("0").rstrip(".") for n in have if "." in n}
+    for n in _NUM.findall(reply):
+        v = n.replace(",", "")
+        if v in have or v.rstrip("0").rstrip(".") in have:
+            continue
+        if v.isdigit() and int(v) <= 31:  # day numbers inside a date the agent repeats back
+            continue
+        return False
+    return True
+
+
+@dataclass
+class GeminiPolicy:
+    client: GeminiClient
+    fallback: ScriptedPolicy = field(default_factory=ScriptedPolicy)
+    name: str = "llm"
+    max_tool_rounds: int = 4
+
+    def _system(self, f: Facts) -> str:
+        return SYSTEM_TEMPLATE.format(shop=f.shop, name=f.name, language=LANG_NAMES.get(f.lang, "Hindi"),
+                                      goal=GOALS[f.purpose], today=f.today.isoformat(),
+                                      job_json=json.dumps(f.job or {}, ensure_ascii=False),
+                                      outcomes="{" + ", ".join(OUTCOMES) + "}")
+
+    def opening(self, st: dict, f: Facts, tools: ToolBox) -> Reply:
+        # The greeting is fixed (and can be pre-generated as audio): no model round trip before "hello".
+        st["contents"] = []
+        st["corpus"] = json.dumps(f.job or {}, ensure_ascii=False)
+        reply = self.fallback.opening(st, f, tools)
+        st["contents"].append({"role": "model", "parts": [{"text": " ".join(reply.lines)}]})
+        return reply
+
+    def respond(self, st: dict, f: Facts, text: str, tools: ToolBox) -> Reply:
+        if st.get("degraded"):
+            return self.fallback.respond(st, f, text, tools)
+        contents: list[dict] = st.setdefault("contents", [])
+        contents.append({"role": "user", "parts": [{"text": text}]})
+        corpus = st.get("corpus", "") + " " + text
+        try:
+            for _ in range(self.max_tool_rounds):
+                turn = self.client.chat_with_tools(system=self._system(f), contents=contents, tools=DECLARATIONS)
+                contents.append({"role": "model", "parts": turn.raw_parts or [{"text": turn.text}]})
+                if not turn.calls:
+                    if not turn.text:
+                        raise LLMUnavailable("empty reply")
+                    if not grounded(turn.text, corpus):
+                        raise LLMUnavailable("ungrounded number")
+                    st["corpus"] = corpus
+                    return Reply([turn.text])
+                responses = []
+                for call in turn.calls:
+                    if call.name == "end_call":
+                        outcome = call.args.get("outcome") if call.args.get("outcome") in OUTCOMES else "on_track"
+                        st["corpus"] = corpus
+                        closing = turn.text if turn.text and grounded(turn.text, corpus) else S.line(f.lang, "bye")
+                        return Reply([closing], (outcome, str(call.args.get("summary", ""))[:300]))
+                    try:
+                        result = tools.call(call.name, call.args)
+                    except ToolError as exc:
+                        result = {"error": str(exc)}
+                    corpus += " " + json.dumps(result, ensure_ascii=False)
+                    responses.append({"functionResponse": {"name": call.name, "response": result}})
+                contents.append({"role": "user", "parts": responses})
+            raise LLMUnavailable("too many tool rounds")
+        except LLMUnavailable as exc:
+            log.warning("call %s dropped to the script: %s", tools.call_id, exc)
+            st["degraded"] = str(exc)
+            user_turns = sum(1 for c in contents if c.get("role") == "user" and "text" in c["parts"][0])
+            if user_turns >= 2 and st.get("step") == "identity":
+                st["step"] = "ask"  # identity was already settled while the model was talking
+            return self.fallback.respond(st, f, text, tools)

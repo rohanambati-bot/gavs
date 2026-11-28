@@ -1,0 +1,210 @@
+"use client";
+
+import { Bot, Mic, PhoneOff, Send, Square } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, errorText } from "@/lib/api";
+import { browserRecognitionAvailable, recordingAvailable, say, startRecognition, startRecording, stopSpeaking } from "@/lib/speech";
+import type { CallTurns } from "@/lib/types";
+
+type Line = { role: "agent" | "karigar"; text: string };
+
+const QUICK: Record<string, string[]> = {
+  due_tomorrow: ["हाँ जी", "दो दिन और लगेंगे", "हाँ सही है", "एक दिक्कत है", "सेठ जी से बात करनी है"],
+  overdue: ["हाँ जी", "तीन दिन और", "हाँ सही है", "सेठ जी से बात करनी है"],
+  unconfirmed: ["हाँ जी", "हाँ मिल गया, सही है", "नहीं, वज़न कम है"],
+  manual: ["हाँ जी", "हाँ हो जाएगा", "दो दिन और लगेंगे", "हाँ सही है"],
+  inbound: ["मेरा कितना पैसा बाकी है?", "मेरे पास कितना सोना है?", "अगली तारीख कब है?", "सेठ जी को बोल दो कल आ जाऊँगा", "बस, धन्यवाद"],
+};
+
+/**
+ * One agent call in the browser (the demo "phone line"). The agent's lines are spoken with
+ * Sarvam's voice when configured, else the browser's Hindi voice; the karigar answers by voice
+ * or with a quick reply. Turns go to the same agent brain a real phone call uses.
+ */
+export function CallScreen({ callId, token, purpose, opening, onEnded, caller }: {
+  callId: string; token: string; purpose: string; opening?: CallTurns | null; caller: string;
+  onEnded: (outcome: string | null) => void;
+}) {
+  const [lines, setLines] = useState<Line[]>([]);
+  const [speaking, setSpeaking] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [thinking, setThinking] = useState(false);
+  const [ended, setEnded] = useState<string | null>(null);
+  const [typed, setTyped] = useState("");
+  const [lang, setLang] = useState<"hi" | "en">("hi");
+  const [error, setError] = useState<string | null>(null);
+  const started = useRef(false);
+  const stopper = useRef<null | (() => void)>(null);
+  const recorder = useRef<Awaited<ReturnType<typeof startRecording>> | null>(null);
+  const serverSpeech = useRef(false);
+  const bottom = useRef<HTMLDivElement>(null);
+  const q = `token=${encodeURIComponent(token)}`;
+
+  const speakAll = useCallback(async (texts: string[], l: string) => {
+    setSpeaking(true);
+    for (const text of texts) {
+      await say(text, l, serverSpeech.current ? () => fetch(`/api/calls/${callId}/tts?${q}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
+      }).then((r) => (r.ok ? r.blob() : Promise.reject(new Error("tts")))) : undefined);
+    }
+    setSpeaking(false);
+  }, [callId, q]);
+
+  const take = useCallback(async (t: CallTurns) => {
+    serverSpeech.current = t.speech;
+    setLang(t.lang ?? "hi");
+    setLines((x) => [...x, ...t.lines.map((text) => ({ role: "agent" as const, text }))]);
+    await speakAll(t.lines, t.lang ?? "hi");
+    if (t.ended) {
+      setEnded(t.outcome ?? "ended");
+      setTimeout(() => onEnded(t.outcome), 1800);
+    }
+  }, [speakAll, onEnded]);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    (async () => {
+      try {
+        const first = opening ?? await api<CallTurns>(`/api/calls/${callId}/answer?${q}`, { body: {} });
+        await take(first);
+      } catch (e) {
+        setError(errorText(e));
+      }
+    })();
+    return () => stopSpeaking();
+  }, [callId, q, opening, take]);
+
+  useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [lines, thinking]);
+
+  async function reply(text: string) {
+    if (!text.trim() || ended) return;
+    stopSpeaking();
+    setLines((x) => [...x, { role: "karigar", text }]);
+    setTyped("");
+    setThinking(true);
+    try {
+      const t = await api<CallTurns>(`/api/calls/${callId}/say?${q}`, { body: { text } });
+      setThinking(false);
+      await take(t);
+    } catch (e) {
+      setThinking(false);
+      setError(errorText(e));
+    }
+  }
+
+  async function micDown() {
+    if (listening) {
+      if (recorder.current) {
+        const rec = recorder.current;
+        recorder.current = null;
+        setListening(false);
+        setThinking(true);
+        try {
+          const blob = await rec.stop();
+          const form = new FormData();
+          form.append("audio", blob, "turn.webm");
+          form.append("language", lang);
+          const t = await api<CallTurns>(`/api/calls/${callId}/say-audio?${q}`, { form });
+          if (t.heard) setLines((x) => [...x, { role: "karigar", text: t.heard! }]);
+          setThinking(false);
+          await take(t);
+        } catch (e) {
+          setThinking(false);
+          setError(errorText(e));
+        }
+        return;
+      }
+      stopper.current?.();
+      return;
+    }
+    stopSpeaking();
+    setError(null);
+    if (serverSpeech.current && recordingAvailable()) {
+      try {
+        recorder.current = await startRecording();
+        setListening(true);
+      } catch {
+        setError("Microphone blocked — use the quick replies.");
+      }
+      return;
+    }
+    if (browserRecognitionAvailable()) {
+      setListening(true);
+      let heard = "";
+      stopper.current = startRecognition(lang, (t) => { heard = t; }, (err) => {
+        setListening(false);
+        stopper.current = null;
+        if (heard.trim()) reply(heard.trim());
+        else if (err && err !== "no-speech" && err !== "aborted") setError(`Couldn't hear (${err}). Use a quick reply.`);
+      });
+    } else {
+      setError("Voice isn't available in this browser — use the quick replies.");
+    }
+  }
+
+  async function hangUp() {
+    stopSpeaking();
+    stopper.current?.();
+    recorder.current?.cancel();
+    if (!ended) await api(`/api/calls/${callId}/hangup?${q}`, { body: {} }).catch(() => {});
+    onEnded(ended);
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-[#1d1714] text-white">
+      <div className="flex flex-col items-center gap-2 px-6 pb-4 pt-8 text-center">
+        <span className={`flex size-20 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/15 ${speaking ? "animate-pulse-soft" : ""}`}>
+          <Bot className="size-9 text-[#e9c46a]" aria-hidden />
+        </span>
+        <p className="font-display text-xl font-semibold">{caller}</p>
+        <p className="text-sm text-white/60" aria-live="polite">
+          {ended ? "Call ended" : speaking ? "Speaking…" : thinking ? "…" : listening ? "Listening — tap to stop" : "Automated assistant · on call"}
+        </p>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 pb-3" lang="hi">
+        {lines.map((l, i) => (
+          <div key={i} className={`flex ${l.role === "agent" ? "justify-start" : "justify-end"}`}>
+            <p className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-[15px] leading-snug ${l.role === "agent" ? "rounded-bl-md bg-white/10" : "rounded-br-md bg-[#2f6b4c]"}`}>{l.text}</p>
+          </div>
+        ))}
+        {thinking && <p className="w-14 rounded-2xl bg-white/10 px-3 py-2 text-center tracking-widest text-white/70">···</p>}
+        {error && <p role="alert" className="rounded-xl bg-[#5a1e17] px-3 py-2 text-sm text-[#ffc9bf]">{error}</p>}
+        <div ref={bottom} />
+      </div>
+
+      {!ended && (
+        <div className="space-y-3 border-t border-white/10 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" lang="hi">
+            {(QUICK[purpose] ?? QUICK.manual).map((qr) => (
+              <button key={qr} type="button" disabled={thinking} onClick={() => reply(qr)}
+                className="shrink-0 rounded-full border border-white/20 bg-white/5 px-3.5 py-2 text-sm font-medium hover:bg-white/15 disabled:opacity-40">
+                {qr}
+              </button>
+            ))}
+          </div>
+          <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); reply(typed); }}>
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="कुछ कहिए…" aria-label="Type a reply"
+              className="h-11 min-w-0 flex-1 rounded-full border border-white/15 bg-white/10 px-4 text-[16px] text-white placeholder:text-white/40 focus:border-[#e9c46a] focus:outline-none" />
+            <button type="submit" aria-label="Send" disabled={!typed.trim() || thinking} className="flex size-11 items-center justify-center rounded-full bg-white/15 disabled:opacity-40">
+              <Send className="size-5" aria-hidden />
+            </button>
+          </form>
+          <div className="flex items-center justify-center gap-10 pt-1">
+            <button type="button" onClick={micDown} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Speak"}
+              className={`flex size-16 items-center justify-center rounded-full ${listening ? "bg-[#2f6b4c] animate-pulse-soft" : "bg-white/15"}`}>
+              {listening ? <Square className="size-6 fill-current" aria-hidden /> : <Mic className="size-7" aria-hidden />}
+            </button>
+            <button type="button" onClick={hangUp} aria-label="Hang up" className="flex size-16 items-center justify-center rounded-full bg-[#c0392b]">
+              <PhoneOff className="size-7" aria-hidden />
+            </button>
+          </div>
+        </div>
+      )}
+      {ended && (
+        <div className="px-4 pb-6 pt-3 text-center text-sm text-white/70">Outcome saved to the job: <strong className="text-white">{ended.replaceAll("_", " ")}</strong></div>
+      )}
+    </div>
+  );
+}

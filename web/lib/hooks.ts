@@ -1,0 +1,55 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+import useSWR, { useSWRConfig } from "swr";
+import { fetcher, isAuthError } from "./api";
+import { useLive } from "./live";
+import type { JobCard, JobDetail, KarigarSummary, Me, TodayView } from "./types";
+
+const opts = { revalidateOnFocus: true, shouldRetryOnError: (e: unknown) => !isAuthError(e) };
+
+export function useMe() {
+  return useSWR<Me>("/api/auth/me", fetcher, opts);
+}
+
+export function useToday() {
+  return useSWR<TodayView>("/api/today", fetcher, opts);
+}
+
+export function useJobs(status?: string) {
+  return useSWR<JobCard[]>(status ? `/api/jobs?status=${status}` : "/api/jobs", fetcher, opts);
+}
+
+export function useJob(id: string | undefined) {
+  return useSWR<JobDetail>(id ? `/api/jobs/${id}` : null, fetcher, opts);
+}
+
+export function useKarigars() {
+  return useSWR<KarigarSummary[]>("/api/karigars", fetcher, opts);
+}
+
+/** Send the owner to the login screen when the session is missing or expired. */
+export function useRequireLogin() {
+  const me = useMe();
+  const router = useRouter();
+  useEffect(() => {
+    if (me.error && isAuthError(me.error)) router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+  }, [me.error, router]);
+  return me;
+}
+
+/**
+ * One live connection for the whole owner app. Any change in the shop revalidates what is on
+ * screen, so a karigar's tap on WhatsApp turns the owner's screen green without a refresh.
+ */
+export function useOwnerLive(enabled: boolean) {
+  const { mutate } = useSWRConfig();
+  return useLive(enabled ? "/api/stream" : null, (m) => {
+    mutate((key) => typeof key === "string" && (
+      key === "/api/today" || key.startsWith("/api/jobs") || key.startsWith("/api/karigars") ||
+      key === "/api/sim/owner" || (m.job_id ? key.includes(m.job_id) : false) ||
+      (key.startsWith("/api/calls/") && m.kind === "call")
+    ));
+  });
+}
