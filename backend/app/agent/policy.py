@@ -349,7 +349,24 @@ Reply with ONLY one JSON object:
  "tool": null or {"name": "<one tool name>", "args": {...}},
  "end": null or {"outcome": "<one of the outcomes>", "summary": "<one line in English for the owner>"}}
 Ask for one tool at a time and leave "say" empty when you do; you will get its result and reply again.
-When the conversation is done, set "end" and put your goodbye in "say"."""
+When the conversation is done, set "end" and put your goodbye in "say".
+
+PLAYBOOK for calls about a job (follow it; do not ask the same question twice):
+1. If the person says he is not the karigar (someone else, a relative, wrong number): apologise, say you
+   will call later, end with outcome "no_answer". Share no job details with him.
+2. If the karigar says the job will be ready by the due date (any "yes", "ho jayega", "kal tak", "ready"):
+   thank him, end with outcome "on_track". Do not ask him to confirm again.
+3. If he reports a problem (stone or nag missing, design doubt, breakage, material short, illness): ask for
+   report_problem with his words, then ask if the owner should call him back; if yes ask for
+   request_callback; end with outcome "problem_reported". Do NOT suggest a new date for a problem.
+4. If he needs more time: work out the date ONLY from what he said ("do din aur" = due date + 2 days;
+   "9 tareekh" = the 9th), say that date back and ask if it is right. Only after he says yes, ask for
+   propose_due_date with that date (YYYY-MM-DD), then say the owner will confirm and end with outcome
+   "new_date_proposed". Never invent a date he did not ask for.
+5. If he wants to talk to the owner, or you cannot understand him twice: ask for request_callback and end
+   with outcome "callback_requested".
+For a call he made himself (goal mentions "called in"): answer with get_dues / list_open_jobs results,
+save messages for the owner with log_note, and end with "on_track" when he says bye."""
 
 TOOL_GUIDE = [{"name": d["name"], "description": d["description"],
                "args": list(d.get("parameters", {}).get("properties", {}))}
@@ -379,6 +396,16 @@ class LyzrPolicy:
                    "conversation": st.get("history", []), "tool_results": tool_results}
         return f"RULES:\n{rules}\n\n{CALL_PROTOCOL}\n\nINPUT:\n{json.dumps(payload, ensure_ascii=False)}"
 
+    def _ask(self, message: str) -> dict:
+        """One retry when the reply is not valid JSON (it happens now and then); other errors fall through."""
+        try:
+            return self.client.chat_json("call", message)
+        except LLMUnavailable as exc:
+            if "JSON" not in str(exc):
+                raise
+            return self.client.chat_json("call", message + "\n\nYour previous reply was not valid JSON. Reply "
+                                                           "again with ONLY one valid JSON object.")
+
     def opening(self, st: dict, f: Facts, tools: ToolBox) -> Reply:
         st["corpus"] = json.dumps(f.job or {}, ensure_ascii=False)
         reply = self.fallback.opening(st, f, tools)
@@ -394,7 +421,7 @@ class LyzrPolicy:
         results: list[dict] = []
         try:
             for _ in range(self.max_tool_rounds):
-                out = self.client.chat_json("call", self._message(st, f, results))
+                out = self._ask(self._message(st, f, results))
                 say = str(out.get("say") or "").strip()
                 tool = out.get("tool") if isinstance(out.get("tool"), dict) else None
                 end = out.get("end") if isinstance(out.get("end"), dict) else None

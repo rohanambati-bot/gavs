@@ -28,13 +28,17 @@ BLAME_WORDS = re.compile(
     re.I,
 )
 
+# A letter, not a card note: greetings, sign-offs, template placeholders.
+NOT_A_NOTE = re.compile(r"[\[\]{}]|^\s*(dear|hi|hello|namaste)\b|thank you|regards|sincerely", re.I | re.M)
+
 SYSTEM = (
     "You write a two or three sentence note for a jewellery shop owner about one job-work return. "
     "Be neutral and kind; the owner and the karigar have a long relationship built on trust. "
     "State the excess in grams in plain words, compare it with the karigar's past average if given, "
     "and suggest one or two polite questions the owner could ask (for example about dust not yet refined, "
     "solder, polishing loss, or stones). Never accuse, never mention theft or honesty, never suggest a "
-    "deduction. Use only the numbers given. Write in {language}."
+    "deduction. Use only the numbers given. Write in {language}. Plain sentences only: no greeting, no "
+    "sign-off, no placeholders in brackets, no line breaks."
 )
 
 
@@ -101,7 +105,7 @@ def write_loss_note(ctx: AppContext, conn: Connection, state: dict, result: Loss
     except LLMUnavailable as exc:
         log.info("loss note fell back to template: %s", exc)
         return fallback
-    if not note or BLAME_WORDS.search(note) or len(note) > 600:
+    if not note or BLAME_WORDS.search(note) or len(note) > 600 or NOT_A_NOTE.search(note):
         return fallback
     if not grounded(note, f"{facts} {fallback}", small_ints=12):
         log.warning("loss note had a number not in the facts; using the template")

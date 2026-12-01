@@ -37,11 +37,11 @@ _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.I)
 def extract_json(text: str) -> dict[str, Any]:
     """The first JSON object in a model reply, tolerating ```json fences and a sentence around it."""
     s = _FENCE.sub("", (text or "").strip())
-    start, end = s.find("{"), s.rfind("}")
-    if start < 0 or end <= start:
+    start = s.find("{")
+    if start < 0:
         raise LLMUnavailable("no JSON object in the reply")
-    try:
-        out = json.loads(s[start:end + 1])
+    try:  # the first complete object; anything after it (a second object, a sentence) is ignored
+        out, _ = json.JSONDecoder().raw_decode(s[start:])
     except json.JSONDecodeError as exc:
         raise LLMUnavailable("invalid JSON in the reply") from exc
     if not isinstance(out, dict):
@@ -144,7 +144,12 @@ class LyzrClient:
         return text.strip()
 
     def chat_json(self, task: str, message: str, **kw) -> dict[str, Any]:
-        return extract_json(self.chat(task, message, **kw))
+        text = self.chat(task, message, **kw)
+        try:
+            return extract_json(text)
+        except LLMUnavailable:
+            log.warning("lyzr %s reply was not usable JSON: %r", task, text[:400])
+            raise
 
     def _fail(self, reason: str) -> None:
         self.last_error = reason

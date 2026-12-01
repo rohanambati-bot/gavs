@@ -260,6 +260,8 @@ def test_loss_note_with_a_wrong_number_is_replaced_by_the_template(seeded, rames
         good = "1.620 g more than the agreed wastage (₹19,947). You could ask about solder or polishing."
         seeded.ai = AI(FakeLyzr([good]), FakeGemini(enabled=False))
         assert loss_note.write_loss_note(seeded, conn, state, res) == good
+        seeded.ai = AI(FakeLyzr(["Dear [Jewellery Shop Owner],\n1.620 g extra. Thank you!"]), FakeGemini(enabled=False))
+        assert loss_note.write_loss_note(seeded, conn, state, res) == template
         seeded.ai = AI(FakeLyzr(["1.620 g missing; maybe he is a chor."]), FakeGemini(enabled=False))
         assert loss_note.write_loss_note(seeded, conn, state, res) == template
 
@@ -292,9 +294,18 @@ def test_lyzr_call_drops_to_script_on_an_invented_number():
     assert st["degraded"] == "ungrounded number" and "62.4" in r.lines[0]
 
 
-@pytest.mark.parametrize("bad", [LLMUnavailable("out of credits"), "not json at all", {"say": "", "tool": None}])
+def test_lyzr_call_retries_once_on_broken_json():
+    lz = FakeLyzr(['{"say": "x", "tool": {"name": "get_dues"},{"end": null}}', {"say": "ठीक है।", "tool": None}])
+    p, st, tools, f = LyzrPolicy(lz), {}, FakeTools(), facts()
+    p.opening(st, f, tools)
+    r = p.respond(st, f, "haan ji", tools)
+    assert r.lines == ["ठीक है।"] and not st.get("degraded") and "not valid JSON" in lz.sent[-1]
+
+
+@pytest.mark.parametrize("bad", [LLMUnavailable("out of credits"), ["not json", "still not json"],
+                                 {"say": "", "tool": None}])
 def test_lyzr_call_survives_outages_and_garbage(bad):
-    p, st, tools, f = LyzrPolicy(FakeLyzr([bad])), {}, FakeTools(), facts()
+    p, st, tools, f = LyzrPolicy(FakeLyzr(bad if isinstance(bad, list) else [bad])), {}, FakeTools(), facts()
     p.opening(st, f, tools)
     r = p.respond(st, f, "haan ji", tools)
     assert st["degraded"] and r.lines
@@ -433,3 +444,9 @@ def test_script_treats_kal_tak_on_the_due_date_as_on_time():
     p2.respond(st2, f, "haan ji", tools2)
     r2 = p2.respond(st2, f, "nahi, 9 tareekh tak", tools2)  # a real new date still asks to confirm
     assert r2.end is None and st2["pending_date"] == "2026-12-09"
+
+
+def test_whatsapp_answer_in_the_wrong_script_is_never_sent(demo_job, app_ctx, ramesh):
+    app_ctx.ai = AI(FakeLyzr(["مالك जी आपके संदेश को देखेंगे।"]), FakeGemini(enabled=False))
+    out = _ask(app_ctx, RAMESH_PHONE, "haar kab tak dena hai?")
+    assert out["result"] == "help"
