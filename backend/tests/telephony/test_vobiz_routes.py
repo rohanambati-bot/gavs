@@ -1,0 +1,132 @@
+import json
+import logging
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from app.agent import calls as agent_calls
+from app.agent.calls import start_inbound
+from app.api import channels
+from app.helpline.ports import HelplineDisabled, Say
+from app.main import create_app
+from tests.telephony.conftest import TOKEN, fx
+
+URL = "/api/telephony/vobiz"
+
+
+class Session:
+    mode, lang = "keypad", "hi"
+
+    def __init__(self):
+        self.hung_up = False
+
+    def on_start(self):
+        return [Say("welcome")]
+
+    def on_digit(self, d):
+        return []
+
+    def on_idle(self):
+        return []
+
+    def on_hangup(self):
+        self.hung_up = True
+
+
+@pytest.fixture
+def web(vz_ctx):
+    channels._pending.clear()
+    with TestClient(create_app(vz_ctx.settings, ctx=vz_ctx), base_url="http://api.test") as c:
+        yield c
+
+
+def form(name):
+    return json.loads(fx(name))
+
+
+def test_bad_or_missing_token_is_403(web, demo_job):
+    assert web.post(f"{URL}/answer", data=form("answer_inbound.json")).status_code == 403
+    assert web.post(f"{URL}/answer?k=nope", data=form("answer_inbound.json")).status_code == 403
+    assert web.post(f"{URL}/hangup?call_id=x").status_code == 403
+    assert web.post(f"{URL}/hangup?call_id=x&k=nope").status_code == 403
+
+
+def test_outbound_answer_needs_a_known_call(web, vz_ctx, demo_job):
+    call_id = start_inbound(vz_ctx, from_phone=_phone(vz_ctx), transport="vobiz")["call_id"]
+    r = web.post(f"{URL}/answer?call_id={call_id}&k={TOKEN}", data=form("answer_outbound.json"))
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/xml")
+    assert f"/vobiz/stream/o.{call_id}." in r.text and TOKEN not in r.text
+    assert web.post(f"{URL}/answer?call_id=call_missing&k={TOKEN}", data=form("answer_outbound.json")).status_code == 403
+    assert web.post(f"{URL}/answer?k={TOKEN}", data=form("answer_outbound.json")).status_code == 403
+
+
+def _phone(ctx):
+    from sqlalchemy import select
+
+    from app.db import karigars
+
+    with ctx.engine.connect() as conn:
+        return conn.execute(select(karigars.c.phone).where(karigars.c.phone.is_not(None))).scalars().first()
+
+
+def test_hangup_ends_the_call(web, vz_ctx):
+    call_id = start_inbound(vz_ctx, from_phone=_phone(vz_ctx), transport="vobiz")["call_id"]
+    assert web.post(f"{URL}/hangup?call_id={call_id}&k={TOKEN}").json() == {"ok": True}
+    assert agent_calls._load(vz_ctx, call_id)["status"] == "completed"
+    assert web.post(f"{URL}/hangup?call_id=call_missing&k={TOKEN}").status_code == 403
+    assert web.post(f"{URL}/hangup?k={TOKEN}").status_code == 200  # inbound keypad call: nothing to end
+
+
+def test_inbound_answer_returns_helpline_stream(web, monkeypatch):
+    s = Session()
+    monkeypatch.setattr(channels, "_new_session", lambda ctx, frm, ref: s if (frm, ref) == (
+        "919820011111", "7a1c0e9e-1111-4222-8333-444455556666") else None)
+    r = web.post(f"{URL}/answer?k={TOKEN}", data=form("answer_inbound.json"))
+    assert r.status_code == 200 and "keepCallAlive" in r.text and "/vobiz/stream/i." in r.text
+    assert channels._pending["7a1c0e9e-1111-4222-8333-444455556666"][0] is s
+
+
+@pytest.mark.parametrize("pepper", [None, ""])
+def test_helpline_off_when_pepper_unset(web, vz_ctx, monkeypatch, caplog, pepper):
+    vz_ctx.settings.pin_pepper = pepper
+    monkeypatch.setattr(channels, "_new_session", lambda *a: pytest.fail("session must not be built"))
+    with caplog.at_level(logging.DEBUG):
+        r = web.post(f"{URL}/answer?k={TOKEN}", data=form("answer_inbound.json"))
+    assert r.status_code == 200 and "<Stream" not in r.text and "<Response>" in r.text
+    assert [x for x in caplog.records if x.levelno >= logging.ERROR and "PIN_PEPPER" in x.getMessage()]
+    assert not any(TOKEN in r.getMessage() for r in caplog.records if r.name.startswith("app"))
+    assert not channels._pending
+
+
+def test_helpline_disabled_exception_gives_hangup_xml(web, monkeypatch, caplog):
+    def refuse(*a):
+        raise HelplineDisabled("off")
+
+    monkeypatch.setattr(channels, "_new_session", refuse)
+    r = web.post(f"{URL}/answer?k={TOKEN}", data=form("answer_inbound.json"))
+    assert "<Stream" not in r.text and r.status_code == 200 and not channels._pending
+    assert not any(TOKEN in r.getMessage() for r in caplog.records if r.name.startswith("app"))
+
+
+def test_stream_rejects_bad_ref_with_4403(web):
+    for ref in ("junk", "i.abc." + "0" * 32, "o.call_1.bad"):
+        with pytest.raises(WebSocketDisconnect) as e, web.websocket_connect(f"{URL}/stream/{ref}"):
+            pass
+        assert e.value.code == 4403
+
+
+def test_inbound_stream_runs_the_keypad_bridge(web, monkeypatch):
+    s = Session()
+    monkeypatch.setattr(channels, "_new_session", lambda *a: s)
+    monkeypatch.setattr(channels, "_helpline_hooks", lambda ctx: (lambda k, v, lang: b"\xff" * 100, None))
+    xml = web.post(f"{URL}/answer?k={TOKEN}", data=form("answer_inbound.json")).text
+    ref = xml.split("/stream/")[1].split("<")[0]
+    with web.websocket_connect(f"{URL}/stream/{ref}") as ws:
+        ws.send_text(fx("start.json"))
+        frame = json.loads(ws.receive_text())
+        assert frame["event"] == "playAudio" and frame["streamId"] == "stream-abc-123"
+    # a ref works once: the session was claimed
+    with pytest.raises(WebSocketDisconnect) as e, web.websocket_connect(f"{URL}/stream/{ref}"):
+        pass
+    assert e.value.code == 4403

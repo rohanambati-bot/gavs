@@ -1,5 +1,5 @@
 """Channels: the WhatsApp webhook, the WhatsApp simulator for the demo phone, live updates (SSE),
-and the Plivo telephony callbacks."""
+and the Plivo and Vobiz telephony callbacks."""
 
 from __future__ import annotations
 
@@ -7,22 +7,27 @@ import asyncio
 import json
 import logging
 import secrets
+import time
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, WebSocket
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 from sqlalchemy import and_, or_, select
 
 from app.agent import plivo
+from app.agent.calls import _load as _load_call
 from app.api.deps import ApiError, get_ctx, limit, owner_shop
 from app.api.schemas import SimSendIn
 from app.context import AppContext
 from app.core.realtime import job_topic, karigar_topic, shop_topic
 from app.core.security import verify_meta_signature
 from app.db import messages
+from app.helpline.ports import HelplineDisabled
 from app.integrations.whatsapp import InboundMessage, parse_meta_webhook
 from app.services import directory, notify
 from app.services import jobs as cmd
 from app.services.inbound import handle_inbound
+from app.telephony.bridge import Bridge
+from app.telephony.vobiz import VobizProvider, parse_ref
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -230,6 +235,113 @@ async def plivo_stream(websocket: WebSocket, call_id: str, sig: str = Query(""))
         return
     await websocket.accept()
     await plivo.PlivoBridge(ctx, websocket, call_id).run()
+
+
+# ---------------------------------------------------------------------- Vobiz
+
+# Inbound calls answered but whose stream has not connected yet: CallUUID -> (helpline session, time).
+# shortcut: in-process memory, so one API worker per deployment; use a shared store if that changes.
+_pending: dict[str, tuple[object, float]] = {}
+PENDING_TTL_S = 120
+
+
+def _vobiz(ctx: AppContext) -> VobizProvider:
+    if not isinstance(ctx.telephony, VobizProvider):
+        raise ApiError(404, "not_found", "Vobiz is not the configured phone provider")
+    return ctx.telephony
+
+
+def _new_session(ctx: AppContext, from_phone: str, call_ref: str):
+    """The helpline session for one inbound call (Track B's service). Raises HelplineDisabled."""
+    from app.helpline import service
+
+    return service.make_session(ctx, from_phone=from_phone, call_ref=call_ref, now=ctx.clock.local_now)
+
+
+def _helpline_hooks(ctx: AppContext):
+    from app.helpline import service
+
+    return (lambda key, vars_, lang: service.prompt_audio(ctx, key, vars_, lang),
+            lambda key, vars_, lang: service.prompt_text(ctx, key, vars_, lang))
+
+
+def _xml(content: str) -> Response:
+    return Response(content=content, media_type="application/xml")
+
+
+async def _form(request: Request) -> dict:
+    try:
+        data = await request.json() if "json" in request.headers.get("content-type", "") else await request.form()
+    except Exception:
+        return {}
+    return dict(data) if hasattr(data, "items") else {}
+
+
+@router.post("/telephony/vobiz/answer")
+async def vobiz_answer(request: Request, call_id: str | None = Query(None), k: str | None = Query(None),
+                       ctx: AppContext = Depends(get_ctx)):
+    vz = _vobiz(ctx)
+    if not vz.webhook_ok(ctx, call_id=call_id, token=k):
+        raise ApiError(403, "forbidden", "not allowed")
+    form = await _form(request)
+    if str(form.get("Direction", "")).lower() != "inbound":
+        try:
+            await asyncio.to_thread(_load_call, ctx, call_id or "")
+        except ValueError:
+            raise ApiError(403, "forbidden", "not allowed") from None
+        return _xml(vz.answer_xml(ctx, call_id=call_id, inbound=False))
+    call_uuid, caller = str(form.get("CallUUID") or ""), str(form.get("From") or "")
+    if not ctx.settings.pin_pepper or not call_uuid:
+        if not ctx.settings.pin_pepper:
+            log.error("keypad helpline is off: PIN_PEPPER is not set; answering with a hang-up")
+        return _xml(vz.hangup_xml())
+    try:
+        session = await asyncio.to_thread(_new_session, ctx, caller, call_uuid)
+    except HelplineDisabled:
+        log.error("keypad helpline is off (HelplineDisabled); answering with a hang-up")
+        return _xml(vz.hangup_xml())
+    now = time.monotonic()
+    for key in [c for c, (_, t) in _pending.items() if now - t > PENDING_TTL_S]:
+        del _pending[key]
+    _pending[call_uuid] = (session, now)
+    return _xml(vz.answer_xml(ctx, call_id=None, inbound=True, call_ref=call_uuid))
+
+
+@router.post("/telephony/vobiz/hangup")
+async def vobiz_hangup(call_id: str | None = Query(None), k: str | None = Query(None),
+                       ctx: AppContext = Depends(get_ctx)):
+    vz = _vobiz(ctx)
+    if not vz.webhook_ok(ctx, call_id=call_id, token=k):
+        raise ApiError(403, "forbidden", "not allowed")
+    if call_id:  # inbound keypad calls have no row of their own; the socket closing ends those
+        from app.agent.calls import hang_up
+
+        try:
+            await asyncio.to_thread(hang_up, ctx, call_id)
+        except ValueError:
+            raise ApiError(403, "forbidden", "not allowed") from None
+    return {"ok": True}
+
+
+@router.websocket("/telephony/vobiz/stream/{ref}")
+async def vobiz_stream(websocket: WebSocket, ref: str):
+    ctx: AppContext = websocket.app.state.ctx
+    parsed = parse_ref(ctx, ref) if isinstance(ctx.telephony, VobizProvider) else None
+    if parsed is None:
+        await websocket.close(code=4403)
+        return
+    kind, ident = parsed
+    if kind == "o":
+        bridge = Bridge(ctx, websocket, ctx.telephony, call_id=ident)
+    else:
+        entry = _pending.pop(ident, None)
+        if entry is None:
+            await websocket.close(code=4403)
+            return
+        audio, text = _helpline_hooks(ctx)
+        bridge = Bridge(ctx, websocket, ctx.telephony, session=entry[0], prompt_audio=audio, prompt_text=text)
+    await websocket.accept()
+    await bridge.run()
 
 
 __all__ = ["notify"]

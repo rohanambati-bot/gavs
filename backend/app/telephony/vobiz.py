@@ -1,0 +1,139 @@
+"""Vobiz (api.vobiz.ai): REST calls, answer XML and the Stream WebSocket protocol.
+
+Facts and doc pages are in PLAN.md section 0.1. Vobiz signs nothing, so webhooks carry a secret
+?k= token (VOBIZ_WEBHOOK_TOKEN) and each stream URL a per-call HMAC. Neither the token nor any URL
+with a query string is ever logged or put in an exception message.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+from typing import TYPE_CHECKING
+from xml.sax.saxutils import escape
+
+import httpx
+
+from app.telephony.base import StreamEvent
+
+if TYPE_CHECKING:
+    from app.context import AppContext
+
+API = "https://api.vobiz.ai/api/v1/Account"
+DIGITS = set("0123456789*#ABCD")
+LANGS = {"hi": "hi-IN", "en": "en-IN"}
+
+
+class VobizError(RuntimeError):
+    """A failed Vobiz request; the text never contains a URL, header or token."""
+
+
+def ref_sig(ctx: AppContext, kind: str, ident: str) -> str:
+    return hmac.new(ctx.settings.secret_key.encode(), f"vobiz:{kind}:{ident}".encode(),
+                    hashlib.sha256).hexdigest()[:32]
+
+
+def make_ref(ctx: AppContext, kind: str, ident: str) -> str:
+    """kind "o" = outbound (ident = our call id), "i" = inbound (ident = Vobiz CallUUID)."""
+    return f"{kind}.{ident}.{ref_sig(ctx, kind, ident)}"
+
+
+def parse_ref(ctx: AppContext, ref: str) -> tuple[str, str] | None:
+    parts = ref.split(".")
+    if len(parts) != 3 or parts[0] not in ("o", "i") or not parts[1]:
+        return None
+    return (parts[0], parts[1]) if hmac.compare_digest(ref_sig(ctx, parts[0], parts[1]), parts[2]) else None
+
+
+class VobizProvider:
+    name = "vobiz"
+    chunk = 480  # 60 ms of 8 kHz mu-law; Vobiz recommends 20-60 ms frames
+
+    def __init__(self, http: httpx.Client | None = None):
+        self.http = http
+
+    def _call(self, ctx: AppContext, method: str, path: str, ok: tuple[int, ...], **kw) -> dict:
+        s = ctx.settings
+        try:
+            r = (self.http or httpx).request(
+                method, f"{API}/{s.vobiz_auth_id}/Call/{path}", timeout=10, **kw,
+                headers={"X-Auth-ID": s.vobiz_auth_id or "", "X-Auth-Token": s.vobiz_auth_token or ""})
+        except httpx.HTTPError as exc:
+            raise VobizError(f"vobiz network error ({exc.__class__.__name__})") from None
+        if r.status_code not in ok:
+            raise VobizError(f"vobiz refused the request (status {r.status_code})")
+        try:
+            return r.json() if r.content else {}
+        except ValueError:
+            return {}
+
+    # REST side
+    def place_call(self, ctx, *, call_id: str, to_phone: str) -> str | None:
+        s = ctx.settings
+        base = s.public_api_url.rstrip("/")
+        q = f"call_id={call_id}&k={s.vobiz_webhook_token}"
+        data = self._call(ctx, "POST", "", (200, 201, 202), json={
+            "from": s.vobiz_number, "to": to_phone,
+            "answer_url": f"{base}/api/telephony/vobiz/answer?{q}", "answer_method": "POST",
+            "hangup_url": f"{base}/api/telephony/vobiz/hangup?{q}", "hangup_method": "POST",
+            "ring_timeout": 45})
+        return data.get("request_uuid")
+
+    def hangup(self, ctx, provider_call_id: str) -> None:
+        self._call(ctx, "DELETE", f"{provider_call_id}/", (200, 204))
+
+    def speak_text(self, ctx, provider_call_id: str, text: str, lang: str) -> None:
+        self._call(ctx, "POST", f"{provider_call_id}/Speak/", (200, 201, 202),
+                   json={"text": text, "language": LANGS.get(lang, "hi-IN")})
+
+    # webhook side
+    def answer_xml(self, ctx, *, call_id: str | None, inbound: bool, call_ref: str | None = None) -> str:
+        ident = call_ref if inbound else call_id
+        if not ident:
+            raise ValueError("a call id is needed")
+        base = ctx.settings.public_api_url.rstrip("/").replace("https://", "wss://").replace("http://", "ws://")
+        url = f"{base}/api/telephony/vobiz/stream/{make_ref(ctx, 'i' if inbound else 'o', ident)}"
+        return ('<?xml version="1.0" encoding="UTF-8"?><Response>'
+                '<Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000">'
+                f"{escape(url)}</Stream></Response>")
+
+    @staticmethod
+    def hangup_xml() -> str:
+        # Without keepCallAlive the call ends when the XML ends (vobiz.ai/docs/xml/stream/initiate).
+        return '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
+
+    def webhook_ok(self, ctx, *, call_id: str | None, token: str | None) -> bool:
+        want = ctx.settings.vobiz_webhook_token
+        return bool(want and token) and hmac.compare_digest(want.encode(), token.encode())
+
+    # WebSocket side (no inbound "stop": the socket closing ends the call, the bridge maps that)
+    def parse_frame(self, raw: str) -> StreamEvent | None:
+        try:
+            msg = json.loads(raw)
+        except ValueError:
+            return None
+        if not isinstance(msg, dict):
+            return None
+        ev = msg.get("event")
+        body = msg.get(ev) if isinstance(ev, str) else None
+        if not isinstance(body, dict):
+            return None
+        if ev == "start":
+            rate = (body.get("mediaFormat") or {}).get("sampleRate") if isinstance(body.get("mediaFormat"), dict) \
+                else None
+            return StreamEvent("start", call_ref=body.get("callId"), stream_id=body.get("streamId"),
+                               sample_rate=rate if isinstance(rate, int) else None)
+        if ev == "media":
+            return StreamEvent("media", audio_b64=body.get("payload") or "")
+        if ev == "dtmf" and isinstance(body.get("digit"), str) and body["digit"] in DIGITS:
+            return StreamEvent("dtmf", digit=body["digit"])
+        return None
+
+    def play_frame(self, ulaw: bytes, *, stream_id: str | None) -> str:
+        return json.dumps({"event": "playAudio", "streamId": stream_id, "media": {
+            "contentType": "audio/x-mulaw", "sampleRate": 8000, "payload": base64.b64encode(ulaw).decode()}})
+
+    def clear_frame(self, *, stream_id: str | None) -> str | None:
+        return json.dumps({"event": "clearAudio", "streamId": stream_id})
