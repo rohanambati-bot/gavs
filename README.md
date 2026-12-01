@@ -16,6 +16,8 @@ All demo names, weights and money are **simulated** and labelled so on every scr
 | **Backend** (FastAPI) | Append-only, hash-chained event log; loss engine in milligrams and paise; job state machine; WhatsApp (Cloud API or simulator); the call agent (Lyzr, Gemini or scripted, with tools and guardrails); WhatsApp answers to free-text questions; scheduler; live updates over SSE. |
 | **Demo phone** | Ramesh's phone in a browser tab: simulated WhatsApp with working buttons, and incoming agent calls you can answer and talk to. |
 
+Every feature is explained one by one, with how it works inside, in [docs/FEATURES.md](docs/FEATURES.md).
+
 ## Quick start (about two minutes)
 
 Needs Python 3.12 with [uv](https://docs.astral.sh/uv/) and Node 20+.
