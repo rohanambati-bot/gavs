@@ -197,6 +197,29 @@ def karigar_confirm(ctx: AppContext, *, job_id: str, version_seq: int | None, ch
     return Outcome(state, event, "confirmed")
 
 
+def karigar_mark_ready(ctx: AppContext, *, job_id: str, karigar_id: str, channel: str = "keypad",
+                       call_ref: str | None = None) -> Outcome:
+    """The karigar says the piece is ready. Changes no gold, money or status; the owner gets one line."""
+    with unit_of_work(ctx.engine) as uow:
+        job = _job_for_shop(uow, job_id, None)
+        if job["karigar_id"] != karigar_id:
+            raise CommandError("not_yours", "this parchi belongs to someone else", status=403)
+        state = job["state"]
+        if any(m["version_seq"] == state["version_seq"] for m in state.get("ready_marks", [])):
+            return Outcome(state, None, "already_marked")
+        payload: dict[str, Any] = {"version_seq": state["version_seq"]}
+        if call_ref:
+            payload["call_ref"] = call_ref
+        try:
+            event, state = _record(uow, ctx, job_id, EventType.KARIGAR_MARKED_READY, payload, Actor.KARIGAR, channel)
+        except CommandError as exc:
+            if exc.code in ("not_confirmed", "job_closed"):
+                return Outcome(state, None, exc.code)
+            raise
+        notify.owner_message(uow, ctx, state, "ready")
+    return Outcome(state, event, "marked")
+
+
 def karigar_dispute(ctx: AppContext, *, job_id: str, version_seq: int | None, text: str, channel: str,
                     audio_id: str | None = None, karigar_id: str | None = None) -> Outcome:
     text = (text or "").strip()[:500]

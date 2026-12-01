@@ -32,7 +32,7 @@ from app.domain.units import UnitError, grams_to_mg, rupees_to_paise
 from app.integrations.gemini import LLMUnavailable
 from app.integrations.sarvam import SpeechUnavailable
 from app.integrations.storage import UploadRejected
-from app.services import directory, ledger, views, voice
+from app.services import directory, ledger, pin, views, voice
 from app.services import jobs as cmd
 
 router = APIRouter(prefix="/api")
@@ -147,6 +147,24 @@ def karigar_consent(karigar_id: str, body: ConsentIn, shop_id: str = Depends(own
             raise ApiError(404, exc.code, exc.message) from exc
         directory.set_call_consent(conn, ctx.clock, karigar_id, body.calls_consent)
     return {"ok": True}
+
+
+def _pin_code(fn, karigar_id: str, shop_id: str, ctx: AppContext) -> dict[str, str]:
+    try:
+        code, expires_at = fn(ctx, shop_id, karigar_id)
+    except directory.DirectoryError as exc:
+        raise ApiError(404, exc.code, exc.message) from exc
+    return {"code": code, "expires_at": expires_at}  # shown once; only a hash is stored
+
+
+@router.post("/karigars/{karigar_id}/pin-setup-code")
+def karigar_pin_setup_code(karigar_id: str, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    return _pin_code(pin.issue_setup_code, karigar_id, shop_id, ctx)
+
+
+@router.post("/karigars/{karigar_id}/pin-reset")
+def karigar_pin_reset(karigar_id: str, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    return _pin_code(pin.reset_pin, karigar_id, shop_id, ctx)
 
 
 @router.delete("/karigars/{karigar_id}/personal-data")
