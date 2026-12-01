@@ -85,6 +85,10 @@ class Settings(BaseSettings):
     plivo_auth_token: str | None = None
     plivo_number: str | None = None
 
+    # Keypad helpline: the PIN pepper is mixed into every PIN hash. Unset = the helpline will not start.
+    # Losing it means every karigar must be reset through the owner flow.
+    pin_pepper: str | None = None
+
     # Agent guardrails
     call_hours_start: int = 9
     call_hours_end: int = 20
