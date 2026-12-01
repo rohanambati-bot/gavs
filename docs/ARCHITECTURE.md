@@ -18,7 +18,7 @@ flowchart LR
     R[Routes + auth<br/>rate limits]
     S[Services<br/>jobs · notify · ledger]
     D[Domain rules<br/>loss · chain · state machine]
-    A[Call agent<br/>tools · script · Gemini]
+    A[Call agent<br/>tools · script · Lyzr / Gemini]
     SC[Scheduler]
     H[SSE hub]
   end
@@ -26,7 +26,8 @@ flowchart LR
   WA[WhatsApp Cloud API<br/>or simulator]
   PH[Plivo<br/>or browser phone]
   SV[Sarvam STT/TTS]
-  GM[Gemini]
+  LZ[Lyzr Agent Studio]
+  GM[Gemini<br/>backup · photos]
   O --> UI --> RW --> R
   K --> UI
   J --> UI
@@ -38,7 +39,9 @@ flowchart LR
   WA -->|webhook| R
   PH <-->|media stream| A
   A --> SV
+  A --> LZ
   A --> GM
+  S --> LZ
   S --> H -->|live updates| UI
 ```
 
@@ -49,7 +52,7 @@ flowchart LR
 | Domain | `app/domain/` | Pure functions, no I/O: units, loss engine, hash chain, job state machine, Hinglish parser. 100% unit tested. |
 | Services | `app/services/` | Use cases. Each command is one transaction: validate → append event(s) → queue WhatsApp → publish after commit. |
 | Agent | `app/agent/` | Call brain (tools, scripted and LLM policies), call lifecycle, audio codec, Plivo bridge. Transport-agnostic. |
-| Integrations | `app/integrations/` | Thin adapters: WhatsApp (Meta / simulator), Sarvam, Gemini, storage. Every one optional. |
+| Integrations | `app/integrations/` | Thin adapters: WhatsApp (Meta / simulator), Sarvam, Lyzr, Gemini, storage, and `ai.py` (Lyzr → Gemini fallback). Every one optional. |
 | API | `app/api/` | HTTP only: request models, auth, rate limits, error shapes. No business rules. |
 
 ## The record
@@ -108,7 +111,7 @@ works). The hub is in-process; with several backend instances, swap it for Postg
 
 `agent/calls.py` keeps each call's dialogue state in `calls.state`, so turns can arrive from the
 browser phone (HTTP) or the Plivo media stream. The scripted policy is deterministic and tested;
-the Gemini policy uses the same tools, and any reply with a number that did not come from the job
+the Lyzr and Gemini policies use the same tools (Lyzr asks for a tool in JSON and our code runs it), and any reply with a number that did not come from the job
 facts or a tool result drops the call to the script mid-call. Guardrails: consent with a
 timestamp, call hours, two attempts a day then WhatsApp, automated-assistant disclosure in the
 first sentence, transcripts kept for both sides.

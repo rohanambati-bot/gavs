@@ -162,6 +162,16 @@ export function NewJobScreen() {
                 {t("job.new.missing")}: {heard.missing.join(", ")}
               </p>
             )}
+            {heard && (heard.conflicts?.length ?? 0) > 0 && (
+              <p className="mt-2 rounded-xl bg-warn-soft px-3 py-2 text-center text-sm font-medium text-warn">
+                {t("job.new.conflicts")}: {heard.conflicts!.join(", ")}
+              </p>
+            )}
+            {heard && (heard.check?.length ?? 0) > 0 && (
+              <p className="mt-2 text-center text-sm text-muted">
+                {t("job.new.check")}: {heard.check!.join(", ")}
+              </p>
+            )}
           </Card>
 
           <form id="new-job" onSubmit={issue} noValidate className="space-y-5">

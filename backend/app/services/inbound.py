@@ -209,6 +209,17 @@ def _command(ctx: AppContext, person: dict, text: str) -> dict[str, Any]:
                               for x in dues["lines"])
             _reply(ctx, person, t(lang, "cmd_dues", total=format_paise(dues["total_paise"]), lines=lines))
         return {"result": "dues"}
+    if len(text.split()) >= 2:
+        from app.db import shops
+        from app.services.assistant import answer_karigar
+
+        with ctx.engine.connect() as conn:
+            shop = conn.execute(select(shops).where(shops.c.id == person["shop_id"])).mappings().one()
+        shop_name = shop["name_local"] if lang == "hi" and shop["name_local"] else shop["name"]
+        answer = answer_karigar(ctx, person, text, shop_name=shop_name)
+        if answer:
+            _reply(ctx, person, answer, kind="ai_answer")
+            return {"result": "ai_answer", "provider": ctx.ai.last_provider}
     _reply(ctx, person, t(lang, "help", name=display_name(person, lang)), kind="help")
     return {"result": "help"}
 

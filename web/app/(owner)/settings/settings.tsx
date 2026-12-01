@@ -12,6 +12,7 @@ import { api, errorText, fetcher } from "@/lib/api";
 import { fmtDate, formatMg, formatRate } from "@/lib/format";
 import { useMe, useToday } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
+import type { Me } from "@/lib/types";
 
 type Rate = { karat: number; paise_per_g: number; date: string; source: string };
 
@@ -107,7 +108,8 @@ export function SettingsScreen() {
           <Integration on={ig?.whatsapp === "meta"} name="WhatsApp" detail={ig?.whatsapp === "meta" ? "WhatsApp Cloud API" : "Simulator — messages show on the demo phone"} />
           <Integration on={ig?.telephony === "plivo"} name="Phone calls" detail={ig?.telephony === "plivo" ? "Plivo" : "Browser phone (same agent, no phone number needed)"} />
           <Integration on={Boolean(ig?.speech)} name="Speech (Sarvam)" detail={ig?.speech ? "Saaras speech-to-text, Bulbul voice" : "Off — the browser's own Hindi voice and recognition are used"} />
-          <Integration on={Boolean(ig?.llm)} name="AI (Gemini)" detail={ig?.llm ? "Extraction, loss notes, scale photos, call agent" : "Off — rule-based parser and the fixed call script"} />
+          <Integration on={Boolean(ig?.lyzr?.configured)} name="AI (Lyzr)" detail={lyzrDetail(ig?.lyzr)} />
+          <Integration on={ig?.ai?.photo === "gemini"} name="Gemini" detail={ig?.ai?.photo === "gemini" ? "Scale photos, and backup when Lyzr is unavailable" : "Off — type the weight; rules and the fixed call script are the backup"} />
         </Card>
       </section>
 
@@ -123,4 +125,14 @@ function Integration({ on, name, detail }: { on: boolean; name: string; detail: 
       <div><p className="font-semibold">{name}</p><p className="text-sm text-muted">{detail}</p></div>
     </div>
   );
+}
+
+function lyzrDetail(l: NonNullable<Me["integrations"]["lyzr"]> | undefined): string {
+  if (!l?.configured) return "Off — set LYZR_API_KEY, then run lyzr-setup";
+  const ready = Object.values(l.agents).filter(Boolean).length;
+  if (ready === 0) return "Key set — run `uv run python -m app.cli lyzr-setup` to create the agents";
+  const parts = [`${ready}/4 agents · ${l.model}`, `${l.runs_today}/${l.daily_cap} runs today`];
+  if (l.last_latency_ms) parts.push(`last reply ${(l.last_latency_ms / 1000).toFixed(1)} s`);
+  if (l.last_error) parts.push(`last error: ${l.last_error}`);
+  return parts.join(" · ");
 }

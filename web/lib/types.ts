@@ -10,7 +10,12 @@ export type Me = {
   language: "en" | "hi";
   loss_tolerance_mg: number;
   demo: boolean;
-  integrations: { whatsapp: string; telephony: string; speech: boolean; llm: boolean };
+  integrations: {
+    whatsapp: string; telephony: string; speech: boolean; llm: boolean;
+    ai?: Record<"extract" | "note" | "call" | "chat" | "photo", "lyzr" | "gemini" | null>;
+    lyzr?: { configured: boolean; agents: Record<string, boolean>; model: string; runs_today: number; daily_cap: number;
+             last_error: string | null; last_latency_ms: number | null };
+  };
 };
 
 export type JobCard = {
@@ -254,6 +259,8 @@ export type ParsedJob = {
   due_date: string | null;
   labour_rupees: string | null;
   missing: string[];
+  conflicts?: string[];
+  check?: string[];
   source: string;
   readback: string;
 };

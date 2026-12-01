@@ -1,8 +1,9 @@
 """The short note on the loss card: the excess in plain words, this karigar's past average, and
 one or two questions to ask. It suggests a question, never an accusation.
 
-The ban on blame words is enforced in code, not only in the prompt: if the model's note contains
-one, the note is thrown away and the neutral template is used instead.
+Two rules are enforced in code, not only in the prompt: if the model's note contains a blame word,
+or any number that is not in the facts it was given, the note is thrown away and the neutral
+template is used instead. The model never computes anything; the loss engine already did.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from sqlalchemy import Connection, select
 
 from app.context import AppContext
 from app.db import jobs
+from app.domain.grounding import grounded
 from app.domain.loss import LossResult
 from app.domain.units import format_mg, format_paise
 from app.integrations.gemini import LLMUnavailable
@@ -84,7 +86,7 @@ def write_loss_note(ctx: AppContext, conn: Connection, state: dict, result: Loss
     avg_bp, n = past_average_excess_bp(conn, state["karigar_id"], state["job_id"])
     lang = "en"
     fallback = template_note(result, avg_bp, n, lang)
-    if result.excess_mg <= 0 or not ctx.gemini.enabled:
+    if result.excess_mg <= 0 or not ctx.ai.available("note"):
         return fallback
     facts = {
         "issued_g": format_mg(result.issued_mg), "returned_g": format_mg(result.returned_mg),
@@ -94,11 +96,14 @@ def write_loss_note(ctx: AppContext, conn: Connection, state: dict, result: Loss
         "past_jobs_counted": n,
     }
     try:
-        note = ctx.gemini.generate_text(f"Facts: {facts}", system=SYSTEM.format(language="English"),
-                                        temperature=0.2, max_tokens=180)
+        note = ctx.ai.generate_text("note", f"Facts: {facts}", system=SYSTEM.format(language="English"),
+                                    temperature=0.2, max_tokens=180)
     except LLMUnavailable as exc:
         log.info("loss note fell back to template: %s", exc)
         return fallback
     if not note or BLAME_WORDS.search(note) or len(note) > 600:
+        return fallback
+    if not grounded(note, f"{facts} {fallback}", small_ints=12):
+        log.warning("loss note had a number not in the facts; using the template")
         return fallback
     return note

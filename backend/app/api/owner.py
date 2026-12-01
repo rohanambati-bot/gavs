@@ -76,7 +76,11 @@ def me(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
             "owner_name": shop["owner_name"], "language": shop["language"],
             "loss_tolerance_mg": shop["loss_tolerance_mg"], "demo": ctx.settings.demo_mode,
             "integrations": {"whatsapp": ctx.whatsapp.name, "telephony": ctx.settings.telephony_provider,
-                             "speech": ctx.sarvam.enabled, "llm": ctx.gemini.enabled}}
+                             "speech": ctx.sarvam.enabled, "llm": ctx.ai.available("extract"),
+                             "ai": {"extract": ctx.ai.provider_for("extract"), "note": ctx.ai.provider_for("note"),
+                                    "call": ctx.ai.provider_for("call"), "chat": ctx.ai.provider_for("chat"),
+                                    "photo": "gemini" if ctx.gemini.enabled else None},
+                             "lyzr": ctx.lyzr.status()}}
 
 
 @router.put("/shop/settings")

@@ -7,6 +7,9 @@
   verify <shop>    verify a shop's chain
   rebuild <shop>   rebuild job summaries from events and report any drift
   backup <shop>    export a shop's events to the backup folder
+  lyzr-setup       create the Lyzr agents in your account (needs LYZR_API_KEY); --force makes new ones
+  lyzr-check       send one small test to each Lyzr agent and print the answer and time (uses 4 runs)
+  lyzr-eval [part] live accuracy check on a throwaway copy of the demo shop (extract|calls|chat; ~70 runs)
 """
 
 from __future__ import annotations
@@ -65,10 +68,72 @@ def main(argv: list[str]) -> int:
         from app.services.ledger import run_backup
 
         print(json.dumps(run_backup(ctx, args[0])))
+    elif cmd == "lyzr-setup":
+        return _lyzr_setup(ctx, force="--force" in args)
+    elif cmd == "lyzr-check":
+        return _lyzr_check(ctx)
+    elif cmd == "lyzr-eval":
+        from app.evals import run
+
+        return run(ctx, args[0] if args else None)
     else:
         print(__doc__)
         return 1
     return 0
+
+
+def _lyzr_setup(ctx, *, force: bool) -> int:
+    from app.integrations.gemini import LLMUnavailable
+    from app.integrations.lyzr_agents import AGENTS
+
+    if not ctx.lyzr.configured:
+        print("LYZR_API_KEY is not set in backend/.env")
+        return 1
+    saved = dict(ctx.setting("lyzr_agents", {}) or {})
+    for task, spec in AGENTS.items():
+        if saved.get(task) and not force:
+            print(f"{task:8} already set up: {saved[task]}")
+            continue
+        try:
+            saved[task] = ctx.lyzr.create_agent(spec)
+        except LLMUnavailable as exc:
+            print(f"{task:8} FAILED: {exc}")
+            ctx.put_setting("lyzr_agents", saved)
+            return 1
+        print(f"{task:8} created: {saved[task]}  ({spec['name']})")
+        ctx.put_setting("lyzr_agents", saved)
+    print(f"model {ctx.settings.lyzr_model}; ids saved in the database. Restart the backend to use them.")
+    return 0
+
+
+def _lyzr_check(ctx) -> int:
+    import time
+
+    from app.integrations.gemini import LLMUnavailable
+
+    tests = {
+        "extract": 'RULES:\nReturn JSON.\n\nINPUT:\nSaid: Ramesh ko 62.4 gram 22 carat\n\nReply with ONLY '
+                   'one JSON object with keys "karigar_name", "weight_g", "karat".',
+        "note": "RULES:\nOne short sentence, neutral.\n\nINPUT:\nFacts: excess 1.620 g\n\nReply with the text only.",
+        "call": 'RULES:\nReply with ONLY {"say": "...", "tool": null, "end": null}.\n\nINPUT:\n'
+                '{"conversation": [{"who": "karigar", "text": "haan ji"}]}',
+        "chat": "RULES:\nAnswer in one line from FACTS.\n\nINPUT:\nFACTS: {\"money_owed_total\": \"₹5,053\"}\n"
+                "Karigar's message: kitna baaki hai?",
+    }
+    ok = True
+    for task, msg in tests.items():
+        if not ctx.lyzr.ready(task):
+            print(f"{task:8} not set up (run lyzr-setup)")
+            ok = False
+            continue
+        t0 = time.monotonic()
+        try:
+            out = ctx.lyzr.chat(task, msg)
+            print(f"{task:8} ok  {time.monotonic() - t0:5.1f}s  {out[:120]!r}")
+        except LLMUnavailable as exc:
+            print(f"{task:8} FAILED {time.monotonic() - t0:5.1f}s  {exc}")
+            ok = False
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

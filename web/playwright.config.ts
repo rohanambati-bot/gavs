@@ -48,6 +48,7 @@ export default defineConfig({
         BACKUP_DIR: path.join(BACKEND, "data", "e2e-backups"),
         SARVAM_API_KEY: "",
         GEMINI_API_KEY: "",
+        LYZR_API_KEY: "",
       },
     },
     {

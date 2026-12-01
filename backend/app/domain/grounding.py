@@ -1,0 +1,29 @@
+"""The one rule every AI sentence must pass: each number in it must already be in the facts.
+
+Models are good at words and bad at copying numbers. A wrong gram or rupee figure in a note or on
+a call is worse than no note at all, so any reply with a number we did not give it is thrown away
+and the caller uses its template or script instead.
+"""
+
+from __future__ import annotations
+
+import re
+
+_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def grounded(reply: str, corpus: str, *, small_ints: int = 31) -> bool:
+    """True when every number in `reply` appears in `corpus` (ignoring commas and trailing zeros).
+
+    Whole numbers up to `small_ints` pass: they are day numbers in a date read back, or counts.
+    """
+    have = {n.replace(",", "") for n in _NUM.findall(corpus)}
+    have |= {n.rstrip("0").rstrip(".") for n in have if "." in n}
+    for n in _NUM.findall(reply):
+        v = n.replace(",", "")
+        if v in have or v.rstrip("0").rstrip(".") in have:
+            continue
+        if v.isdigit() and int(v) <= small_ints:
+            continue
+        return False
+    return True

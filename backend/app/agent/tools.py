@@ -7,8 +7,9 @@ karigar's jobs, even if the model asks.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -20,6 +21,7 @@ from app.domain.units import format_mg, format_paise
 from app.services import jobs as cmd
 from app.services.views import karigar_dues
 
+MAX_PROPOSAL_DAYS = 90
 OUTCOMES = ("on_track", "new_date_proposed", "problem_reported", "callback_requested", "no_answer")
 PROBLEM_KINDS = ("stone_missing", "design_doubt", "breakage", "material_short", "health", "other")
 
@@ -63,6 +65,10 @@ class ToolBox:
     job_id: str | None
     channel: str = "phone"
     actions: list[dict[str, Any]] = field(default_factory=list)  # what this call changed
+    # Set by the call loop each turn: what the karigar just said, and what the agent said before.
+    # A date is only saved after it was read back to him and he said yes (enforced below).
+    heard: str | None = None
+    agent_said: list[str] | None = None
 
     # ---- read-only
 
@@ -123,6 +129,11 @@ class ToolBox:
             new = _parse_date(date)
         except ValueError as exc:
             raise ToolError("date must be YYYY-MM-DD") from exc
+        today = self.ctx.clock.today()
+        if not today < new <= today + timedelta(days=MAX_PROPOSAL_DAYS):
+            return {"saved": False, "reason": f"the date must be after today and within {MAX_PROPOSAL_DAYS} days"}
+        if self.agent_said is not None and not read_back_and_agreed(new, self.agent_said, self.heard or ""):
+            return {"saved": False, "reason": "first read this exact date back to the karigar and get a clear yes"}
         if pending_due_proposal(s):
             return {"saved": False, "reason": "a date change is already waiting for the owner"}
         out = cmd.propose_due_date(self.ctx, job_id=s["job_id"], new_date=new, reason=reason[:300],
@@ -163,6 +174,18 @@ class ToolBox:
         if "job_no" in clean and clean["job_no"] is not None:
             clean["job_no"] = int(clean["job_no"])
         return fn(**clean)
+
+
+def read_back_and_agreed(new: date, agent_said: list[str], heard: str) -> bool:
+    """The date was spoken by the agent in an earlier line, and the karigar's latest words are a yes."""
+    from app.agent.script import NO, YES
+    from app.i18n import fmt_date
+
+    forms = {fmt_date(new, "hi"), fmt_date(new, "en"), new.isoformat()}
+    day_word = re.compile(rf"(?<!\d){new.day}\s*(तारीख|tareekh|tarikh|tarik|th\b)", re.I)
+    exact = re.compile("|".join(rf"(?<!\d){re.escape(f)}(?!\d)" for f in forms))
+    said_it = any(exact.search(x) or day_word.search(x) for x in agent_said)
+    return said_it and bool(YES.search(heard)) and not NO.search(heard)
 
 
 def _parse_date(value: str) -> date:

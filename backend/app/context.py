@@ -10,7 +10,9 @@ from app.config import Settings
 from app.core.clock import Clock
 from app.core.realtime import Hub
 from app.db import app_settings, init_db, make_engine, write_begin
+from app.integrations.ai import AI
 from app.integrations.gemini import GeminiClient
+from app.integrations.lyzr import LyzrClient
 from app.integrations.sarvam import SarvamClient
 from app.integrations.storage import LocalStorage
 from app.integrations.whatsapp import WhatsAppProvider, make_whatsapp
@@ -26,6 +28,8 @@ class AppContext:
     sarvam: SarvamClient
     gemini: GeminiClient
     storage: LocalStorage
+    lyzr: LyzrClient
+    ai: AI
 
     def setting(self, key: str, default=None):
         with self.engine.connect() as conn:
@@ -43,6 +47,8 @@ class AppContext:
 def build_context(settings: Settings, *, engine: Engine | None = None) -> AppContext:
     engine = engine or make_engine(settings.database_url)
     init_db(engine)
+    gemini = GeminiClient(settings)
+    lyzr = LyzrClient(settings)
     ctx = AppContext(
         settings=settings,
         engine=engine,
@@ -50,9 +56,12 @@ def build_context(settings: Settings, *, engine: Engine | None = None) -> AppCon
         hub=Hub(),
         whatsapp=make_whatsapp(settings),
         sarvam=SarvamClient(settings),
-        gemini=GeminiClient(settings),
+        gemini=gemini,
         storage=LocalStorage(settings.storage_dir, settings.max_upload_bytes),
+        lyzr=lyzr,
+        ai=AI(lyzr, gemini),
     )
+    lyzr.set_saved_agents(ctx.setting("lyzr_agents", {}))
     offset = ctx.setting("clock_offset_s", 0) if settings.demo_mode else 0
     ctx.clock.set_offset(float(offset or 0))
     return ctx

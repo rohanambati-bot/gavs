@@ -17,6 +17,7 @@ from typing import Any
 
 from app.agent import script as S
 from app.agent.tools import DECLARATIONS, OUTCOMES, ToolBox, ToolError
+from app.domain.grounding import grounded
 from app.domain.hinglish import parse_due_date, parse_extra_days
 from app.i18n import fmt_date
 from app.integrations.gemini import GeminiClient, LLMUnavailable
@@ -113,6 +114,11 @@ class ScriptedPolicy:
                 return self.respond(st, f, t, tools)
             return Reply([S.line(f.lang, "ask_problem")])
         new = self._date_from(t, f)
+        if new is not None and new.isoformat() == f.job["due"] and S.YES.search(t) and not S.NO.search(t) \
+                and not S.MORE_TIME.search(t):
+            # "haan, kal tak ho jayega" when kal is the due date: on time, not a new date.
+            return Reply([S.line(f.lang, "on_track", due=f.job["due_words"], item=f.job["item"])],
+                         ("on_track", f"Karigar confirmed job #{f.job['job_no']} will be ready by {f.job['due']}."))
         if new is not None or S.MORE_TIME.search(t):
             st["reason"] = t[:200]
             if new is None:
@@ -271,23 +277,6 @@ GOALS = {
 }
 
 LANG_NAMES = {"hi": "Hindi", "en": "English", "bn": "Bengali"}
-_NUM = re.compile(r"\d[\d,]*(?:\.\d+)?")
-
-
-def grounded(reply: str, corpus: str) -> bool:
-    """Every number in the reply must appear in the facts the agent was given."""
-    have = {n.replace(",", "") for n in _NUM.findall(corpus)}
-    have |= {n.rstrip("0").rstrip(".") for n in have if "." in n}
-    for n in _NUM.findall(reply):
-        v = n.replace(",", "")
-        if v in have or v.rstrip("0").rstrip(".") in have:
-            continue
-        if v.isdigit() and int(v) <= 31:  # day numbers inside a date the agent repeats back
-            continue
-        return False
-    return True
-
-
 @dataclass
 class GeminiPolicy:
     client: GeminiClient
@@ -347,4 +336,98 @@ class GeminiPolicy:
             user_turns = sum(1 for c in contents if c.get("role") == "user" and "text" in c["parts"][0])
             if user_turns >= 2 and st.get("step") == "identity":
                 st["step"] = "ask"  # identity was already settled while the model was talking
+            return self.fallback.respond(st, f, text, tools)
+
+
+# ---------------------------------------------------------------------------- Lyzr
+
+CALL_PROTOCOL = """You never call functions yourself. Each message is JSON with: goal, today, language, job_facts,
+tools (what you may ask for), conversation (the call so far, last line is what the karigar just said) and
+tool_results (results of tools you asked for during this turn).
+Reply with ONLY one JSON object:
+{"say": "<next thing to say to the karigar, in his language, or empty when you ask for a tool>",
+ "tool": null or {"name": "<one tool name>", "args": {...}},
+ "end": null or {"outcome": "<one of the outcomes>", "summary": "<one line in English for the owner>"}}
+Ask for one tool at a time and leave "say" empty when you do; you will get its result and reply again.
+When the conversation is done, set "end" and put your goodbye in "say"."""
+
+TOOL_GUIDE = [{"name": d["name"], "description": d["description"],
+               "args": list(d.get("parameters", {}).get("properties", {}))}
+              for d in DECLARATIONS if d["name"] != "end_call"]
+
+
+@dataclass
+class LyzrPolicy:
+    """The call agent on Lyzr. Same rules as GeminiPolicy: our code runs every tool (scoped to this
+    karigar), every number spoken must come from the facts or a tool result, and any failure hands
+    the call to the script mid-call."""
+
+    client: Any  # LyzrClient
+    fallback: ScriptedPolicy = field(default_factory=ScriptedPolicy)
+    name: str = "lyzr"
+    max_tool_rounds: int = 4
+
+    def _message(self, st: dict, f: Facts, tool_results: list[dict]) -> str:
+        rules = SYSTEM_TEMPLATE.format(shop=f.shop, name=f.name, language=LANG_NAMES.get(f.lang, "Hindi"),
+                                       goal=GOALS[f.purpose], today=f.today.isoformat(),
+                                       job_json=json.dumps(f.job or {}, ensure_ascii=False),
+                                       outcomes="{" + ", ".join(OUTCOMES) + "}")
+        rules = rules.replace("call request_callback", "ask for the request_callback tool") \
+            .replace("call end_call with outcome in", "set end.outcome to one of")
+        payload = {"goal": GOALS[f.purpose], "today": f.today.isoformat(), "language": LANG_NAMES.get(f.lang, "Hindi"),
+                   "job_facts": f.job or {}, "outcomes": list(OUTCOMES), "tools": TOOL_GUIDE,
+                   "conversation": st.get("history", []), "tool_results": tool_results}
+        return f"RULES:\n{rules}\n\n{CALL_PROTOCOL}\n\nINPUT:\n{json.dumps(payload, ensure_ascii=False)}"
+
+    def opening(self, st: dict, f: Facts, tools: ToolBox) -> Reply:
+        st["corpus"] = json.dumps(f.job or {}, ensure_ascii=False)
+        reply = self.fallback.opening(st, f, tools)
+        st["history"] = [{"who": "agent", "text": " ".join(reply.lines)}]
+        return reply
+
+    def respond(self, st: dict, f: Facts, text: str, tools: ToolBox) -> Reply:
+        if st.get("degraded"):
+            return self.fallback.respond(st, f, text, tools)
+        history: list[dict] = st.setdefault("history", [])
+        history.append({"who": "karigar", "text": text})
+        corpus = st.get("corpus", "") + " " + text
+        results: list[dict] = []
+        try:
+            for _ in range(self.max_tool_rounds):
+                out = self.client.chat_json("call", self._message(st, f, results))
+                say = str(out.get("say") or "").strip()
+                tool = out.get("tool") if isinstance(out.get("tool"), dict) else None
+                end = out.get("end") if isinstance(out.get("end"), dict) else None
+                if tool and not end:
+                    name, args = str(tool.get("name", "")), tool.get("args") or {}
+                    try:
+                        result = tools.call(name, args if isinstance(args, dict) else {})
+                    except ToolError as exc:
+                        result = {"error": str(exc)}
+                    except (TypeError, ValueError) as exc:
+                        result = {"error": f"bad arguments: {exc}"}
+                    corpus += " " + json.dumps(result, ensure_ascii=False)
+                    results.append({"tool": name, "args": args, "result": result})
+                    continue
+                if end:
+                    outcome = end.get("outcome") if end.get("outcome") in OUTCOMES else "on_track"
+                    closing = say if say and grounded(say, corpus) else S.line(f.lang, "bye")
+                    history.append({"who": "agent", "text": closing})
+                    st["corpus"] = corpus
+                    return Reply([closing], (outcome, str(end.get("summary", ""))[:300]))
+                if not say:
+                    raise LLMUnavailable("empty reply")
+                if len(say) > 400:
+                    raise LLMUnavailable("reply too long")
+                if not grounded(say, corpus):
+                    raise LLMUnavailable("ungrounded number")
+                history.append({"who": "agent", "text": say})
+                st["corpus"] = corpus
+                return Reply([say])
+            raise LLMUnavailable("too many tool rounds")
+        except LLMUnavailable as exc:
+            log.warning("call %s dropped to the script: %s", tools.call_id, exc)
+            st["degraded"] = str(exc)
+            if sum(1 for h in history if h["who"] == "karigar") >= 2 and st.get("step") in (None, "identity"):
+                st["step"] = "ask"  # identity was settled while the model was talking
             return self.fallback.respond(st, f, text, tools)

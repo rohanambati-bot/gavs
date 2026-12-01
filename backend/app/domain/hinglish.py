@@ -80,6 +80,10 @@ class ParsedJob:
     labour_rupees: str | None = None
     missing: list[str] = field(default_factory=list)
     source: str = "rules"
+    # Fields the AI and the rule parser read differently: left blank for the owner to fill.
+    conflicts: list[str] = field(default_factory=list)
+    # Fields only the AI heard (the rules could not confirm them): shown with "please check".
+    check: list[str] = field(default_factory=list)
 
 
 def _fold(text: str) -> str:

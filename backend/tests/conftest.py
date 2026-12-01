@@ -21,8 +21,8 @@ def make_settings(tmp_path, **overrides) -> Settings:
         app_env="test", demo_mode=True, secret_key="test-secret-key-that-is-long-enough-123",
         database_url=url, storage_dir=tmp_path / "uploads", backup_dir=tmp_path / "backups",
         scheduler_enabled=False, public_web_url="http://web.test", public_api_url="http://api.test",
-        cors_origins=["http://web.test"], sarvam_api_key=None, gemini_api_key=None, whatsapp_provider="simulator",
-        telephony_provider="browser",
+        cors_origins=["http://web.test"], sarvam_api_key=None, gemini_api_key=None, lyzr_api_key=None,
+        whatsapp_provider="simulator", telephony_provider="browser",
     )
     base.update(overrides)
     return Settings(_env_file=None, **base)

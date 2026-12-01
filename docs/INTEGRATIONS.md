@@ -7,11 +7,42 @@ Every integration is optional and switched on by environment variables in `backe
 | --- | --- | --- |
 | Speech-to-text (owner voice entry, voice notes, phone) | `SARVAM_API_KEY`, `SARVAM_STT_MODEL` (default `saaras:v4`), `SARVAM_STT_MODE` | Browser SpeechRecognition (Chrome, hi-IN); typing always works |
 | Text-to-speech (read-back, agent voice) | `SARVAM_TTS_MODEL` (default `bulbul:v3`), `SARVAM_TTS_SPEAKER` | Browser speechSynthesis |
-| Extraction, loss note, scale photo, LLM call agent | `GEMINI_API_KEY`, optional `GEMINI_API_KEY_SECONDARY` (used on HTTP 429), `GEMINI_MODEL`, `GEMINI_FAST_MODEL` | Rule-based Hinglish parser, template note, typed weights, scripted agent |
+| AI (primary): voice extraction, loss note, call agent, WhatsApp answers | `LYZR_API_KEY`, then `uv run python -m app.cli lyzr-setup` (see below) | Gemini if set, otherwise the rows below |
+| Scale photo, and AI backup when Lyzr is unavailable | `GEMINI_API_KEY`, optional `GEMINI_API_KEY_SECONDARY` (used on HTTP 429), `GEMINI_MODEL`, `GEMINI_FAST_MODEL` | Rule-based Hinglish parser, template note, typed weights, scripted agent |
 | WhatsApp | `WHATSAPP_PROVIDER=meta`, `META_WA_TOKEN`, `META_WA_PHONE_NUMBER_ID`, `META_WA_APP_SECRET`, `META_WA_VERIFY_TOKEN`, optional `META_WA_TEMPLATE_NAME` | Simulator (messages on the demo phone page) |
 | Phone calls | `TELEPHONY_PROVIDER=plivo`, `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN`, `PLIVO_NUMBER`, `PUBLIC_API_URL` (public https URL of the backend) | Browser phone (same agent) |
 
 Model names change often; they are config, not code. Re-check them on build day.
+
+## Lyzr Agent Studio (primary AI)
+
+1. In Lyzr Studio copy your API key into `backend/.env` as `LYZR_API_KEY=...` (never commit it).
+2. `cd backend && uv run python -m app.cli lyzr-setup` creates four agents in your account (Job Reader,
+   Loss Note Writer, Call Agent, WhatsApp Helper; defined in `app/integrations/lyzr_agents.py`, model
+   `LYZR_MODEL`, default `gpt-4o-mini`) and saves their ids in the database. Restart the backend.
+3. `uv run python -m app.cli lyzr-check` sends one tiny request to each agent (4 runs).
+4. `uv run python -m app.cli lyzr-eval` runs the live accuracy check on a throwaway copy of the demo
+   shop (about 70 runs): voice sentences with known answers, scripted phone calls, WhatsApp questions.
+   It prints right / blank / **WRONG** per field and seconds per call turn. Target: zero WRONG.
+
+How it is wired, and why the answers can be trusted:
+
+- Every request is stateless (fresh `session_id`); our database holds the conversation.
+- Lyzr never runs our tools. The call agent replies with JSON asking for a tool; our code runs it,
+  scoped to the karigar on the line, and sends the result back. Tools can only read, add notes and
+  propose dates; nothing can change a weight or money.
+- Code checks, not prompts: every number the AI says or writes must already be in the facts
+  (`app/domain/grounding.py`), or the reply is dropped for the template/script; voice fields where the
+  AI and the rule parser disagree are left blank for the owner; a date is saved only after the agent
+  read it back and the karigar said yes, and only within 90 days; blame words are blocked.
+- Fallback order: Lyzr → Gemini → rules and script. Timeouts (`LYZR_TIMEOUT_S`, 12 s), errors,
+  out-of-credits and a daily run cap (`LYZR_DAILY_RUN_CAP`, 400) all fall through. Settings shows
+  runs used today, the last reply time and the last error.
+- Not on Lyzr: reading the scale photo (Lyzr's docs don't describe image input), so that stays on
+  Gemini or typed weights.
+
+Credits: Lyzr bills per agent run plus model tokens. Read the real cost off the credit counter in
+Studio after `lyzr-eval` rather than trusting an estimate.
 
 ## WhatsApp Cloud API
 

@@ -55,6 +55,20 @@ class Settings(BaseSettings):
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     gemini_timeout_s: float = 20.0
 
+    # Lyzr Agent Studio (primary AI when a key is set; Gemini, then rules/script, are the fallbacks).
+    # Agent ids come from `python -m app.cli lyzr-setup` (saved in the database); these override them.
+    lyzr_api_key: str | None = None
+    lyzr_base_url: str = "https://agent-prod.studio.lyzr.ai"
+    lyzr_timeout_s: float = 12.0
+    lyzr_provider_id: str = "OpenAI"
+    lyzr_credential_id: str = "lyzr_openai"
+    lyzr_model: str = "gpt-4o-mini"
+    lyzr_daily_run_cap: int = 400  # stop spending credits past this many runs a day; fallbacks take over
+    lyzr_agent_extract: str | None = None
+    lyzr_agent_note: str | None = None
+    lyzr_agent_call: str | None = None
+    lyzr_agent_chat: str | None = None
+
     # WhatsApp: "simulator" keeps messages in the database and shows them on the demo phone.
     whatsapp_provider: Literal["simulator", "meta"] = "simulator"
     meta_wa_token: str | None = None

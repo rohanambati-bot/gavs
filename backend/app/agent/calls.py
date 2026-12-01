@@ -19,7 +19,7 @@ from typing import Any
 
 from sqlalchemy import and_, func, insert, select, update
 
-from app.agent.policy import Facts, GeminiPolicy, Reply, ScriptedPolicy
+from app.agent.policy import Facts, GeminiPolicy, LyzrPolicy, Reply, ScriptedPolicy
 from app.agent.script import line, spoken_weight
 from app.agent.tools import OUTCOMES, ToolBox
 from app.context import AppContext
@@ -180,6 +180,10 @@ def _facts(ctx: AppContext, call: dict[str, Any]) -> Facts:
 
 
 def _policy(ctx: AppContext, st: dict[str, Any]):
+    """Chosen once per call and kept: Lyzr, else Gemini, else the script."""
+    if st.get("policy") == "lyzr" or (not st.get("policy") and ctx.lyzr.ready("call")):
+        st["policy"] = "lyzr"
+        return LyzrPolicy(ctx.lyzr)
     if st.get("policy") == "llm" or (not st.get("policy") and ctx.gemini.enabled):
         st["policy"] = "llm"
         return GeminiPolicy(ctx.gemini)
@@ -201,6 +205,8 @@ def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
         reply = policy.opening(st, f, tools)
     else:
         said = said.strip()[:500]
+        tools.heard = said
+        tools.agent_said = [x["text"] for x in transcript if x["role"] == "agent"]
         transcript.append({"role": "karigar", "text": said, "at": now})
         reply = policy.respond(st, f, said, tools)
     transcript += [{"role": "agent", "text": ln, "at": ctx.clock.now_iso()} for ln in reply.lines]
