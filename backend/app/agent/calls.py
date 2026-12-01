@@ -103,11 +103,9 @@ def place_call(ctx: AppContext, *, job_id: str, purpose: str, enforce_hours: boo
             attempt_date=ctx.clock.today().isoformat(), transcript=[], state={}, created_at=ctx.clock.now_iso(),
         ))
     ring = {"kind": "call_ringing", "call_id": call_id, "token": token, "purpose": purpose, "job_id": job_id}
-    if transport == "plivo":
-        from app.agent.plivo import start_outbound
-
+    if ctx.telephony is not None:
         try:
-            provider_id = start_outbound(ctx, call_id=call_id, to_phone=k["phone"])
+            provider_id = ctx.telephony.place_call(ctx, call_id=call_id, to_phone=k["phone"])
         except Exception as exc:
             _finish(ctx, call_id, "failed", None, f"Could not place the call: {exc.__class__.__name__}")
             raise CallRefused("provider_failed", "the phone provider refused the call") from exc

@@ -79,11 +79,16 @@ class Settings(BaseSettings):
     meta_wa_template_name: str | None = None  # used outside the 24-hour window
     meta_wa_template_lang: str = "hi"
 
-    # Phone calls: "browser" rings the demo phone page; "plivo" places a real call.
-    telephony_provider: Literal["browser", "plivo"] = "browser"
+    # Phone calls: "browser" rings the demo phone page; "plivo" or "vobiz" places a real call.
+    telephony_provider: Literal["browser", "plivo", "vobiz"] = "browser"
     plivo_auth_id: str | None = None
     plivo_auth_token: str | None = None
     plivo_number: str | None = None
+    vobiz_auth_id: str | None = None
+    vobiz_auth_token: str | None = None
+    vobiz_number: str | None = None
+    # Secret in the ?k= of the Vobiz answer/hangup URLs (Vobiz signs nothing). Its own random value, 32+ chars.
+    vobiz_webhook_token: str | None = None
 
     # Keypad helpline: the PIN pepper is mixed into every PIN hash. Unset = the helpline will not start.
     # Losing it means every karigar must be reset through the owner flow.
@@ -138,6 +143,13 @@ class Settings(BaseSettings):
             missing = [k for k in ("plivo_auth_id", "plivo_auth_token", "plivo_number") if not getattr(self, k)]
             if missing:
                 raise ValueError(f"TELEPHONY_PROVIDER=plivo needs {', '.join(m.upper() for m in missing)}")
+        if self.telephony_provider == "vobiz":
+            missing = [k for k in ("vobiz_auth_id", "vobiz_auth_token", "vobiz_number", "vobiz_webhook_token")
+                       if not getattr(self, k)]
+            if missing:
+                raise ValueError(f"TELEPHONY_PROVIDER=vobiz needs {', '.join(m.upper() for m in missing)}")
+            if len(self.vobiz_webhook_token or "") < 32:
+                raise ValueError("VOBIZ_WEBHOOK_TOKEN must be 32+ random characters")
         return self
 
     @property
