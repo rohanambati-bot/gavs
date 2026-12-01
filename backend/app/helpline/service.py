@@ -9,6 +9,7 @@ from app.agent.script import spoken_weight
 from app.context import AppContext
 from app.db import jobs, karigars
 from app.domain.job import issued_gross_mg
+from app.helpline.machine import HelplineSession
 from app.helpline.ports import (
     ActionResult,
     DuesInfo,
@@ -17,7 +18,7 @@ from app.helpline.ports import (
     JobInfo,
     KarigarInfo,
 )
-from app.helpline.prompts import norm_lang
+from app.helpline.prompts import get_audio, norm_lang, render
 from app.i18n import item_name
 from app.services import directory, pin
 from app.services import jobs as cmd
@@ -93,14 +94,17 @@ class _Backend:
         return next((s["job_id"] for s in self._open_states(karigar_id) if s["job_no"] == job_no), None)
 
     def mark_ready(self, karigar_id: str, job_no: int, version_seq: int, call_ref: str) -> ActionResult:
-        job_id = self._job_id(karigar_id, job_no)
-        if job_id is None:
+        state = next((s for s in self._open_states(karigar_id) if s["job_no"] == job_no), None)
+        if state is None:
             return "not_eligible"
+        if state["version_seq"] != version_seq:
+            return "stale"  # the parchi changed after he heard it
         try:
-            out = cmd.karigar_mark_ready(self.ctx, job_id=job_id, karigar_id=karigar_id, channel="keypad")
+            out = cmd.karigar_mark_ready(self.ctx, job_id=state["job_id"], karigar_id=karigar_id, channel="keypad",
+                                         call_ref=call_ref)
         except cmd.CommandError:
             return "not_eligible"
-        return "done" if out.event is not None else "not_eligible"
+        return {"marked": "done", "already_marked": "already"}.get(out.result, "not_eligible")
 
     def confirm_parchi(self, karigar_id: str, job_no: int, version_seq: int, call_ref: str) -> ActionResult:
         job_id = self._job_id(karigar_id, job_no)
@@ -123,3 +127,16 @@ def build_backend(ctx: AppContext) -> HelplineBackend:
     if not ctx.settings.pin_pepper:
         raise HelplineDisabled("the helpline is disabled: PIN_PEPPER is not set")
     return _Backend(ctx)
+
+
+def make_session(ctx: AppContext, *, from_phone: str, call_ref: str, now) -> HelplineSession:
+    """One session per inbound call. Raises HelplineDisabled when PIN_PEPPER is unset."""
+    return HelplineSession(build_backend(ctx), from_phone=from_phone, call_ref=call_ref, now=now)
+
+
+def prompt_audio(ctx: AppContext, key: str, vars_: dict, lang: str) -> bytes | None:
+    return get_audio(ctx, key, vars_, lang)
+
+
+def prompt_text(ctx: AppContext, key: str, vars_: dict, lang: str) -> str:
+    return render(key, vars_, lang)

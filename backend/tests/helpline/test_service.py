@@ -75,17 +75,26 @@ def test_ready_hidden_after_a_mark(backend):
 
 def test_mark_ready_maps_outcomes(backend, monkeypatch):
     calls = []
+    version = next(x["version_seq"] for x in backend._open_states(SALIM) if x["job_no"] == 6)
 
-    def fake(ctx, *, job_id, karigar_id, channel):
-        calls.append((karigar_id, channel))
-        return cmd.Outcome({}, {"seq": 1})
+    def fake_with(result, event=None):
+        def fake(ctx, *, job_id, karigar_id, channel, call_ref=None):
+            calls.append((karigar_id, channel, call_ref))
+            return cmd.Outcome({}, event, result)
 
-    monkeypatch.setattr(cmd, "karigar_mark_ready", fake, raising=False)
-    assert backend.mark_ready(SALIM, 6, 1, "c") == "done" and calls == [(SALIM, "keypad")]
-    assert backend.mark_ready(SALIM, 99, 1, "c") == "not_eligible"
+        return fake
+
+    monkeypatch.setattr(cmd, "karigar_mark_ready", fake_with("marked", {"seq": 1}), raising=False)
+    assert backend.mark_ready(SALIM, 6, version, "c") == "done" and calls == [(SALIM, "keypad", "c")]
+    assert backend.mark_ready(SALIM, 99, version, "c") == "not_eligible"
+    assert backend.mark_ready(SALIM, 6, version + 5, "c") == "stale"  # the parchi changed after he heard it
+    monkeypatch.setattr(cmd, "karigar_mark_ready", fake_with("already_marked"), raising=False)
+    assert backend.mark_ready(SALIM, 6, version, "c") == "already"
+    monkeypatch.setattr(cmd, "karigar_mark_ready", fake_with("not_confirmed"), raising=False)
+    assert backend.mark_ready(SALIM, 6, version, "c") == "not_eligible"
     monkeypatch.setattr(cmd, "karigar_mark_ready", lambda *a, **k: (_ for _ in ()).throw(cmd.CommandError("x", "y")),
                         raising=False)
-    assert backend.mark_ready(SALIM, 6, 1, "c") == "not_eligible"
+    assert backend.mark_ready(SALIM, 6, version, "c") == "not_eligible"
 
 
 def test_confirm_uses_version_read_out(backend):
