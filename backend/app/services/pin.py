@@ -93,7 +93,8 @@ def locked_until(ctx: AppContext, karigar_id: str) -> datetime | None:
 
 
 def redeem_setup_code(ctx: AppContext, karigar_id: str, code: str, *, call_ref: str) -> Result:
-    """Wrong or expired code counts toward the shared 3-try lockout; the 3rd returns "locked"."""
+    """Wrong or expired code counts toward the shared 3-try lockout; the 3rd returns "locked".
+    A right code is not used up here: set_pin does that, so a call that drops mid-setup can retry."""
     with write_begin(ctx.engine) as conn:
         k = _row(conn, karigar_id)
         now = ctx.clock.now_iso()
@@ -106,8 +107,7 @@ def redeem_setup_code(ctx: AppContext, karigar_id: str, code: str, *, call_ref: 
                 pin_setup_codes.c.karigar_id == karigar_id)).mappings().first()
         if row is None or row["used_at"] is not None or row["expires_at"] <= now:
             return _fail(ctx, conn, k, call_ref)
-        conn.execute(update(pin_setup_codes).where(pin_setup_codes.c.code_hash == row["code_hash"])
-                     .values(used_at=now))
+        # the code is only used up when the new PIN is saved (set_pin), so a dropped call can retry it
         conn.execute(update(karigars).where(karigars.c.id == karigar_id).values(failed_pin_attempts=0))
         return "ok"
 
@@ -122,6 +122,9 @@ def set_pin(ctx: AppContext, karigar_id: str, pin: str, *, call_ref: str) -> Non
         k = _row(conn, karigar_id)
         conn.execute(update(karigars).where(karigars.c.id == karigar_id).values(
             pin_hash=digest, pin_salt=salt.hex(), pin_set_at=ctx.clock.now_iso(), failed_pin_attempts=0))
+        conn.execute(update(pin_setup_codes).where(pin_setup_codes.c.karigar_id == karigar_id,
+                                                   pin_setup_codes.c.used_at.is_(None))
+                     .values(used_at=ctx.clock.now_iso()))
         record_karigar_event(conn, ctx.clock, shop_id=k["shop_id"], karigar_id=karigar_id,
                              type=EventType.HELPLINE_PIN_SET.value, payload={"call_ref": call_ref},
                              actor=Actor.KARIGAR.value, channel=CHANNEL)

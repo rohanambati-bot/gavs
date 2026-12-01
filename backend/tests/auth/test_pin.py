@@ -73,8 +73,18 @@ def test_setup_code_single_use_and_hashed(seeded, shop_id, ramesh):
         rows = c.execute(select(pin_setup_codes)).mappings().all()
     assert len(rows) == 1 and rows[0]["code_hash"] != code and code not in json.dumps([dict(r) for r in rows])
     assert pin.redeem_setup_code(seeded, ramesh, code, call_ref=CALL) == "ok"
-    assert pin.redeem_setup_code(seeded, ramesh, code, call_ref=CALL) == "wrong"  # single use
+    pin.set_pin(seeded, ramesh, PIN, call_ref=CALL)
+    assert pin.redeem_setup_code(seeded, ramesh, code, call_ref=CALL) == "wrong"  # used up once the PIN is saved
     assert _events(seeded, "helpline_lockout") == [] and expires
+
+
+def test_setup_code_survives_a_call_that_drops_before_the_pin_is_saved(seeded, shop_id, ramesh):
+    code, _ = pin.issue_setup_code(seeded, shop_id, ramesh)
+    assert pin.redeem_setup_code(seeded, ramesh, code, call_ref="call-1") == "ok"  # ...then the line drops
+    assert pin.redeem_setup_code(seeded, ramesh, code, call_ref="call-2") == "ok"  # the same code still works
+    assert pin.pin_state(seeded, ramesh) == "unset"
+    seeded.clock.set_offset(25 * 3600)  # but only until it expires
+    assert pin.redeem_setup_code(seeded, ramesh, code, call_ref="call-3") == "wrong"
 
 
 def test_new_code_voids_old_and_expiry(seeded, shop_id, ramesh):
