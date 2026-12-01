@@ -1,0 +1,125 @@
+"""Glue: adapts the real services to the HelplineBackend the state machine talks to."""
+
+from __future__ import annotations
+
+from sqlalchemy import select
+
+from app.agent import calls
+from app.agent.script import spoken_weight
+from app.context import AppContext
+from app.db import jobs, karigars
+from app.domain.job import issued_gross_mg
+from app.helpline.ports import (
+    ActionResult,
+    DuesInfo,
+    HelplineBackend,
+    HelplineDisabled,
+    JobInfo,
+    KarigarInfo,
+)
+from app.helpline.prompts import norm_lang
+from app.i18n import item_name
+from app.services import directory, pin
+from app.services import jobs as cmd
+from app.services.views import karigar_dues
+
+
+class _Backend:
+    def __init__(self, ctx: AppContext):
+        self.ctx = ctx
+
+    # --- who is calling
+    def find_karigar(self, phone: str) -> KarigarInfo | None:
+        with self.ctx.engine.connect() as conn:
+            who = directory.find_by_phone(conn, phone)
+        if who is None or who[0] != "karigar":
+            return None
+        k = who[1]
+        return KarigarInfo(id=k["id"], language=norm_lang(k["language"]), name=directory.display_name(k, k["language"]))
+
+    # --- PIN (the digits only pass through)
+    def pin_state(self, karigar_id: str):
+        return pin.pin_state(self.ctx, karigar_id)
+
+    def redeem_setup_code(self, karigar_id: str, code: str, call_ref: str):
+        return pin.redeem_setup_code(self.ctx, karigar_id, code, call_ref=call_ref)
+
+    def set_pin(self, karigar_id: str, pin_digits: str, call_ref: str) -> None:
+        pin.set_pin(self.ctx, karigar_id, pin_digits, call_ref=call_ref)
+
+    def check_pin(self, karigar_id: str, pin_digits: str, call_ref: str):
+        return pin.check_pin(self.ctx, karigar_id, pin_digits, call_ref=call_ref)
+
+    def record_signin(self, karigar_id: str, call_ref: str, first_time: bool) -> None:
+        pin.record_signin(self.ctx, karigar_id, call_ref=call_ref, first_time=first_time)
+
+    # --- reads, scoped to this karigar
+    def _open_states(self, karigar_id: str) -> list[dict]:
+        with self.ctx.engine.connect() as conn:
+            rows = [s for (s,) in conn.execute(select(jobs.c.state).where(jobs.c.karigar_id == karigar_id))]
+        return sorted((s for s in rows if s["closed_seq"] is None), key=lambda s: s["due_date"])
+
+    def _info(self, s: dict, lang: str) -> JobInfo:
+        return JobInfo(job_no=s["job_no"], item=item_name(s["item"], lang), weight=spoken_weight(issued_gross_mg(s)),
+                       due_date=s["due_date"], version_seq=s["version_seq"])
+
+    def _lang(self, karigar_id: str) -> str:
+        with self.ctx.engine.connect() as conn:
+            row = conn.execute(select(karigars.c.language).where(karigars.c.id == karigar_id)).first()
+        return norm_lang(row[0] if row else None)
+
+    def open_jobs(self, karigar_id: str) -> list[JobInfo]:
+        lang = self._lang(karigar_id)
+        return [self._info(s, lang) for s in self._open_states(karigar_id)]
+
+    def dues(self, karigar_id: str) -> DuesInfo:
+        with self.ctx.engine.connect() as conn:
+            d = karigar_dues(conn, karigar_id)
+        return DuesInfo(total_paise=d["total_paise"], lines=[(x["job_no"], x["owed_paise"]) for x in d["lines"]])
+
+    def pickable(self, karigar_id: str, kind) -> list[JobInfo]:
+        lang = self._lang(karigar_id)
+        out = []
+        for s in self._open_states(karigar_id):
+            # ready: confirmed, and no ready mark since the last issue (a mark's seq is above the issue's)
+            marked = any(m["seq"] > s["version_seq"] for m in s.get("ready_marks", []))
+            if (kind == "parchi" and s["status"] == "issued") or (kind == "ready" and s["status"] == "confirmed"
+                                                                  and not marked):
+                out.append(s)
+        return [self._info(s, lang) for s in out]
+
+    # --- the two actions
+    def _job_id(self, karigar_id: str, job_no: int) -> str | None:
+        return next((s["job_id"] for s in self._open_states(karigar_id) if s["job_no"] == job_no), None)
+
+    def mark_ready(self, karigar_id: str, job_no: int, version_seq: int, call_ref: str) -> ActionResult:
+        job_id = self._job_id(karigar_id, job_no)
+        if job_id is None:
+            return "not_eligible"
+        try:
+            out = cmd.karigar_mark_ready(self.ctx, job_id=job_id, karigar_id=karigar_id, channel="keypad")
+        except cmd.CommandError:
+            return "not_eligible"
+        return "done" if out.event is not None else "not_eligible"
+
+    def confirm_parchi(self, karigar_id: str, job_no: int, version_seq: int, call_ref: str) -> ActionResult:
+        job_id = self._job_id(karigar_id, job_no)
+        if job_id is None:
+            return "not_eligible"
+        try:
+            out = cmd.karigar_confirm(self.ctx, job_id=job_id, version_seq=version_seq, channel="keypad",
+                                      karigar_id=karigar_id)
+        except cmd.CommandError:
+            return "not_eligible"
+        return {"confirmed": "done", "already_confirmed": "already", "stale_version": "stale"}.get(out.result,
+                                                                                                  "not_eligible")
+
+    def start_ai_call(self, karigar_id: str, phone: str) -> str:
+        res = calls.start_inbound(self.ctx, from_phone=phone, transport=self.ctx.settings.telephony_provider)
+        return res["call_id"]
+
+
+def build_backend(ctx: AppContext) -> HelplineBackend:
+    if not ctx.settings.pin_pepper:
+        raise HelplineDisabled("the helpline is disabled: PIN_PEPPER is not set")
+    return _Backend(ctx)

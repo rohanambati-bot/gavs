@@ -10,6 +10,7 @@
   lyzr-setup       create the Lyzr agents in your account (needs LYZR_API_KEY); --force makes new ones
   lyzr-check       send one small test to each Lyzr agent and print the answer and time (uses 4 runs)
   lyzr-eval [part] live accuracy check on a throwaway copy of the demo shop (extract|calls|chat; ~70 runs)
+  helpline-prompts pre-generate the static helpline prompt audio with Sarvam (uses TTS credits)
 """
 
 from __future__ import annotations
@@ -68,6 +69,11 @@ def main(argv: list[str]) -> int:
         from app.services.ledger import run_backup
 
         print(json.dumps(run_backup(ctx, args[0])))
+    elif cmd == "helpline-prompts":
+        from app.helpline.prompts import PROMPTS, get_audio, static_keys
+
+        made = sum(get_audio(ctx, k, None, lang) is not None for lang in PROMPTS for k in static_keys(lang))
+        print(f"{made} static prompts ready")
     elif cmd == "lyzr-setup":
         return _lyzr_setup(ctx, force="--force" in args)
     elif cmd == "lyzr-check":
