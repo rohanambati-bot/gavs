@@ -3,9 +3,7 @@ against `HelplineBackend` (faked in tests); `app.helpline.service` adapts it to 
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
 from typing import Any, Literal, Protocol
 
 
@@ -72,22 +70,9 @@ class HelplineBackend(Protocol):
     def start_ai_call(self, karigar_id: str, phone: str) -> str: ...  # returns the call id
 
 
-class HelplineSession:
-    """One inbound call. Pure logic: no I/O except through `backend`; time comes from `now`."""
+def __getattr__(name: str):  # ports.HelplineSession stays importable; the implementation is in machine.py
+    if name == "HelplineSession":
+        from app.helpline.machine import HelplineSession
 
-    mode: Literal["keypad", "ai"]
-
-    def __init__(self, backend: HelplineBackend, *, from_phone: str, call_ref: str, now: Callable[[], datetime]):
-        raise NotImplementedError
-
-    def on_start(self) -> list[Out]:
-        raise NotImplementedError
-
-    def on_digit(self, digit: str) -> list[Out]:
-        raise NotImplementedError
-
-    def on_idle(self) -> list[Out]:  # the bridge calls this about once a second
-        raise NotImplementedError
-
-    def on_hangup(self) -> None:
-        raise NotImplementedError
+        return HelplineSession
+    raise AttributeError(name)

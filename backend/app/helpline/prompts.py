@@ -1,0 +1,140 @@
+# ruff: noqa: E501
+"""What the helpline says. One catalogue {lang: {key: template}}; numbers are spoken with the same
+helpers the AI agent uses. Audio is 8 kHz mu-law, cached on disk by sha256(lang|text)."""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+from pathlib import Path
+from string import Formatter
+
+from app.agent.audio import pcm16_to_ulaw, resample, wav_unwrap
+from app.agent.script import spoken_rupees
+from app.i18n import fmt_date
+from app.integrations.sarvam import SpeechUnavailable
+
+log = logging.getLogger("helpline.prompts")
+
+PROMPTS: dict[str, dict[str, str]] = {
+    "hi": {
+        "unknown_caller": "माफ़ कीजिए, यह नंबर हमारे रिकॉर्ड में नहीं है। नमस्ते।",
+        "locked": "सुरक्षा के लिए आपकी लाइन अभी बंद है। कृपया थोड़ी देर बाद फ़ोन कीजिए। नमस्ते।",
+        "setup_code": "नमस्ते। मालिक से मिला छह अंकों का सेटअप कोड दबाइए।",
+        "wrong_code": "यह कोड सही नहीं है। फिर से छह अंकों का कोड दबाइए।",
+        "new_pin": "अब अपने लिए चार अंकों का नया पिन दबाइए।",
+        "repeat_pin": "वही पिन एक बार फिर दबाइए।",
+        "pin_mismatch": "दोनों पिन एक जैसे नहीं थे।",
+        "pin_saved": "आपका पिन बन गया है।",
+        "enter_pin": "नमस्ते। अपना चार अंकों का पिन दबाइए।",
+        "wrong_pin": "पिन सही नहीं है। आपके पास {left} कोशिश बाकी है। फिर से पिन दबाइए।",
+        "welcome": "नमस्ते {name} जी।",
+        "menu": "खुले काम सुनने के लिए एक दबाइए। बाकी पैसा सुनने के लिए दो। काम तैयार है बताने के लिए तीन। पर्ची पक्की करने के लिए चार। मदद के लिए नौ। फिर से सुनने के लिए शून्य।",
+        "jobs_none": "अभी आपके पास कोई खुला काम नहीं है।",
+        "jobs_count": "आपके पास {count} काम खुले हैं।",
+        "job_line": "जॉब {job_no}, {item}, {weight} ग्राम, तारीख {due}।",
+        "dues_none": "अभी आपका कोई पैसा बाकी नहीं है।",
+        "dues_total": "आपका कुल {total} रुपये बाकी है।",
+        "dues_job": "जॉब {job_no} का {owed} रुपये।",
+        "none_ready": "अभी कोई ऐसा काम नहीं है जिसे तैयार बताया जा सके।",
+        "none_parchi": "अभी कोई पर्ची पक्की करने के लिए बाकी नहीं है।",
+        "pick_ready": "जिस काम का नंबर बताना है, वह नंबर दबाकर हैश दबाइए। मिटाने के लिए स्टार दबाइए।",
+        "pick_parchi": "जिस पर्ची का नंबर पक्का करना है, वह नंबर दबाकर हैश दबाइए। मिटाने के लिए स्टार दबाइए।",
+        "job_not_found": "यह जॉब नंबर सही नहीं है।",
+        "readback_ready": "जॉब {job_no}, {item}, {weight} ग्राम। तैयार बताने के लिए एक दबाइए, रद्द करने के लिए दो।",
+        "readback_parchi": "जॉब {job_no}, {item}, {weight} ग्राम सोना। पर्ची पक्की करने के लिए एक दबाइए, रद्द करने के लिए दो।",
+        "done_ready": "जॉब {job_no} तैयार लिख लिया, मालिक को बता दिया।",
+        "done_parchi": "जॉब {job_no} की पर्ची पक्की हो गई। धन्यवाद।",
+        "already_done": "यह पहले ही हो चुका है।",
+        "not_eligible": "अभी यह नहीं हो सकता।",
+        "changed": "पर्ची बदल गई है। कृपया फिर से सुनिए।",
+        "cancelled": "ठीक है, रद्द किया।",
+        "invalid": "यह बटन सही नहीं है।",
+        "goodbye": "कोई जवाब नहीं मिला। धन्यवाद, नमस्ते।",
+    },
+    "en": {
+        "unknown_caller": "Sorry, this number is not in our records. Goodbye.",
+        "locked": "For your safety this line is closed for now. Please call again a little later. Goodbye.",
+        "setup_code": "Hello. Please press the six digit setup code the owner gave you.",
+        "wrong_code": "That code is not right. Please press the six digit code again.",
+        "new_pin": "Now press a new four digit PIN for yourself.",
+        "repeat_pin": "Press the same PIN once more.",
+        "pin_mismatch": "The two PINs did not match.",
+        "pin_saved": "Your PIN is set.",
+        "enter_pin": "Hello. Please press your four digit PIN.",
+        "wrong_pin": "That PIN is not right. You have {left} tries left. Please press your PIN again.",
+        "welcome": "Namaste {name} ji.",
+        "menu": "Press 1 to hear your open jobs. Press 2 for your dues. Press 3 to say a job is ready. Press 4 to confirm a parchi. Press 9 for help. Press 0 to hear this again.",
+        "jobs_none": "You have no open jobs right now.",
+        "jobs_count": "You have {count} open jobs.",
+        "job_line": "Job {job_no}, {item}, {weight} grams, due {due}.",
+        "dues_none": "Nothing is owed to you right now.",
+        "dues_total": "In total, {total} rupees is owed to you.",
+        "dues_job": "Job {job_no}: {owed} rupees.",
+        "none_ready": "There is no job you can mark ready right now.",
+        "none_parchi": "There is no parchi waiting for your confirmation.",
+        "pick_ready": "Press the job number, then the hash key. Press star to clear.",
+        "pick_parchi": "Press the number of the parchi, then the hash key. Press star to clear.",
+        "job_not_found": "That job number is not right.",
+        "readback_ready": "Job {job_no}, {item}, {weight} grams. Press 1 to mark it ready, 2 to cancel.",
+        "readback_parchi": "Job {job_no}, {item}, {weight} grams of gold. Press 1 to confirm the parchi, 2 to cancel.",
+        "done_ready": "Job {job_no} is marked ready. The owner has been told.",
+        "done_parchi": "The parchi for job {job_no} is confirmed. Thank you.",
+        "already_done": "That was already done.",
+        "not_eligible": "That cannot be done right now.",
+        "changed": "The parchi has changed. Please hear it again.",
+        "cancelled": "Alright, cancelled.",
+        "invalid": "That key is not valid.",
+        "goodbye": "We did not hear from you. Thank you, goodbye.",
+    },
+}
+
+
+def norm_lang(lang: str | None) -> str:
+    return lang if lang in PROMPTS else "hi"  # anything but hi/en is Hindi
+
+
+def _fields(template: str) -> set[str]:
+    return {f for _, f, _, _ in Formatter().parse(template) if f}
+
+
+def render(key: str, vars: dict | None, lang: str | None) -> str:
+    lang = norm_lang(lang)
+    v = dict(vars or {})
+    if "due" in v:
+        v["due"] = fmt_date(v["due"], lang)
+    if "total_paise" in v:
+        v["total"] = spoken_rupees(v["total_paise"])
+    if "owed_paise" in v:
+        v["owed"] = spoken_rupees(v["owed_paise"])
+    return PROMPTS[lang][key].format(**v)
+
+
+def _path(ctx, text: str, lang: str, cache_dir: Path | None) -> Path:
+    base = cache_dir or Path(ctx.settings.storage_dir) / "helpline_prompts"
+    return base / (hashlib.sha256(f"{lang}|{text}".encode()).hexdigest() + ".ulaw")
+
+
+def get_audio(ctx, key: str, vars: dict | None, lang: str | None, *, cache_dir: Path | None = None) -> bytes | None:
+    """8 kHz mu-law for one prompt, from the cache or from Sarvam; None when speech is unavailable."""
+    lang = norm_lang(lang)
+    text = render(key, vars, lang)
+    path = _path(ctx, text, lang, cache_dir)
+    try:
+        return path.read_bytes()
+    except OSError:
+        pass
+    try:
+        pcm, rate = wav_unwrap(ctx.sarvam.synthesize(text, language=lang, sample_rate=8000))
+    except (SpeechUnavailable, ValueError, EOFError) as exc:
+        log.warning("prompt audio unavailable: %s", exc.__class__.__name__)
+        return None
+    audio = pcm16_to_ulaw(resample(pcm, rate, 8000))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(audio)
+    return audio
+
+
+def static_keys(lang: str) -> list[str]:
+    """Prompts with no placeholders: safe to pre-generate."""
+    return [k for k, tpl in PROMPTS[lang].items() if not _fields(tpl)]
