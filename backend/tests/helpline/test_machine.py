@@ -257,3 +257,13 @@ def test_pin_and_setup_code_never_logged_or_in_vars(caplog):
                 assert CODE not in blob and PIN not in blob and "1111" not in blob
     text = " ".join(r.getMessage() for r in caplog.records)
     assert CODE not in text and PIN not in text
+
+
+def test_silence_timer_runs_from_the_end_of_the_prompt(drive):
+    d = drive()
+    d.clock.tick(25)  # a long prompt is still playing: the bridge has not called on_idle
+    d.s.prompt_done()  # it has now finished
+    d.clock.tick(9)
+    assert d.s.on_idle() == []
+    d.clock.tick(1)
+    assert d.keys(d.s.on_idle()) == ["enter_pin"]

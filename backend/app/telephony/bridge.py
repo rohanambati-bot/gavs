@@ -22,6 +22,7 @@ from app.integrations.sarvam import SpeechUnavailable
 
 log = logging.getLogger(__name__)
 IDLE_S = 1.0  # how often a keypad call is nudged with on_idle
+MAX_GOODBYE_S = 20.0  # longest we wait for a last prompt to finish before hanging up
 
 # (key, vars, lang) -> mu-law 8 kHz bytes, or None when the audio is unavailable
 PromptAudio = Callable[[str, dict, str], bytes | None]
@@ -43,10 +44,15 @@ class Bridge:
         self.closing = False
         self.call_ref: str | None = None
         self.stream_id: str | None = None
+        self.play_until = 0.0  # loop time when the audio queued so far has finished playing (8000 bytes = 1 s)
+        self.fresh_prompt = False  # a prompt was queued; the silence timer starts when it has played
 
     # ------------------------------------------------------------------ sending
 
     async def _send_ulaw(self, ulaw: bytes) -> None:
+        now = asyncio.get_running_loop().time()
+        self.play_until = max(self.play_until, now) + len(ulaw) / 8000
+        self.fresh_prompt = True
         step = getattr(self.provider, "chunk", None) or len(ulaw) or 1
         for i in range(0, len(ulaw), step):
             await self.ws.send_text(self.provider.play_frame(ulaw[i:i + step], stream_id=self.stream_id))
@@ -100,6 +106,8 @@ class Bridge:
 
     async def _hangup(self) -> None:
         self.closing = True
+        # shortcut: waits out the queued audio so the goodbye is heard; capped, and not used for text fallback
+        await asyncio.sleep(min(max(self.play_until - asyncio.get_running_loop().time(), 0), MAX_GOODBYE_S))
         if self.call_ref:
             try:
                 await asyncio.to_thread(self.provider.hangup, self.ctx, self.call_ref)
@@ -133,6 +141,25 @@ class Bridge:
                 self.keypad, self.call_id = False, out.call_id
                 await self._ai_open(handed_off=True)
 
+    async def _barge_in(self) -> None:
+        """A key press cuts off the prompt still playing, so answers never talk over each other."""
+        loop = asyncio.get_running_loop()
+        if self.play_until > loop.time():
+            frame = self.provider.clear_frame(stream_id=self.stream_id)
+            if frame:
+                await self.ws.send_text(frame)
+        self.play_until, self.fresh_prompt = 0.0, False
+
+    async def _tick(self) -> None:
+        """About once a second: the silence timer only runs once the last prompt has finished playing."""
+        if asyncio.get_running_loop().time() < self.play_until:
+            return
+        if self.fresh_prompt:
+            self.fresh_prompt = False
+            self.session.prompt_done()
+            return
+        await self._run_outs(await asyncio.to_thread(self.session.on_idle))
+
     # -------------------------------------------------------------------- loop
 
     async def _pump(self, queue: asyncio.Queue) -> None:
@@ -159,6 +186,7 @@ class Bridge:
             if not self.keypad:  # keypad mode: dropped untouched
                 await self.on_media(ev.audio_b64 or "")
         elif ev.kind == "dtmf" and self.keypad and ev.digit:
+            await self._barge_in()
             await self._run_outs(await asyncio.to_thread(self.session.on_digit, ev.digit))
         return not self.closing
 
@@ -171,7 +199,7 @@ class Bridge:
                     raw = await asyncio.wait_for(queue.get(), timeout=IDLE_S)
                 except TimeoutError:
                     if self.keypad:  # the machine decides whether a silence timeout has passed
-                        await self._run_outs(await asyncio.to_thread(self.session.on_idle))
+                        await self._tick()
                         if self.closing:
                             break
                     continue

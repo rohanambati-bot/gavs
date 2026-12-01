@@ -60,6 +60,11 @@ class HelplineSession:
         handler = getattr(self, f"_in_{self.state}")
         return handler(digit)
 
+    def prompt_done(self) -> None:
+        """The bridge says the last prompt has finished playing: the silence timer starts now."""
+        if self.mode != "ai" and self.state not in ("new", "closed"):
+            self._last = self.now()
+
     def on_idle(self) -> list[Out]:
         if self.mode == "ai" or self.state in ("new", "closed"):
             return []

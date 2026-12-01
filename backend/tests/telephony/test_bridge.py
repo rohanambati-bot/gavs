@@ -76,6 +76,11 @@ class Session:
     def on_hangup(self):
         self.hung_up = True
 
+    def prompt_done(self):
+        import time
+
+        self.done_at = [*getattr(self, "done_at", []), time.monotonic()]
+
 
 def dtmf(d):
     return {"event": "dtmf", "dtmf": {"digit": d}}
@@ -169,3 +174,41 @@ async def test_handoff_switches_to_ai_on_that_call(monkeypatch):
     assert s.got == ["9"]  # digits are ignored after hand-off
     assert log == [("call_77", "namaste"), ("hang_up", "call_77")]
     assert len(ws.sent) == 4 and not s.hung_up  # opening line + reply, 2 frames each (60 ms chunks)
+
+
+async def test_silence_timer_starts_only_after_the_prompt_has_played():
+    import time
+
+    t0 = time.monotonic()
+    s = Session(on_start=[Say("menu")])
+    idles = []
+    orig = s.on_idle
+    s.on_idle = lambda: (idles.append(time.monotonic()), orig())[1]
+    ws = WS([fx("start.json")], linger=1.0)
+    await Bridge(SimpleNamespace(), ws, Prov(), session=s, prompt_audio=lambda k, v, lang: b"\xff" * 4800).run()
+    assert s.done_at and s.done_at[0] - t0 >= 0.55  # a 0.6 s prompt: the timer starts when it ends
+    assert idles and min(idles) >= s.done_at[0]  # and no idle nudge ever arrives while it plays
+
+
+async def test_goodbye_is_heard_before_the_call_is_hung_up():
+    import time
+
+    hung = []
+
+    class P(Prov):
+        def hangup(self, ctx, ref):
+            hung.append(time.monotonic())
+
+    t0 = time.monotonic()
+    s = Session(on_start=[Say("goodbye"), Hangup("idle")])
+    await Bridge(SimpleNamespace(), WS([fx("start.json")]), P(), session=s,
+                 prompt_audio=lambda k, v, lang: b"\xff" * 4000).run()  # 0.5 s of audio
+    assert hung and hung[0] - t0 >= 0.45
+
+
+async def test_a_key_press_cuts_off_the_prompt_still_playing():
+    s = Session(on_start=[Say("menu")])
+    ws = WS([fx("start.json"), dtmf("1")])
+    await Bridge(SimpleNamespace(), ws, Prov(), session=s, prompt_audio=lambda k, v, lang: b"\xff" * 80000).run()
+    assert s.got == ["1"]
+    assert {"event": "clearAudio", "streamId": "stream-abc-123"} in ws.sent

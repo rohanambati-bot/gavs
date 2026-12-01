@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -21,6 +22,21 @@ from app.services.jobs import CommandError
 from app.services.scheduler import Scheduler
 
 log = logging.getLogger("hgh")
+
+_SECRET_IN_PATH = re.compile(r"([?&]k=)[^&\s\"]*|(/telephony/vobiz/stream/)[^\s\"?]*")
+
+
+class _RedactAccessLog(logging.Filter):
+    """The Vobiz webhook token travels as ?k=... and the stream ref in the path; neither may reach the logs."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(_SECRET_IN_PATH.sub(lambda m: (m[1] or m[2]) + "***", a) if isinstance(a, str) else a
+                                for a in record.args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_RedactAccessLog())
 
 
 def create_app(settings: Settings | None = None, *, ctx: AppContext | None = None) -> FastAPI:

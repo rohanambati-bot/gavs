@@ -23,3 +23,20 @@ def test_no_log_line_can_carry_a_secret():
                 if SECRETISH.search(stmt.replace("PIN_PEPPER", "")):  # the variable name, never its value
                     offenders.append(f"{path.name}:{i + 1}: {line.strip()[:100]}")
     assert not offenders, offenders
+
+
+def test_access_log_hides_the_webhook_token_and_stream_ref(caplog):
+    import logging
+
+    from app import main  # installs the filter on the uvicorn access logger
+
+    assert main._RedactAccessLog
+    log = logging.getLogger("uvicorn.access")
+    log.propagate = True
+    with caplog.at_level(logging.INFO, logger="uvicorn.access"):
+        log.info('%s - "%s %s HTTP/%s" %d', "1.2.3.4:5", "POST",
+                 "/api/telephony/vobiz/answer?call_id=call_1&k=SECRETTOKEN123", "1.1", 200)
+        log.info('%s - "%s %s HTTP/%s" %d', "1.2.3.4:5", "GET", "/api/telephony/vobiz/stream/i.abc.SIGSECRET", "1.1", 101)
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    assert "SECRETTOKEN123" not in text and "SIGSECRET" not in text
+    assert "call_id=call_1" in text and "k=***" in text
