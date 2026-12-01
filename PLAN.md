@@ -3,6 +3,16 @@
 Branch `sai/vobiz-helpline`, based on `main` at `39308c0`. Phase 0 output: no code written yet.
 Date of plan: 2026-12-02. Deadline: 13 Dec (11 days).
 
+## APPROVED DECISIONS (2026-12-02, supersede anything below that disagrees)
+
+1. **Webhook token:** own env var `VOBIZ_WEBHOOK_TOKEN` (32+ random chars, NOT derived from `SECRET_KEY`), passed as `?k=` on the Application's answer/hangup URLs. Constant-time compare (`hmac.compare_digest`); missing or wrong → 403; never logged (no token, no full URL with query). Empty in `.env.example`. Config validator: required (len ≥ 32) when `TELEPHONY_PROVIDER=vobiz`.
+2. **PIN pepper:** own env var `PIN_PEPPER`. Hash = `scrypt(HMAC-SHA256(pepper, pin), salt=per-karigar 16-byte salt, n=2**14, r=8, p=1, dklen=32)`. If `PIN_PEPPER` is unset the helpline **refuses to start** (inbound answer returns a polite hang-up XML, the session factory raises `HelplineDisabled`, one clear error log without any secret). Document in HANDOFF.md: losing `PIN_PEPPER` means every karigar must be reset via the owner flow. Empty in `.env.example`.
+3. **Six allowed event types** (the four above plus two): `helpline_pin_set` (karigar finished setup; actor `karigar`) and `helpline_pin_reset` (owner reset; actor `owner`). Karigar-level (job_id NULL), same branch as signin/lockout: in the hash chain and Verify, not on job timelines. No PIN, salt, hash or setup code in any payload. Test: an owner reset is visible in the chain. Issuing a setup code alone writes no event (it changes nothing about the PIN); `reset` and the karigar's `set` do.
+4. **Additive, idempotent column step in `init_db`**, tested on a fresh DB and on a DB built from `main@39308c0` (old `karigars` table, rows kept).
+5. **Defaults kept:** 24 h setup-code expiry, one shared 3-try counter, prompt audio cached. **No prompt audio is generated before Phase 3 approval**: tests use text placeholders and the fake/fallback path; the `helpline-prompts` CLI command is written but not run.
+6. **Lockout blocks only the helpline.** It never touches WhatsApp or the web parchi/portal (only `helpline` code reads `locked_until`; a test proves a locked karigar can still confirm via WhatsApp/web). The lockout writes `helpline_lockout`, and `pin_locked` shows in the karigar summary so the owner sees it.
+7. Phase 3 includes a test on a real keypad feature phone for the in-band DTMF risk.
+
 ## 0. What the research found (and what changes the design)
 
 ### 0.1 Vobiz facts, with the doc page for each call
