@@ -1,6 +1,10 @@
 /** The welcome screen, the intro video and the guided tour, in every language. Hindi, Kannada and Telugu are
  *  machine-made and listed in REVIEW_TRANSLATIONS.md for a native check. */
 const en = {
+  "welcome.start_tour": "Start guided tour",
+  "welcome.skip_app": "Skip to app",
+  "welcome.tour_soon": "The guided tour is coming soon.",
+  "welcome.play": "Play intro video",
   "lang.label": "Language",
   "help.open": "Help and tour",
   "welcome.title": "Welcome to Har Gram Hisab",
@@ -45,6 +49,10 @@ const en = {
   "tour.verify.try": "Press “Verify the log”.",
 };
 const hi: typeof en = {
+  "welcome.start_tour": "गाइडेड टूर शुरू करें",
+  "welcome.skip_app": "ऐप पर जाएँ",
+  "welcome.tour_soon": "गाइडेड टूर जल्द आ रहा है।",
+  "welcome.play": "परिचय वीडियो चलाएँ",
   "lang.label": "भाषा",
   "help.open": "मदद और टूर",
   "welcome.title": "हर ग्राम हिसाब में आपका स्वागत है",
@@ -89,6 +97,10 @@ const hi: typeof en = {
   "tour.verify.try": "“बही जाँचें” दबाइए।",
 };
 const kn: typeof en = {
+  "welcome.start_tour": "ಮಾರ್ಗದರ್ಶಿ ಟೂರ್ ಆರಂಭಿಸಿ",
+  "welcome.skip_app": "ಆ್ಯಪ್‌ಗೆ ಹೋಗಿ",
+  "welcome.tour_soon": "ಮಾರ್ಗದರ್ಶಿ ಟೂರ್ ಶೀಘ್ರದಲ್ಲೇ ಬರಲಿದೆ.",
+  "welcome.play": "ಪರಿಚಯ ವೀಡಿಯೊ ಪ್ಲೇ ಮಾಡಿ",
   "lang.label": "ಭಾಷೆ",
   "help.open": "ಸಹಾಯ ಮತ್ತು ಟೂರ್",
   "welcome.title": "ಹರ್ ಗ್ರಾಮ್ ಹಿಸಾಬ್‌ಗೆ ಸ್ವಾಗತ",
@@ -133,6 +145,10 @@ const kn: typeof en = {
   "tour.verify.try": "“ದಾಖಲೆ ಪರಿಶೀಲಿಸಿ” ಒತ್ತಿ.",
 };
 const te: typeof en = {
+  "welcome.start_tour": "గైడెడ్ టూర్ ప్రారంభించండి",
+  "welcome.skip_app": "యాప్‌కు వెళ్లండి",
+  "welcome.tour_soon": "గైడెడ్ టూర్ త్వరలో వస్తుంది.",
+  "welcome.play": "పరిచయ వీడియో ప్లే చేయండి",
   "lang.label": "భాష",
   "help.open": "సహాయం, టూర్",
   "welcome.title": "హర్ గ్రామ్ హిసాబ్‌కు స్వాగతం",

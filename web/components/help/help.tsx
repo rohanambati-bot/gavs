@@ -1,15 +1,18 @@
 "use client";
 
-import { CircleHelp, X } from "lucide-react";
+import { CircleHelp, Play } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, createContext, useContext, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
+import { toast } from "@/components/ui/toast";
 import { fetcher } from "@/lib/api";
 import { LANG_NAMES, LANGS, type Lang } from "@/lib/format";
 import { type Key, readStored, useT, writeStored } from "@/lib/i18n";
 import { DEMO_PIN } from "@/lib/i18n-help";
 import type { JobCard } from "@/lib/types";
 
+/** The tour screens are built but switched off until the tour is finished and checked. */
+const TOUR_READY = false;
 const SEEN = "hgh-welcome-seen";
 const PENDING = "hgh-tour-pending";
 const NOT_FOR_WELCOME = ["/p/", "/k/", "/r/", "/phone/", "/check"]; // the karigar's own pages: no welcome there
@@ -47,6 +50,7 @@ export function HelpProvider({ children }: { children: React.ReactNode }) {
 }
 
 function HelpLayer({ welcome, setWelcome }: { welcome: boolean; setWelcome: (v: boolean) => void }) {
+  const { t } = useT();
   const pathname = usePathname();
   const [tour, setTour] = useState(false);
   const loggedOut = pathname === "/login";
@@ -69,6 +73,10 @@ function HelpLayer({ welcome, setWelcome }: { welcome: boolean; setWelcome: (v: 
   };
   const startTour = () => {
     closeWelcome();
+    if (!TOUR_READY) {
+      toast(t("welcome.tour_soon"));
+      return;
+    }
     if (loggedOut) writeStored(PENDING, "1"); // the tour needs the owner screens: it starts after the demo login
     else setTour(true);
   };
@@ -100,69 +108,69 @@ function useEscape(onEscape: () => void) {
   }, [onEscape]);
 }
 
+/** The first screen a judge sees. Phone first: language, video, tour button and skip all fit in 375x667 without scrolling. */
 function Welcome({ onClose, onTour, loggedOut }: { onClose: () => void; onTour: () => void; loggedOut: boolean }) {
   const { t, lang, setLang } = useT();
-  const [video, setVideo] = useState(false);
+  const [started, setStarted] = useState(false);
   const [failed, setFailed] = useState(false);
   const player = useRef<HTMLVideoElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   useEscape(onClose);
   useEffect(() => first.current?.focus(), []);
 
-  function watch() {
+  function play() {
     setFailed(false);
-    setVideo(true);
-    // The click is the permission to play: nothing starts before it.
-    requestAnimationFrame(() => player.current?.play().catch(() => {}));
+    // The tap is the permission to play: nothing starts before it.
+    const v = player.current;
+    v?.play().catch(() => setFailed(true));
+    // A source that 404s can fail before this page's handlers are attached: look again a moment after the tap.
+    window.setTimeout(() => { if (v && v.readyState === 0 && (v.networkState === v.NETWORK_NO_SOURCE || v.error)) setFailed(true); }, 1200);
   }
+  function pick(l: Lang) {
+    setStarted(false);
+    setFailed(false);
+    setLang(l);
+  }
+  const src = `/intro/intro-${lang}`;
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/60 p-0 sm:items-center sm:p-6" role="presentation">
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/60 sm:items-center sm:p-6" role="presentation">
       <div role="dialog" aria-modal="true" aria-labelledby="welcome-title"
-        className="max-h-dvh w-full max-w-xl overflow-y-auto rounded-t-3xl border border-line bg-paper p-6 shadow-lift sm:rounded-3xl sm:p-8">
-        <div className="flex items-start justify-between gap-4">
-          <h2 id="welcome-title" className="font-display text-[1.5rem] font-semibold leading-tight">{t("welcome.title")}</h2>
-          <button type="button" onClick={onClose} aria-label={t("common.close")}
-            className="-m-2 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted hover:bg-paper-deep">
-            <X className="size-5" aria-hidden />
-          </button>
+        className="max-h-dvh w-full max-w-md overflow-y-auto rounded-t-3xl border border-line bg-paper p-4 shadow-lift sm:rounded-3xl sm:p-6">
+        <h2 id="welcome-title" className="sr-only">{t("welcome.title")}</h2>
+        <div role="group" aria-label={t("welcome.choose")} className="grid grid-cols-4 gap-2">
+          {LANGS.map((l: Lang, n) => (
+            <button key={l} ref={n === 0 ? first : undefined} type="button" lang={l} aria-pressed={lang === l} onClick={() => pick(l)}
+              className={`h-11 rounded-xl border text-[15px] font-semibold ${lang === l ? "border-bahi bg-bahi text-white" : "border-line-strong bg-card text-ink hover:border-ink/40"}`}>
+              {LANG_NAMES[l]}
+            </button>
+          ))}
         </div>
-        <p className="mt-2 text-pretty text-[15px] leading-relaxed text-ink-soft">{t("welcome.sub")}</p>
 
-        <fieldset className="mt-6">
-          <legend className="text-sm font-semibold text-muted">{t("welcome.choose")}</legend>
-          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {LANGS.map((l: Lang) => (
-              <button key={l} type="button" lang={l} aria-pressed={lang === l} onClick={() => setLang(l)}
-                className={`h-12 rounded-xl border text-base font-semibold ${lang === l ? "border-bahi bg-bahi text-white" : "border-line-strong bg-card text-ink hover:border-ink/40"}`}>
-                {LANG_NAMES[l]}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        <div className="relative mt-3 aspect-square w-full overflow-hidden rounded-2xl bg-ink">
+          <video ref={player} key={lang} className="size-full object-cover" controls playsInline preload="metadata"
+            poster={`${src}.jpg`} aria-label={t("welcome.play")} onPlay={() => setStarted(true)} onEnded={() => setStarted(false)}
+            onError={() => setFailed(true)}>
+            <source src={`${src}.mp4`} type="video/mp4" />
+            <source src={`${src}.webm`} type="video/webm" onError={() => setFailed(true)} />
+            <track kind="subtitles" src={`${src}.vtt`} srcLang={lang} label={LANG_NAMES[lang]} />
+          </video>
+          {!started && (
+            <button type="button" onClick={play} aria-label={t("welcome.play")}
+              className="absolute inset-0 flex items-center justify-center bg-ink/10 hover:bg-ink/20">
+              <span className="flex size-20 items-center justify-center rounded-full bg-bahi text-white shadow-lift">
+                <Play className="ml-1 size-9 fill-current" aria-hidden />
+              </span>
+            </button>
+          )}
+          {failed && <p role="status" className="absolute inset-x-3 bottom-3 rounded-xl bg-paper p-3 text-center text-sm">{t("welcome.no_video")}</p>}
+        </div>
 
-        {video ? (
-          <div className="mt-6">
-            {failed ? (
-              <p className="rounded-xl bg-gold-soft p-4 text-[15px]" role="status">{t("welcome.no_video")}</p>
-            ) : (
-              <video ref={player} key={lang} className="aspect-video w-full rounded-xl bg-ink" controls playsInline preload="none"
-                src={`/intro/intro-${lang}.mp4`} onError={() => setFailed(true)} />
-            )}
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" onClick={() => setVideo(false)} className="h-12 rounded-xl border border-line-strong bg-card px-4 font-semibold">{t("welcome.back")}</button>
-              <button type="button" onClick={onTour} className="h-12 rounded-xl bg-bahi px-4 font-semibold text-white hover:bg-bahi-deep">{t("welcome.tour")}</button>
-            </div>
-          </div>
-        ) : (
-          <div className="mt-6 grid gap-2">
-            <button ref={first} type="button" onClick={watch} className="h-12 rounded-xl bg-bahi px-4 font-semibold text-white hover:bg-bahi-deep">{t("welcome.watch")}</button>
-            <button type="button" onClick={onTour} className="h-12 rounded-xl border border-line-strong bg-card px-4 font-semibold hover:border-ink/40">{t("welcome.tour")}</button>
-            <button type="button" onClick={onClose} className="h-12 rounded-xl px-4 font-semibold text-muted hover:bg-paper-deep">{t("welcome.skip")}</button>
-            <p className="mt-1 text-sm text-muted">{t("welcome.note")}</p>
-            {loggedOut && <p className="text-sm text-muted">{t("login.demo_hint")}</p>}
-          </div>
-        )}
+        <div className="mt-3 grid gap-1">
+          <button type="button" onClick={onTour} className="h-12 rounded-xl bg-bahi px-4 font-semibold text-white hover:bg-bahi-deep">{t("welcome.start_tour")}</button>
+          <button type="button" onClick={onClose} className="h-11 rounded-xl px-4 text-[15px] font-semibold text-muted hover:bg-paper-deep">{t("welcome.skip_app")}</button>
+        </div>
+        {loggedOut && <p className="mt-1 text-center text-sm text-muted">{t("login.demo_hint")}</p>}
       </div>
     </div>
   );

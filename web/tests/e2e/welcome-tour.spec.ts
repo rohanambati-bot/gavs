@@ -1,57 +1,59 @@
-import { type Page, expect, test } from "@playwright/test";
-import { PASSCODE, resetDemo } from "./helpers";
+import { expect, test } from "@playwright/test";
 
-test.beforeAll(async ({ request }) => {
-  await resetDemo(request);
+const LANGS = [
+  { name: "English", code: "en", tour: "Start guided tour", skip: "Skip to app" },
+  { name: "ಕನ್ನಡ", code: "kn", tour: "ಮಾರ್ಗದರ್ಶಿ ಟೂರ್ ಆರಂಭಿಸಿ", skip: "ಆ್ಯಪ್‌ಗೆ ಹೋಗಿ" },
+  { name: "हिंदी", code: "hi", tour: "गाइडेड टूर शुरू करें", skip: "ऐप पर जाएँ" },
+  { name: "తెలుగు", code: "te", tour: "గైడెడ్ టూర్ ప్రారంభించండి", skip: "యాప్‌కు వెళ్లండి" },
+];
+
+test("welcome: language row, square video that waits for a tap, tour button, skip", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/login");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  // Everything is on screen at once on a small phone: no scrolling inside the dialog.
+  const fits = await dialog.evaluate((el) => el.scrollHeight <= el.clientHeight);
+  expect(fits).toBe(true);
+
+  const video = dialog.locator("video");
+  const box = await video.boundingBox();
+  expect(Math.abs(box!.width - box!.height)).toBeLessThan(2); // 1:1
+  expect(await video.getAttribute("autoplay")).toBeNull();
+  expect(await video.getAttribute("preload")).toBe("metadata");
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+
+  for (const l of LANGS) {
+    await dialog.getByRole("button", { name: l.name, exact: true }).click();
+    await expect(dialog.getByRole("button", { name: l.tour })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: l.skip })).toBeVisible();
+    await expect(video.locator("source").first()).toHaveAttribute("src", `/intro/intro-${l.code}.mp4`);
+    await expect(video.locator("track")).toHaveAttribute("src", `/intro/intro-${l.code}.vtt`);
+    await expect(page.locator("html")).toHaveAttribute("lang", l.code);
+  }
 });
 
-const WORDS = {
-  en: { welcome: "Welcome to Har Gram Hisab", tour: "Take the guided tour", next: "Next", finish: "Finish", first: "Create a job", last: "Verify the log" },
-  kn: { welcome: "ಹರ್ ಗ್ರಾಮ್ ಹಿಸಾಬ್‌ಗೆ ಸ್ವಾಗತ", tour: "ಮಾರ್ಗದರ್ಶಿ ಟೂರ್ ಮಾಡಿ", next: "ಮುಂದೆ", finish: "ಮುಗಿಸಿ", first: "ಕೆಲಸ ರಚಿಸಿ", last: "ದಾಖಲೆ ಪರಿಶೀಲಿಸಿ" },
-} as const;
-
-async function walk(page: Page, lang: keyof typeof WORDS) {
-  const w = WORDS[lang];
+test("the tour button says the tour is coming, and the choice is remembered", async ({ page }) => {
   await page.goto("/login");
-  const welcome = page.getByRole("dialog");
-  await expect(welcome).toBeVisible();
-  if (lang !== "en") await welcome.getByRole("button", { name: "ಕನ್ನಡ" }).click();
-  await expect(page.getByRole("dialog", { name: w.welcome })).toBeVisible();
-  await expect(page.locator("video")).toHaveCount(0); // nothing plays before a click
-  await page.getByRole("button", { name: w.tour }).click();
+  await page.getByRole("button", { name: "ಕನ್ನಡ", exact: true }).click();
+  await page.getByRole("button", { name: "ಮಾರ್ಗದರ್ಶಿ ಟೂರ್ ಆರಂಭಿಸಿ" }).click();
+  await expect(page.getByText("ಮಾರ್ಗದರ್ಶಿ ಟೂರ್ ಶೀಘ್ರದಲ್ಲೇ ಬರಲಿದೆ.")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByLabel(lang === "en" ? "Passcode" : "ಪಾಸ್‌ಕೋಡ್").fill(PASSCODE);
-  await page.locator("form button[type=submit]").click();
-  const tour = page.getByRole("dialog", { name: w.first });
-  await expect(tour).toBeVisible();
-  await expect(page).toHaveURL(/\/jobs\/new/);
-  await expect(page.locator('[data-tour="new-job"]')).toBeVisible();
-  for (let n = 0; n < 5; n++) await page.getByRole("button", { name: w.next, exact: true }).click();
-  await expect(page.getByRole("dialog", { name: w.last })).toBeVisible();
-  await expect(page).toHaveURL(/\/ledger/);
-  await page.getByRole("button", { name: w.finish }).click();
-  await expect(page.getByRole("dialog", { name: w.last })).toHaveCount(0);
-}
-
-for (const lang of ["en", "kn"] as const) {
-  test(`welcome screen to the end of the tour in ${lang}`, async ({ page }) => {
-    await walk(page, lang);
-  });
-}
-
-test("the welcome shows once, and the ? button brings it back", async ({ page }) => {
-  await page.goto("/login");
-  await page.getByRole("button", { name: "Skip" }).click();
   await page.reload();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0); // shown once
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("ನಿಮ್ಮ ಬಹಿ ತೆರೆಯಿರಿ"); // language kept
+});
+
+test("the ? button brings the welcome back", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Skip to app" }).click();
   await page.getByRole("button", { name: "Help and tour" }).click();
   await expect(page.getByRole("dialog", { name: "Welcome to Har Gram Hisab" })).toBeVisible();
 });
 
-test("the video only appears after a click and says so when the file is missing", async ({ page }) => {
-  await page.route("**/intro/*.mp4", (r) => r.fulfill({ status: 404 }));
+test("a missing video says so instead of showing a dead player", async ({ page }) => {
+  await page.route("**/intro/*", (r) => r.fulfill({ status: 404 }));
   await page.goto("/login");
-  await expect(page.locator("video")).toHaveCount(0);
-  await page.getByRole("button", { name: "Watch 25-second intro" }).click();
+  await page.getByRole("button", { name: "Play intro video" }).click();
   await expect(page.getByText("The intro video is not ready yet")).toBeVisible();
 });
