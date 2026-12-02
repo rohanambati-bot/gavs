@@ -363,3 +363,25 @@ def test_key_9_runs_on_the_same_brain_and_opens_in_telugu_or_kannada_not_english
     reply = agent_calls.say(app_ctx, started["call_id"], "నాకు ఎంత రావాలి" if lang == "te" else "ನನಗೆ ಎಷ್ಟು ಬರಬೇಕು")
     assert reply.lines == [said] and len(app_ctx.gemini.requests) == 1  # the brain answered, in his language
     assert "INBOUND" not in app_ctx.gemini.requests[0][1] and "called in" in app_ctx.gemini.requests[0][1]  # inbound goal
+
+
+def test_past_the_first_turn_a_failed_model_hands_over_to_the_owner_not_to_a_script_that_lost_the_thread():
+    """The script would read a bare "yes" (to a date read back) as "it will be ready on time" and close the call."""
+    g = Gemini(out("Alright, so the new date is 5 December. Is that right?"), LLMUnavailable("Gemini unavailable (quota)"))
+    p = BrainPolicy(g, fallback=ScriptedPolicy())
+    st, tools = state(), Tools()
+    tools.request_callback = lambda: tools.calls.append(("request_callback", {}))
+    first = p.respond(st, facts(), "I need two more days", tools)
+    assert first.end is None
+    second = p.respond(st, facts(), "yes", tools)
+    assert second.end[0] == "callback_requested" and ("request_callback", {}) in tools.calls
+    assert st["brain_errors"] == ["Gemini unavailable (quota)"]
+
+
+def test_on_the_first_turn_the_script_can_still_take_over_cleanly():
+    p = BrainPolicy(Gemini(LLMUnavailable("timed out")), fallback=ScriptedPolicy())
+    f = facts()
+    f.job["due_words"] = "3 Dec"
+    st = {**state(), "step": "ask"}
+    r = p.respond(st, f, "haan ji", Tools())
+    assert r.end and r.end[0] == "on_track"  # nothing was lost: it is the first thing he said

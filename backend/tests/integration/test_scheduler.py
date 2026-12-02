@@ -60,18 +60,18 @@ def test_two_missed_calls_become_a_whatsapp_message(seeded, shop_id, ramesh):
 
 def test_unconfirmed_parchi_gets_a_reminder_then_a_call(seeded, shop_id, ramesh):
     ctx = seeded
-    out = issue_demo_job(ctx, shop_id, ramesh)
-    job_id = out.job["job_id"]
     today = ctx.clock.today()
-    with clock_at(ctx, ctx.clock.local_now().replace(tzinfo=None) + timedelta(hours=3)):
+    with _at(ctx, today, 10):  # issued at 10:30 on a fixed clock, so the test does not depend on the time of day
+        out = issue_demo_job(ctx, shop_id, ramesh)
+    job_id = out.job["job_id"]
+    with _at(ctx, today, 13):  # three hours later: the WhatsApp reminder
         scheduler.tick(ctx, only_job=job_id)
     with ctx.engine.connect() as conn:
         kinds = [r.kind for r in conn.execute(select(messages.c.kind).where(messages.c.job_id == job_id))]
     assert "reminder_unconfirmed" in kinds
-    with _at(ctx, today, 18):
+    with _at(ctx, today, 18):  # end of the day: the call
         scheduler.tick(ctx, only_job=job_id)
-    if ctx.clock.local_now().hour < 18:  # only when the real clock has not already passed 6 pm
-        assert any(c["purpose"] == "unconfirmed" for c in _calls(ctx, job_id))
+    assert any(c["purpose"] == "unconfirmed" for c in _calls(ctx, job_id))
 
 
 def test_unpaid_settlement_nudges_the_owner_once_a_day(seeded):

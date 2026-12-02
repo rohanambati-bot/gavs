@@ -194,8 +194,16 @@ class BrainPolicy:
             return self._turn(st, f, tools, history, text)
         except LLMUnavailable as exc:
             log.warning("call %s: gemini turn failed (%s); next in the chain", tools.call_id, exc)
+            earlier = sum(1 for h in history[:mark] if h["who"] == "karigar")
             del history[mark:]  # the next policy starts from the same point
             st["brain_fallbacks"] = st.get("brain_fallbacks", 0) + 1
+            st.setdefault("brain_errors", []).append(str(exc)[:80])  # for the evaluation report
+            if earlier and isinstance(self.fallback, ScriptedPolicy):
+                # The script does not know what was said so far (a date read back, a problem described) and would
+                # misread a bare "yes". Past the first turn it hands over to the owner instead of guessing.
+                tools.request_callback()
+                note = "The assistant could not continue; the owner is asked to call back."
+                return Reply([S.line(f.lang, "callback")], ("callback_requested", note))
             return self.fallback.respond(st, f, text, tools)
 
     def _turn(self, st: dict, f: Facts, tools: ToolBox, history: list[dict], heard: str) -> Reply:

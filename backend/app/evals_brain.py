@@ -151,7 +151,7 @@ def run_conversation(ctx: AppContext, policy, timer: Timed | None, lang: str, ki
     caught = sum(1 for r in st.get("brain_rejects", []) if "number" in r)
     return {"lang": lang, "kind": kind, "turns": turns, "ok": tool_ok, "date_ok": date_ok, "used": used, "ended": ended,
             "latencies": latencies, "caught": caught, "escaped": escaped, "fallbacks": st.get("brain_fallbacks", 0),
-            "said": said_after_opening, "rejects": st.get("brain_rejects", [])}
+            "said": said_after_opening, "rejects": st.get("brain_rejects", []), "errors": st.get("brain_errors", [])}
 
 
 def _pct(a: int, b: int) -> str:
@@ -172,7 +172,7 @@ def summarise(rows: list[dict]) -> dict[str, str]:
             "p50": f"{statistics.median(lat):.2f} s" if lat else "n/a", "p95": f"{_quantile(lat, 0.95):.2f} s" if lat else "n/a"}
 
 
-def run(base: AppContext, only: str | None = None, *, pace_s: float = 4.5) -> int:
+def run(base: AppContext, only: str | None = None, *, pace_s: float = 7.0) -> int:
     import tempfile
 
     from app.context import build_context
@@ -272,7 +272,7 @@ def _write_report(results: dict[str, dict[str, list[dict]]], base: AppContext, r
                 if not r["ok"] or r["date_ok"] is False or r["escaped"]:
                     any_bad = True
                     out.append(f"- **{lang} / {name} / {r['kind']}**: said {r['turns']}, effects {r['used'] or 'none'}, "
-                               f"ended {r['ended']}; agent said {[s[:70] for s in r['said']]}; rejected: {r['rejects'][:2]}")
+                               f"ended {r['ended']}; agent said {[s[:70] for s in r['said']]}; rejected: {r['rejects'][:2]}; model errors: {r['errors'][:2]}")
     if not any_bad:
         out.append("None.")
     path = Path(__file__).resolve().parents[2] / "docs" / "EVALS.md"
