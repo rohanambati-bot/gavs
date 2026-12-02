@@ -14,10 +14,10 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
-from sqlalchemy import delete, insert, select
+from sqlalchemy import text
 
 from app.config import Settings
-from app.db import app_settings, write_begin
+from app.db import make_engine, write_begin
 
 log = logging.getLogger(__name__)
 
@@ -40,28 +40,36 @@ class ModelTurn:
 
 
 class RequestMeter:
-    """Gemini requests per local day, counted in app_settings. Free-tier use only: past the cap nothing is sent."""
+    """Gemini requests per local day. Free-tier use only: past the cap nothing is sent.
+
+    Gemini is called from inside write transactions (the loss note), and SQLite allows one writer at a time, so
+    counting in the same file would wait for the very transaction that is waiting for us. On SQLite the count
+    lives in a small sidecar file next to the database (`<db>.requests`); on Postgres it is a table in the database."""
 
     def __init__(self, engine, settings: Settings):
-        self.engine, self.s = engine, settings
+        self.s = settings
+        db = engine.url.database if engine.dialect.name == "sqlite" else None
+        self.engine = make_engine(f"sqlite:///{db}.requests") if db and db != ":memory:" else engine
+        with self.engine.begin() as conn:
+            conn.execute(text("CREATE TABLE IF NOT EXISTS request_counts "
+                              "(key VARCHAR(60) PRIMARY KEY, n INTEGER NOT NULL)"))
 
     def _key(self) -> str:
-        return f"gemini_requests:{datetime.now(ZoneInfo(self.s.timezone)).date().isoformat()}"
+        return f"gemini:{datetime.now(ZoneInfo(self.s.timezone)).date().isoformat()}"
 
     def used(self) -> int:
         with self.engine.connect() as conn:
-            row = conn.execute(select(app_settings.c.value).where(app_settings.c.key == self._key())).first()
+            row = conn.execute(text("SELECT n FROM request_counts WHERE key = :k"), {"k": self._key()}).first()
         return int(row[0]) if row else 0
 
     def reserve(self) -> None:
-        key = self._key()
         with write_begin(self.engine) as conn:  # one writer at a time
-            row = conn.execute(select(app_settings.c.value).where(app_settings.c.key == key)).first()
+            row = conn.execute(text("SELECT n FROM request_counts WHERE key = :k"), {"k": self._key()}).first()
             n = int(row[0]) if row else 0
             if n >= self.s.gemini_daily_cap:
                 raise LLMUnavailable("Gemini daily request cap reached")
-            conn.execute(delete(app_settings).where(app_settings.c.key == key))
-            conn.execute(insert(app_settings).values(key=key, value=n + 1))
+            conn.execute(text("INSERT INTO request_counts (key, n) VALUES (:k, 1) "
+                              "ON CONFLICT (key) DO UPDATE SET n = request_counts.n + 1"), {"k": self._key()})
 
 
 class GeminiClient:

@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Live evaluation of the call brain: 20 scripted conversations per language against Gemini, the current Lyzr path
 and the plain script. Fake data only (a throwaway copy of the demo shop). `uv run python -m app.cli brain-eval`.
 
@@ -172,7 +173,23 @@ def summarise(rows: list[dict]) -> dict[str, str]:
 
 
 def run(base: AppContext, only: str | None = None, *, pace_s: float = 4.5) -> int:
-    from app.evals import _fresh_ctx
+    import tempfile
+
+    from app.context import build_context
+    from app.seed import seed_demo
+
+    def fresh(base: AppContext):
+        """A throwaway demo shop. Seeding writes loss notes, which would call Gemini: it is switched off for that."""
+        tmp = tempfile.TemporaryDirectory(prefix="hgh-brain-eval-")
+        s = base.settings.model_copy(update={
+            "database_url": f"sqlite:///{Path(tmp.name) / 'eval.db'}", "storage_dir": Path(tmp.name) / "uploads",
+            "backup_dir": Path(tmp.name) / "backups", "whatsapp_provider": "simulator",
+            "telephony_provider": "browser", "scheduler_enabled": False, "gemini_api_key": None, "lyzr_api_key": None})
+        ctx = build_context(s)
+        seed_demo(ctx)
+        ctx.settings.gemini_api_key = base.settings.gemini_api_key
+        ctx.gemini, ctx.lyzr = base.gemini, base.lyzr  # the same clients: same key, same daily counter
+        return ctx, tmp
 
     langs = [only] if only in NAMES else list(NAMES)
     results: dict[str, dict[str, list[dict]]] = {}
@@ -180,8 +197,7 @@ def run(base: AppContext, only: str | None = None, *, pace_s: float = 4.5) -> in
     tmp = None
     try:
         for lang in langs:
-            ctx, tmp = _fresh_ctx(base)
-            ctx.gemini = base.gemini  # the same client: same key and the same daily counter
+            ctx, tmp = fresh(base)
             results[lang] = {}
             for name in ("script", "gemini", "lyzr"):
                 if name == "gemini" and not base.gemini.enabled:

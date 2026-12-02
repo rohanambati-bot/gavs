@@ -325,3 +325,17 @@ def test_when_the_cap_is_hit_the_call_carries_on_on_the_next_policy(app_ctx, dem
     cid = keypad_call(app_ctx, demo_job, ramesh)
     reply = agent_calls.say(app_ctx, cid, "haan ji")  # friendly: the scripted agent answers, nothing breaks
     assert reply.lines and "gemini" not in reply.lines[0].lower()  # the script answered; the caller notices nothing
+
+
+def test_counting_a_gemini_request_inside_a_write_transaction_does_not_deadlock(tmp_path):
+    """The loss note calls Gemini while a transaction holds SQLite's single write lock: the counter must not wait for it."""
+    import time
+
+    from app.db import write_begin
+
+    ctx = build_app_context(make_settings(tmp_path, gemini_api_key="k" * 12, gemini_daily_cap=5))
+    t0 = time.monotonic()
+    with write_begin(ctx.engine):  # the outer transaction, as in log_return -> write_loss_note
+        ctx.gemini.meter.reserve()
+        ctx.gemini.meter.reserve()
+    assert time.monotonic() - t0 < 5 and ctx.gemini.meter.used() == 2
