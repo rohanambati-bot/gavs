@@ -46,4 +46,21 @@ describe("translations", () => {
     expect(translate("kn", "nav.today")).toBe("ಇಂದು");
     expect(translate("te", "tour.step", { n: 2, total: 6 })).toBe("దశ 2 / 6");
   });
+
+  it("Kannada and Telugu keep the glossary: karigar with the gold-worker gloss on first use, never the caste word, Latin digits only", () => {
+    const kn = DICT.kn as Record<string, string>;
+    const te = DICT.te as Record<string, string>;
+    expect(kn["welcome.sub"]).toContain("ಕಾರಿಗರ");
+    expect(kn["welcome.sub"]).toContain("ಚಿನ್ನದ ಕೆಲಸಗಾರ");
+    expect(te["welcome.sub"]).toContain("కారీగర్");
+    expect(te["welcome.sub"]).toContain("బంగారు పనివారి");
+    const banned = /ಅಕ್ಕಸಾಲಿಗ|అక్కసాలి|కంసాలి/;
+    const nonLatinDigits = /[\u0966-\u096F\u0CE6-\u0CEF\u0C66-\u0C6F]/; // Devanagari, Kannada, Telugu digits
+    for (const [l, d] of Object.entries({ hi: DICT.hi, kn, te }) as [string, Record<string, string>][]) {
+      for (const [k, v] of Object.entries(d)) {
+        expect(banned.test(v), `${l} ${k}`).toBe(false);
+        expect(nonLatinDigits.test(v), `${l} ${k}: ${v}`).toBe(false);
+      }
+    }
+  });
 });
