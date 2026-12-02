@@ -133,8 +133,8 @@ def start_inbound(ctx: AppContext, *, from_phone: str, transport: str = "browser
         conn.execute(insert(calls).values(
             id=call_id, shop_id=k["shop_id"], job_id=None, karigar_id=k["id"], direction="inbound",
             purpose="inbound", transport=transport, status="in_progress", token_hash=token_hash(token),
-            attempt_date=ctx.clock.today().isoformat(), transcript=[], state={}, created_at=ctx.clock.now_iso(),
-            started_at=ctx.clock.now_iso(),
+            attempt_date=ctx.clock.today().isoformat(), transcript=[], state={"verified": True},  # PIN checked first
+            created_at=ctx.clock.now_iso(), started_at=ctx.clock.now_iso(),
         ))
     reply = _run(ctx, call_id, None)
     return {"call_id": call_id, "token": token, "unknown": False, "lines": reply.lines, "ended": reply.end is not None}
@@ -199,6 +199,8 @@ def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
     if call["status"] not in ("ringing", "in_progress"):
         raise CallRefused("call_over", "this call has ended")
     st = dict(call["state"] or {})
+    if needs_pin(call) and not st.get("verified"):  # the structural guard: no policy runs before the PIN is right
+        raise CallRefused("pin_required", "the karigar's PIN must be checked first")
     f = _facts(ctx, call)
     tools = ToolBox(ctx, karigar_id=call["karigar_id"], call_id=call_id, job_id=call["job_id"])
     policy = _policy(ctx, st)
@@ -224,10 +226,37 @@ def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
     return reply
 
 
+# Transports with a keypad: every outbound call on them verifies the karigar's PIN before any job detail is spoken.
+PIN_GATED = ("vobiz",)
+
+
+def needs_pin(call: dict[str, Any]) -> bool:
+    return call["direction"] == "outbound" and call["transport"] in PIN_GATED
+
+
+def mark_answered(ctx: AppContext, call_id: str) -> None:
+    """He picked up. Nothing is said about his jobs yet (the PIN comes first)."""
+    with write_begin(ctx.engine) as conn:
+        conn.execute(update(calls).where(and_(calls.c.id == call_id, calls.c.status == "ringing"))
+                     .values(status="in_progress", started_at=ctx.clock.now_iso()))
+
+
+def open_verified(ctx: AppContext, call_id: str) -> Reply:
+    """His PIN was right: from here the agent may speak job details. Starts with the job, not with "who is this"."""
+    mark_answered(ctx, call_id)
+    call = _load(ctx, call_id)
+    with write_begin(ctx.engine) as conn:
+        state = {**(call["state"] or {}), "verified": True}
+        conn.execute(update(calls).where(calls.c.id == call_id).values(state=state))
+    return _run(ctx, call_id, None)
+
+
 def answer(ctx: AppContext, call_id: str) -> Reply:
     call = _load(ctx, call_id)
     if call["status"] != "ringing":
         raise CallRefused("not_ringing", "this call is not ringing")
+    if needs_pin(call):
+        raise CallRefused("pin_required", "the karigar's PIN must be checked first")
     with write_begin(ctx.engine) as conn:
         conn.execute(update(calls).where(calls.c.id == call_id).values(status="in_progress",
                                                                        started_at=ctx.clock.now_iso()))

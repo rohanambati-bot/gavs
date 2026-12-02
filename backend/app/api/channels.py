@@ -28,7 +28,14 @@ from app.services import jobs as cmd
 from app.services.inbound import handle_inbound
 from app.telephony.bridge import Bridge
 from app.telephony.browser import BrowserProvider
-from app.telephony.vobiz import VobizError, VobizProvider, parse_ref, record_hangup, reserve_call
+from app.telephony.vobiz import (
+    VobizError,
+    VobizProvider,
+    callback_signature_ok,
+    parse_ref,
+    record_hangup,
+    reserve_call,
+)
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -270,6 +277,14 @@ def _xml(content: str) -> Response:
     return Response(content=content, media_type="application/xml")
 
 
+def _check_vobiz_callback(ctx: AppContext, vz: VobizProvider, request: Request, call_id: str | None,
+                          token: str | None) -> None:
+    """Two checks, both required: Vobiz's own signature on the URL, and our secret ?k= token."""
+    if not (callback_signature_ok(ctx, request.url.path, request.headers)
+            and vz.webhook_ok(ctx, call_id=call_id, token=token)):
+        raise ApiError(403, "forbidden", "not allowed")  # nothing about why, and nothing logged
+
+
 async def _form(request: Request) -> dict:
     try:
         data = await request.json() if "json" in request.headers.get("content-type", "") else await request.form()
@@ -282,14 +297,16 @@ async def _form(request: Request) -> dict:
 async def vobiz_answer(request: Request, call_id: str | None = Query(None), k: str | None = Query(None),
                        ctx: AppContext = Depends(get_ctx)):
     vz = _vobiz(ctx)
-    if not vz.webhook_ok(ctx, call_id=call_id, token=k):
-        raise ApiError(403, "forbidden", "not allowed")
+    _check_vobiz_callback(ctx, vz, request, call_id, k)
     form = await _form(request)
     if str(form.get("Direction", "")).lower() != "inbound":
         try:
             await asyncio.to_thread(_load_call, ctx, call_id or "")
         except ValueError:
             raise ApiError(403, "forbidden", "not allowed") from None
+        if not ctx.settings.pin_pepper:  # no PIN check possible: no job detail may be spoken, so do not connect
+            log.error("outbound call refused: PIN_PEPPER is not set")
+            return _xml(vz.hangup_xml())
         return _xml(vz.answer_xml(ctx, call_id=call_id, inbound=False))
     call_uuid, caller = str(form.get("CallUUID") or ""), str(form.get("From") or "")
     if not ctx.settings.pin_pepper or not call_uuid:
@@ -317,8 +334,7 @@ async def vobiz_answer(request: Request, call_id: str | None = Query(None), k: s
 async def vobiz_hangup(request: Request, call_id: str | None = Query(None), k: str | None = Query(None),
                        ctx: AppContext = Depends(get_ctx)):
     vz = _vobiz(ctx)
-    if not vz.webhook_ok(ctx, call_id=call_id, token=k):
-        raise ApiError(403, "forbidden", "not allowed")
+    _check_vobiz_callback(ctx, vz, request, call_id, k)
     await asyncio.to_thread(record_hangup, ctx, await _form(request))
     if call_id:  # inbound keypad calls have no row of their own; the socket closing ends those
         from app.agent.calls import hang_up
@@ -342,8 +358,13 @@ async def vobiz_stream(websocket: WebSocket, ref: str):
         audio, text = _helpline_hooks(ctx)
         from app.helpline import service
 
-        bridge = Bridge(ctx, websocket, ctx.telephony, call_id=ident, prompt_audio=audio, prompt_text=text,
-                        lang_backend=service.language_backend(ctx))
+        try:  # language menu, name check and PIN come first; the agent speaks job details only after them
+            session = await asyncio.to_thread(service.make_outbound_session, ctx, ident, now=ctx.clock.local_now)
+        except HelplineDisabled:
+            await websocket.close(code=4503)
+            return
+        bridge = Bridge(ctx, websocket, ctx.telephony, call_id=ident, session=session, prompt_audio=audio,
+                        prompt_text=text, lang_backend=service.language_backend(ctx))
     else:
         entry = _pending.pop(ident, None)
         if entry is None:

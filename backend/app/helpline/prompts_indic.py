@@ -13,6 +13,7 @@ LANGUAGE_LINES: dict[str, dict[str, str]] = {
         "lang_option": "You can speak with me in English. Press 1.",
         "lang_hint": "Press 9 to change language.",
         "confirm_identity": "Am I speaking with {name}? Press 1 for yes, 2 for no.",
+        "pin_not_set": "Your PIN is not set yet. The shop will help you. Thank you, goodbye.",
         "wrong_person": "Sorry, wrong number. Thank you.",
     },
     "hi": {
@@ -20,6 +21,7 @@ LANGUAGE_LINES: dict[str, dict[str, str]] = {
         "lang_option": "आप मुझसे हिंदी में बात कर सकते हैं। 2 दबाएँ।",
         "lang_hint": "भाषा बदलने के लिए 9 दबाइए।",
         "confirm_identity": "क्या मेरी बात {name} जी से हो रही है? हाँ के लिए 1, नहीं के लिए 2 दबाइए।",
+        "pin_not_set": "आपका पिन अभी सेट नहीं है। दुकान वाले आपकी मदद करेंगे। धन्यवाद, नमस्ते।",
         "wrong_person": "माफ़ कीजिए, गलत नंबर लग गया। धन्यवाद।",
     },
     "te": {
@@ -27,6 +29,7 @@ LANGUAGE_LINES: dict[str, dict[str, str]] = {
         "lang_option": "మీరు నాతో తెలుగులో మాట్లాడవచ్చు. 3 నొక్కండి.",
         "lang_hint": "భాష మార్చడానికి 9 నొక్కండి.",
         "confirm_identity": "నేను {name} గారితో మాట్లాడుతున్నానా? అవును అయితే 1, కాకపోతే 2 నొక్కండి.",
+        "pin_not_set": "మీ పిన్ ఇంకా సెట్ కాలేదు. దుకాణం వారు మీకు సహాయం చేస్తారు. ధన్యవాదాలు, నమస్కారం.",
         "wrong_person": "క్షమించండి, పొరపాటున కాల్ చేశాము. ధన్యవాదాలు.",
     },
     "kn": {
@@ -34,6 +37,7 @@ LANGUAGE_LINES: dict[str, dict[str, str]] = {
         "lang_option": "ನೀವು ನನ್ನ ಜೊತೆ ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಬಹುದು. 4 ಒತ್ತಿ.",
         "lang_hint": "ಭಾಷೆ ಬದಲಾಯಿಸಲು 9 ಒತ್ತಿ.",
         "confirm_identity": "ನಾನು {name} ಅವರೊಂದಿಗೆ ಮಾತನಾಡುತ್ತಿದ್ದೇನೆಯೇ? ಹೌದಾದರೆ 1, ಇಲ್ಲವಾದರೆ 2 ಒತ್ತಿ.",
+        "pin_not_set": "ನಿಮ್ಮ ಪಿನ್ ಇನ್ನೂ ಸೆಟ್ ಆಗಿಲ್ಲ. ಅಂಗಡಿಯವರು ನಿಮಗೆ ಸಹಾಯ ಮಾಡುತ್ತಾರೆ. ಧನ್ಯವಾದಗಳು, ನಮಸ್ಕಾರ.",
         "wrong_person": "ಕ್ಷಮಿಸಿ, ತಪ್ಪಾಗಿ ಕರೆ ಮಾಡಿದ್ದೇವೆ. ಧನ್ಯವಾದಗಳು.",
     },
 }

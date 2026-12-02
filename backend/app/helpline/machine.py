@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Literal
 
 from app.helpline.language import LanguagePicker
-from app.helpline.ports import HandOff, Hangup, HelplineBackend, JobInfo, KarigarInfo, Out, Say
+from app.helpline.ports import HandOff, Hangup, HelplineBackend, JobInfo, KarigarInfo, Out, Say, Verified
 from app.helpline.prompts import norm_lang
 
 IDLE_SECONDS = 10
@@ -23,8 +23,13 @@ JOB_DIGITS = 4
 class HelplineSession:
     mode: Literal["keypad", "ai"]
 
-    def __init__(self, backend: HelplineBackend, *, from_phone: str, call_ref: str, now: Callable[[], datetime]):
+    def __init__(self, backend: HelplineBackend, *, from_phone: str, call_ref: str, now: Callable[[], datetime],
+                 outbound: bool = False, karigar: KarigarInfo | None = None):
+        """outbound=True: we called him. Same language menu, identity and PIN (same attempt counter and lockout),
+        but a right PIN ends in `Verified` (the agent then speaks the job details) instead of the menu, and a
+        karigar with no PIN yet gets "the shop will help you", a callback request for the owner, and a hang-up."""
         self.b, self.phone, self.call_ref, self.now = backend, from_phone, call_ref, now
+        self.outbound, self._given = outbound, karigar
         self.mode = "keypad"
         self.lang = "hi"  # the bridge renders each Say with this
         self.k: KarigarInfo | None = None
@@ -42,7 +47,7 @@ class HelplineSession:
     # ------------------------------------------------------------------ entry points
 
     def on_start(self) -> list[Out]:
-        self.k = self.b.find_karigar(self.phone)
+        self.k = self._given or self.b.find_karigar(self.phone)
         if self.k is None:
             return self._end("unknown_caller", "unknown_caller")
         self.lang = norm_lang(self.k.language)
@@ -181,6 +186,9 @@ class HelplineSession:
         if self.b.pin_state(self.k.id) == "locked":
             return self._locked_out()
         if self.b.pin_state(self.k.id) == "unset":
+            if self.outbound:  # he cannot be verified: nothing is said about his jobs
+                self.b.request_callback(self.k.id, self.call_ref)
+                return self._end("pin_not_set", "pin_not_set")
             self._first_time, self.state = True, "setup_code"
         else:
             self.state = "enter_pin"
@@ -233,6 +241,9 @@ class HelplineSession:
             self._wrong += 1
             return [Say("wrong_pin", {"left": max(MAX_PIN_TRIES - self._wrong, 1)}), self._prompt()]
         self.b.record_signin(self.k.id, self.call_ref, False)
+        if self.outbound:
+            self.mode, self.state = "ai", "ai"
+            return [Verified()]
         return self._to_menu(Say("welcome", {"name": self._names(self.lang)[0]}))
 
     # ------------------------------------------------------------------ menu

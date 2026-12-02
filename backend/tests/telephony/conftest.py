@@ -24,3 +24,16 @@ def vz_ctx(app_ctx):
 
 
 __all__ = ["TOKEN", "fx", "json"]
+
+
+def signed_headers(ctx, path: str, *, nonce: str = "nonce-1234", version: str = "v3") -> dict:
+    """What Vobiz would send for a callback to `path` (query string stripped)."""
+    import base64
+    import hashlib
+    import hmac
+
+    base = ctx.settings.public_api_url.rstrip("/") + path
+    joiner = "." if version == "v3" else ""
+    sig = base64.b64encode(hmac.new(ctx.settings.vobiz_auth_token.encode(), f"{base}{joiner}{nonce}".encode(),
+                                    hashlib.sha256).digest()).decode()
+    return {f"x-vobiz-signature-{version}": sig, f"x-vobiz-signature-{version}-nonce": nonce}

@@ -28,7 +28,12 @@ class HandOff:
     call_id: str  # key 9: the bridge continues on this (authenticated) call row with STT + the AI
 
 
-Out = Say | Hangup | HandOff
+@dataclass(frozen=True)
+class Verified:
+    """Outbound call: the karigar's PIN was right. Only now may the agent speak any job detail."""
+
+
+Out = Say | Hangup | HandOff | Verified
 
 
 @dataclass(frozen=True)
@@ -60,6 +65,7 @@ ActionResult = Literal["done", "already", "not_eligible", "stale"]
 
 class HelplineBackend(Protocol):
     def find_karigar(self, phone: str) -> KarigarInfo | None: ...
+    def request_callback(self, karigar_id: str, call_ref: str) -> None: ...  # outbound, no PIN yet: ask the owner
     def set_language(self, karigar_id: str, lang: str) -> None: ...  # saved; the menu is skipped next time
     def names(self, karigar_id: str, lang: str) -> tuple[str, str]: ...  # (his name, shop name) in lang's script
     def pin_state(self, karigar_id: str) -> Literal["unset", "set", "locked"]: ...

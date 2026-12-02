@@ -49,6 +49,11 @@ class ScriptedPolicy:
         if f.purpose == "inbound":
             st["step"] = "menu"
             return Reply([S.line(f.lang, "in_greet", name=f.name, shop=f.shop)])
+        if st.get("verified"):  # name and PIN were confirmed on the keypad: straight to the job
+            st["step"] = "ask"
+            key = {"due_tomorrow": "state_due_tomorrow", "overdue": "state_overdue",
+                   "unconfirmed": "state_unconfirmed"}[f.purpose]
+            return Reply([S.line(f.lang, key, item=f.job["item"], weight=f.job["weight"], due=f.job["due_words"])])
         st["step"] = "identity"
         return Reply([S.line(f.lang, "greet", name=f.name, shop=f.shop)])
 

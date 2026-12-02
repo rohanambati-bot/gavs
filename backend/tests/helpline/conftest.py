@@ -34,6 +34,9 @@ class FakeBackend:
     def find_karigar(self, phone):
         return self.karigar
 
+    def request_callback(self, k, call_ref):
+        self.calls.append(("callback",))
+
     def set_language(self, k, lang):
         self.calls.append(("set_language", lang))
         self.saved_language = lang

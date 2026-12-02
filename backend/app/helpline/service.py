@@ -9,7 +9,7 @@ from app.agent.script import spoken_weight
 from app.context import AppContext
 from app.db import calls as calls_table
 from app.db import jobs, karigars, write_begin
-from app.domain.job import issued_gross_mg
+from app.domain.job import EventType, issued_gross_mg
 from app.helpline.language import LANGS
 from app.helpline.machine import HelplineSession
 from app.helpline.ports import (
@@ -29,8 +29,20 @@ from app.services.views import karigar_dues
 
 
 class _Backend:
-    def __init__(self, ctx: AppContext):
-        self.ctx = ctx
+    def __init__(self, ctx: AppContext, call_id: str | None = None):
+        self.ctx, self.call_id = ctx, call_id  # call_id: the outbound call this backend belongs to
+
+    def request_callback(self, karigar_id: str, call_ref: str) -> None:
+        """Outbound call to a karigar with no PIN yet: tell the owner, and close the call as "callback requested"."""
+        if not self.call_id:
+            return
+        with self.ctx.engine.connect() as conn:
+            job_id = conn.execute(select(calls_table.c.job_id).where(calls_table.c.id == self.call_id)).scalar()
+        if job_id:
+            cmd.agent_record(self.ctx, job_id=job_id, etype=EventType.CALLBACK_REQUESTED,
+                             payload={"who": "owner", "call_id": self.call_id, "reason": "no_pin"}, channel="phone")
+        calls._finish(self.ctx, self.call_id, "completed", "callback_requested",
+                      "The karigar has no PIN yet; the shop is asked to help him set one.")
 
     # --- who is calling
     def find_karigar(self, phone: str) -> KarigarInfo | None:
@@ -153,10 +165,20 @@ class _Backend:
         return res["call_id"]
 
 
-def build_backend(ctx: AppContext) -> HelplineBackend:
+def build_backend(ctx: AppContext, call_id: str | None = None) -> HelplineBackend:
     if not ctx.settings.pin_pepper:
         raise HelplineDisabled("the helpline is disabled: PIN_PEPPER is not set")
-    return _Backend(ctx)
+    return _Backend(ctx, call_id)
+
+
+def make_outbound_session(ctx: AppContext, call_id: str, *, now) -> HelplineSession:
+    """The language menu, name check and PIN for a call WE placed. Raises HelplineDisabled without PIN_PEPPER:
+    then no job detail may be spoken, so the caller must not run the agent."""
+    backend = build_backend(ctx, call_id)
+    who = backend.karigar_of_call(call_id)
+    if who is None:
+        raise HelplineDisabled("this call has no karigar")
+    return HelplineSession(backend, from_phone="", call_ref=call_id, now=now, outbound=True, karigar=who)
 
 
 def language_backend(ctx: AppContext) -> _Backend:

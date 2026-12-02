@@ -182,3 +182,24 @@ def test_budget_guards_cap_calls_send_a_time_limit_and_keep_billed_seconds(vz_ct
 
         val = c.execute(select(app_settings.c.value).where(app_settings.c.key == "vobiz_call:uuid-in-1")).scalar()
     assert val == {"Duration": "61", "BillDuration": "120"}  # billed seconds kept, the caller's number is not
+
+
+def test_callback_signature_matches_an_independently_computed_vector():
+    import json
+    from types import SimpleNamespace
+
+    from app.telephony.vobiz import callback_signature_ok
+    from tests.telephony.conftest import fx
+
+    v = json.loads(fx("signature_vector.json"))
+    ctx = SimpleNamespace(settings=SimpleNamespace(vobiz_auth_token=v["auth_token"], public_api_url=v["public_api_url"]))
+    ok3 = {"X-Vobiz-Signature-V3": v["v3"], "X-Vobiz-Signature-V3-Nonce": v["nonce"]}  # header case does not matter
+    ok2 = {"x-vobiz-signature-v2": v["v2"], "x-vobiz-signature-v2-nonce": v["nonce"]}
+    assert callback_signature_ok(ctx, v["path"], ok3) and callback_signature_ok(ctx, v["path"], ok2)
+    assert not callback_signature_ok(ctx, v["path"] + "x", ok3)  # another URL
+    assert not callback_signature_ok(ctx, v["path"], {**ok3, "X-Vobiz-Signature-V3-Nonce": "other"})
+    assert not callback_signature_ok(ctx, v["path"], {"x-vobiz-signature-v3": v["v2"],  # a v2 value sent as v3
+                                                      "x-vobiz-signature-v3-nonce": v["nonce"]})
+    assert not callback_signature_ok(ctx, v["path"], {})
+    ctx.settings.vobiz_auth_token = None
+    assert not callback_signature_ok(ctx, v["path"], ok3)  # no token configured: nothing is accepted

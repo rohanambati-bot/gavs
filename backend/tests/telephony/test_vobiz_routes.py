@@ -1,5 +1,6 @@
 import json
 import logging
+from urllib.parse import urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,7 +11,7 @@ from app.agent.calls import start_inbound
 from app.api import channels
 from app.helpline.ports import HelplineDisabled, Say
 from app.main import create_app
-from tests.telephony.conftest import TOKEN, fx
+from tests.telephony.conftest import TOKEN, fx, signed_headers
 
 URL = "/api/telephony/vobiz"
 
@@ -34,10 +35,22 @@ class Session:
         self.hung_up = True
 
 
+class SignedClient(TestClient):
+    """A client that signs every Vobiz callback like Vobiz does (tests that need it unsigned say sign=False)."""
+
+    ctx = None
+
+    def post(self, url, *args, sign=True, **kw):
+        if sign and "/telephony/vobiz/" in str(url):
+            kw["headers"] = {**signed_headers(self.ctx, urlsplit(str(url)).path), **(kw.get("headers") or {})}
+        return super().post(url, *args, **kw)
+
+
 @pytest.fixture
 def web(vz_ctx):
     channels._pending.clear()
-    with TestClient(create_app(vz_ctx.settings, ctx=vz_ctx), base_url="http://api.test") as c:
+    with SignedClient(create_app(vz_ctx.settings, ctx=vz_ctx), base_url="http://api.test") as c:
+        c.ctx = vz_ctx
         yield c
 
 
@@ -130,3 +143,41 @@ def test_inbound_stream_runs_the_keypad_bridge(web, monkeypatch):
     with pytest.raises(WebSocketDisconnect) as e, web.websocket_connect(f"{URL}/stream/{ref}"):
         pass
     assert e.value.code == 4403
+
+
+# ---------------------------------------------------------------- Vobiz callback signatures
+
+
+def test_unsigned_or_wrongly_signed_callbacks_are_403_even_with_the_right_token(web, vz_ctx, caplog):
+    caplog.set_level(logging.DEBUG)
+    body = form("answer_inbound.json")
+    path = f"{URL}/answer"
+    assert web.post(f"{path}?k={TOKEN}", data=body, sign=False).status_code == 403  # no signature at all
+    bad = {"x-vobiz-signature-v3": "AAAA", "x-vobiz-signature-v3-nonce": "n"}
+    assert web.post(f"{path}?k={TOKEN}", data=body, sign=False, headers=bad).status_code == 403
+    no_nonce = {"x-vobiz-signature-v3": signed_headers(vz_ctx, path)["x-vobiz-signature-v3"]}
+    assert web.post(f"{path}?k={TOKEN}", data=body, sign=False, headers=no_nonce).status_code == 403
+    other_path = signed_headers(vz_ctx, f"{URL}/hangup")  # a signature for a different URL
+    assert web.post(f"{path}?k={TOKEN}", data=body, sign=False, headers=other_path).status_code == 403
+    assert web.post(f"{URL}/hangup?k={TOKEN}", sign=False).status_code == 403
+    text = "\n".join(r.getMessage() for r in caplog.records if r.name != "httpx")  # httpx is the test client itself
+    assert TOKEN not in text and "AAAA" not in text and "VTOK" not in text  # nothing secret is logged
+
+
+def test_a_valid_signature_is_not_enough_without_the_secret_token(web):
+    assert web.post(f"{URL}/answer", data=form("answer_inbound.json")).status_code == 403  # signed, no ?k=
+    assert web.post(f"{URL}/answer?k=wrong", data=form("answer_inbound.json")).status_code == 403
+
+
+def test_both_checks_pass_for_v3_and_for_the_older_v2_signature(web, vz_ctx):
+    path = f"{URL}/hangup"
+    assert web.post(f"{path}?k={TOKEN}", sign=False,
+                    headers=signed_headers(vz_ctx, path, version="v3")).status_code == 200
+    assert web.post(f"{path}?k={TOKEN}", sign=False,
+                    headers=signed_headers(vz_ctx, path, version="v2")).status_code == 200
+
+
+def test_the_query_string_is_not_part_of_the_signed_url(web, vz_ctx):
+    path = f"{URL}/hangup"  # the signature is made over the path only; ?call_id=... and ?k=... are extra
+    r = web.post(f"{path}?call_id=nope&k={TOKEN}", sign=False, headers=signed_headers(vz_ctx, path))
+    assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden"  # signature fine, the call is unknown

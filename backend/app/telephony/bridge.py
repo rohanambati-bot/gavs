@@ -19,8 +19,7 @@ from app.agent import calls as agent_calls
 from app.agent.audio import EndOfUtterance, pcm16_to_ulaw, resample, ulaw_to_pcm16, wav_unwrap, wav_wrap
 from app.agent.script import line as script_line
 from app.helpline.language import LanguagePicker
-from app.helpline.ports import HandOff, Hangup, Say
-from app.helpline.prompts import norm_lang
+from app.helpline.ports import HandOff, Hangup, Say, Verified
 from app.integrations.sarvam import SpeechUnavailable
 
 log = logging.getLogger(__name__)
@@ -78,13 +77,14 @@ class Bridge:
 
     # ---------------------------------------------------------------- AI mode
 
-    async def _ai_open(self, *, handed_off: bool) -> None:
+    async def _ai_open(self, *, handed_off: bool, verified: bool = False) -> None:
         call = await asyncio.to_thread(agent_calls._load, self.ctx, self.call_id)
         self.lang = agent_calls._facts(self.ctx, call).lang
         if handed_off:  # the opening line was written when the call row was created
             lines = [t["text"] for t in call["transcript"] or [] if t["role"] == "agent"]
-        else:
-            reply = await asyncio.to_thread(agent_calls.answer, self.ctx, self.call_id)
+        else:  # verified: the PIN was right, so the agent may now speak the job details
+            fn = agent_calls.open_verified if verified else agent_calls.answer
+            reply = await asyncio.to_thread(fn, self.ctx, self.call_id)
             lines, self.done = reply.lines, reply.end is not None
         await self.speak(lines)
         await self._end_if_done()
@@ -126,20 +126,8 @@ class Bridge:
     # ------------------------------------------------------- language menu (outbound agent calls)
 
     async def _ai_start(self) -> None:
-        """Outbound call: first the language menu (unless he already chose one), then the agent's opening."""
-        who = await asyncio.to_thread(self.lang_backend.karigar_of_call, self.call_id) if self.lang_backend else None
-        if who is None:
-            await self._ai_open(handed_off=False)
-            return
-        self.lang = norm_lang(who.language)
-        if who.language_chosen:
-            await self._ai_open(handed_off=False)
-            await self._say(Say("lang_hint", lang=self.lang))  # said once; key 9 opens the menu
-            return
-        shop_lang = norm_lang(who.shop_language)
-        shop = (await asyncio.to_thread(self.lang_backend.names, who.id, shop_lang))[1]
-        self.picker = LanguagePicker(self.ctx.clock.local_now, default=self.lang)
-        await self._run_outs(self.picker.start(Say("lang_greet", {"shop": shop}, lang=shop_lang)))
+        """A call with no keypad session (Plivo, or the old HTTP path): the agent opens straight away."""
+        await self._ai_open(handed_off=False)
 
     async def _ai_picked(self, done: bool) -> None:
         if not done or self.picker is None or self.picker.chosen is None:
@@ -230,6 +218,9 @@ class Bridge:
             elif isinstance(out, HandOff):
                 self.keypad, self.call_id = False, out.call_id
                 await self._ai_open(handed_off=True)
+            elif isinstance(out, Verified):
+                self.keypad = False
+                await self._ai_open(handed_off=False, verified=True)
 
     async def _barge_in(self) -> None:
         """A key press cuts off the prompt still playing, so answers never talk over each other."""
@@ -280,6 +271,8 @@ class Bridge:
         if ev.kind == "start":
             self.call_ref, self.stream_id = ev.call_ref or self.call_ref, ev.stream_id
             if self.keypad:
+                if self.call_id:  # our own outbound call: he answered, the PIN check starts
+                    await asyncio.to_thread(agent_calls.mark_answered, self.ctx, self.call_id)
                 await self._run_outs(await asyncio.to_thread(self.session.on_start))
             else:
                 await self._ai_start()

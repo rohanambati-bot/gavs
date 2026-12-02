@@ -275,52 +275,6 @@ def outbound(monkeypatch, lb, heard="namaste", end=None):
     return ctx, P(), audio, played, spoken, hung, seen
 
 
-async def test_outbound_call_opens_with_the_greeting_and_four_options_and_a_key_picks_the_language(monkeypatch):
-    lb = LangBackend()
-    ctx, prov, audio, played, spoken, _, _ = outbound(monkeypatch, lb)
-    ws = WS([fx("start.json"), dtmf("3")], linger=0.3)
-    b = Bridge(ctx, ws, prov, call_id="call_1", prompt_audio=audio, lang_backend=lb)
-    await b.run()
-    assert played[0] == ("lang_greet", "en", "Shop-en")  # the shop's default language, its name in that script
-    assert [p[:2] for p in played[1:5]] == [("lang_option", x) for x in ("en", "hi", "te", "kn")]
-    assert lb.saved == ["te"] and b.lang == "te"
-    assert spoken[0] == ("te", "agent opening")  # the agent starts only after the choice, in Telugu
-
-
-async def test_outbound_call_listens_for_a_spoken_language_name(monkeypatch):
-    lb = LangBackend()
-    ctx, prov, audio, _, spoken, _, seen = outbound(monkeypatch, lb, heard="ಕನ್ನಡ")
-    ws = WS([fx("start.json"), *loud(20), *loud(40, on=False)], linger=0.3)
-    await Bridge(ctx, ws, prov, call_id="call_1", prompt_audio=audio, lang_backend=lb).run()
-    assert lb.saved == ["kn"] and seen[0] is None  # the language was not fixed yet: Sarvam detects it
-    assert spoken[0] == ("kn", "agent opening")
-
-
-async def test_outbound_menu_repeats_once_then_uses_the_saved_language(monkeypatch):
-    from app.helpline import language
-
-    monkeypatch.setattr(language, "IDLE_SECONDS", 0.05)
-    lb = LangBackend(language="kn")
-    ctx, prov, audio, played, spoken, _, _ = outbound(monkeypatch, lb)
-    await Bridge(ctx, WS([fx("start.json")], linger=0.9), prov, call_id="call_1", prompt_audio=audio,
-                 lang_backend=lb).run()
-    assert [p[0] for p in played].count("lang_option") == 8  # offered, then once more
-    assert lb.saved == [] and spoken[0] == ("kn", "agent opening")  # nothing chosen, so nothing saved
-
-
-async def test_a_karigar_who_chose_before_skips_the_menu_hears_the_hint_and_can_switch_with_9(monkeypatch):
-    lb = LangBackend(language="hi", chosen=True)
-    ctx, prov, audio, played, spoken, _, _ = outbound(monkeypatch, lb)
-    ws = WS([fx("start.json"), dtmf("9"), dtmf("4")], linger=0.3)
-    await Bridge(ctx, ws, prov, call_id="call_1", prompt_audio=audio, lang_backend=lb).run()
-    keys = [p[0] for p in played]
-    assert keys[0] == "lang_hint" and keys.count("lang_option") == 4  # hint once; the menu only after the 9
-    assert lb.saved == ["kn"]
-    from app.agent.script import line
-
-    assert spoken == [("hi", "agent opening"), ("kn", line("kn", "lang_changed"))]  # the open question is asked again
-
-
 async def test_the_agent_hangs_up_once_its_goodbye_has_played(monkeypatch):
     import time
 

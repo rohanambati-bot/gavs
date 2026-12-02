@@ -32,6 +32,28 @@ class VobizError(RuntimeError):
     """A failed Vobiz request; the text never contains a URL, header or token."""
 
 
+def callback_signature_ok(ctx: AppContext, path: str, headers) -> bool:
+    """Vobiz signs the callback URL (query string stripped) with the account auth token and a nonce:
+    v3 = base64(HMAC-SHA256(auth_token, base + "." + nonce)), v2 = the same with base + nonce.
+    A callback without a valid signature is refused. Neither the signature nor the token is ever logged."""
+    token = ctx.settings.vobiz_auth_token
+    if not token:
+        return False
+    h = {k.lower(): v for k, v in headers.items()}
+    base = ctx.settings.public_api_url.rstrip("/") + path
+    for version, joiner in (("v3", "."), ("v2", "")):
+        sig = h.get(f"x-vobiz-signature-{version}") or h.get(f"x-vobiz-signature-ma-{version}")
+        if not sig:
+            continue
+        nonce = h.get(f"x-vobiz-signature-{version}-nonce")
+        if not nonce:
+            return False
+        want = base64.b64encode(hmac.new(token.encode(), f"{base}{joiner}{nonce}".encode(),
+                                         hashlib.sha256).digest()).decode()
+        return hmac.compare_digest(want, sig)  # a bad v3 signature is not retried as v2
+    return False
+
+
 def reserve_call(ctx: AppContext, ident: str) -> None:
     """Count one call against VOBIZ_CALL_CAP before it connects. The same id counts once (webhook retries are free)."""
     cap = ctx.settings.vobiz_call_cap
