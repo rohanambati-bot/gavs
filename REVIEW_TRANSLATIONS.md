@@ -12,3 +12,7 @@ Machine-made (by Claude), not yet read by a native speaker. Do not show them to 
 Not translated yet (these screens fall back to English for Kannada and Telugu, and are still Hindi/English only):
 - The karigar's own pages: `app/p/[token]/parchi.tsx`, `app/k/[token]/home.tsx`, `app/r/[token]/record.tsx`, `app/check/check.tsx`.
 - Short inline strings inside `new-job.tsx`, `job.tsx`, `today.tsx`, `karigars.tsx`, `job-panels.tsx` and the whole `/demo` screen.
+
+
+## Quick intro v4 (keypad-phone-first), Kannada and Telugu: native check needed
+See docs/INTRO_SCRIPT.md, Kannada and Telugu Quick sections. Uses ಕಾರಿಗರ್ / కారీగర్ with the gold-worker gloss on first mention (ಚಿನ್ನದ ಕೆಲಸಗಾರ / బంగారు పనివారు); never ಅಕ್ಕಸಾಲಿಗ / కంసాలి. Least sure: ಗಡುವು / గడువులు (due dates), ನಂಬಿಕೆಯ ಮೇಲೆ / నమ్మకం మీద (on trust), ಯಾವ ಫೋನ್‌ನಲ್ಲೂ / ఏ ఫోన్‌లోనైనా (on any phone), and the plain tamper wording.

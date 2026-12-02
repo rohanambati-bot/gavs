@@ -72,16 +72,18 @@ Quick: about 40 s, MP4 H.264 main + AAC, yuv420p, faststart, `veryfast`, 1080x10
 | 9 | 106-118 s | The brick chain grows; a hand swaps an old brick; glitch sound; the Verify button lights and the chain points at the swapped brick. |
 | 10 | 118-128 s | Music peaks then drops to silence; the mark; the tour line. |
 
+> **Quick v4 (keypad-phone-first, voice Aditya, about 28 s).** Claims limited to what works on a call today. Left out on purpose: gold rate on a call (NO), gold balance by keypad (NO), reminder calls (work in tests only; scheduler off).
+
 ## English: Quick intro
 
-1. `00-06 s` Gold on a paper slip. At month end, the arguments begin.
-2. `06-14 s` With Har Gram Hisab, both confirm the same receipt, each on their own phone.
-3. `14-23 s` An AI agent calls the karigar, a gold worker, in his own language. He types his PIN on any phone, even a keypad phone.
-4. `23-30 s` On the call he asks for more time, and the owner's screen updates while the call is still on.
-5. `30-36 s` Every call and every change joins a record nobody can quietly change. Change one old entry, and Verify points straight to it.
-6. `36-40 s` Take the tour and try it yourself.
+1. `00-04 s` Gold goes to a karigar, a gold worker, on trust.
+2. `04-09 s` Many have only a keypad phone. No app. No website.
+3. `09-17 s` So the AI calls them in their own language: their jobs, due dates, even a new date.
+4. `17-21 s` The jeweller's screen updates while the call is still on.
+5. `21-25 s` Every entry joins a record nobody can quietly change.
+6. `25-28 s` Har Gram Hisab. Works on any phone.
 
-Spoken characters: **468**
+Spoken characters: **326**
 
 ## English: Full story
 
@@ -100,14 +102,14 @@ Spoken characters: **1137**
 
 ## Kannada (ಕನ್ನಡ): Quick intro
 
-1. `00-06 s` ಕಾಗದದ ಚೀಟಿಯಲ್ಲಿ ಚಿನ್ನದ ಲೆಕ್ಕ. ತಿಂಗಳ ಕೊನೆಗೆ ಜಗಳ ಶುರು.
-2. `06-14 s` ಹರ್ ಗ್ರಾಮ್ ಹಿಸಾಬ್‌ನಲ್ಲಿ ಇಬ್ಬರೂ ತಮ್ಮ ತಮ್ಮ ಫೋನ್‌ನಲ್ಲಿ ಒಂದೇ ರಸೀದಿಯನ್ನು ಖಚಿತಪಡಿಸುತ್ತಾರೆ.
-3. `14-23 s` ಎಐ ಸಹಾಯಕ ಕಾರಿಗರ್, ಅಂದರೆ ಚಿನ್ನದ ಕೆಲಸಗಾರರಿಗೆ, ಅವರದೇ ಭಾಷೆಯಲ್ಲಿ ಕರೆ ಮಾಡುತ್ತದೆ. ಕೀಪ್ಯಾಡ್ ಫೋನ್‌ನಲ್ಲೂ ಪಿನ್ ಹಾಕಬಹುದು.
-4. `23-30 s` ಕರೆಯಲ್ಲಿ ಅವರು ಹೆಚ್ಚು ಸಮಯ ಕೇಳುತ್ತಾರೆ, ಕರೆ ನಡೆಯುತ್ತಿರುವಾಗಲೇ ಮಾಲೀಕರ ಪರದೆ ಅದೇ ಕ್ಷಣದಲ್ಲಿ ಬದಲಾಗುತ್ತದೆ.
-5. `30-36 s` ಪ್ರತಿ ಕರೆ, ಪ್ರತಿ ಬದಲಾವಣೆ ಯಾರೂ ಗುಟ್ಟಾಗಿ ಬದಲಿಸಲಾಗದ ದಾಖಲೆಗೆ ಸೇರುತ್ತದೆ. ಹಳೆಯ ನಮೂದನ್ನು ಬದಲಿಸಿದರೆ, ಪರಿಶೀಲನೆ ನೇರವಾಗಿ ಅದನ್ನೇ ತೋರಿಸುತ್ತದೆ.
-6. `36-40 s` ಟೂರ್ ಮಾಡಿ, ನೀವೇ ಪ್ರಯತ್ನಿಸಿ.
+1. `00-04 s` ಕಾರಿಗರ್, ಅಂದರೆ ಚಿನ್ನದ ಕೆಲಸಗಾರರಿಗೆ, ಚಿನ್ನವನ್ನು ನಂಬಿಕೆಯ ಮೇಲೆ ಕೊಡಲಾಗುತ್ತದೆ.
+2. `04-09 s` ಹಲವರ ಬಳಿ ಕೀಪ್ಯಾಡ್ ಫೋನ್ ಮಾತ್ರ ಇರುತ್ತದೆ. ಆ್ಯಪ್ ಇಲ್ಲ, ವೆಬ್‌ಸೈಟ್ ಇಲ್ಲ.
+3. `09-17 s` ಹಾಗಾಗಿ ಎಐ ಸಹಾಯಕ ಅವರದೇ ಭಾಷೆಯಲ್ಲಿ ಕರೆ ಮಾಡುತ್ತದೆ: ಅವರ ಕೆಲಸ, ಗಡುವು, ಹೊಸ ದಿನಾಂಕವೂ.
+4. `17-21 s` ಕರೆ ನಡೆಯುತ್ತಿರುವಾಗಲೇ ಮಾಲೀಕರ ಪರದೆ ಬದಲಾಗುತ್ತದೆ.
+5. `21-25 s` ಪ್ರತಿ ನಮೂದು ಯಾರೂ ಗುಟ್ಟಾಗಿ ಬದಲಿಸಲಾಗದ ದಾಖಲೆಗೆ ಸೇರುತ್ತದೆ.
+6. `25-28 s` ಹರ್ ಗ್ರಾಮ್ ಹಿಸಾಬ್. ಯಾವ ಫೋನ್‌ನಲ್ಲೂ ಕೆಲಸ ಮಾಡುತ್ತದೆ.
 
-Spoken characters: **464**
+Spoken characters: **363**
 
 ## Kannada (ಕನ್ನಡ): Full story
 
@@ -126,14 +128,14 @@ Spoken characters: **1217**
 
 ## Hindi (हिंदी): Quick intro
 
-1. `00-06 s` काग़ज़ की पर्ची पर सोने का हिसाब। महीने के आख़िर में झगड़ा शुरू।
-2. `06-14 s` हर ग्राम हिसाब में दोनों अपने-अपने फ़ोन पर एक ही रसीद पक्की करते हैं।
-3. `14-23 s` एआई सहायक कारीगर, यानी सोने के कारीगर को, उसकी अपनी भाषा में फ़ोन करता है। कीपैड वाले फ़ोन से भी वह पिन डाल सकता है।
-4. `23-30 s` कॉल पर वह और समय माँगता है, और कॉल चलते-चलते ही मालिक की स्क्रीन बदल जाती है।
-5. `30-36 s` हर कॉल, हर बदलाव ऐसे रिकॉर्ड में जुड़ता है जिसे कोई चुपके से बदल नहीं सकता। पुरानी एंट्री बदलिए, तो जाँच सीधे उसी पर उँगली रखती है।
-6. `36-40 s` टूर लीजिए, और खुद आज़माइए।
+1. `00-04 s` कारीगर, यानी सोने के कारीगर, को सोना भरोसे पर दिया जाता है।
+2. `04-09 s` बहुत से कारीगरों के पास सिर्फ़ कीपैड वाला फ़ोन होता है। न ऐप, न वेबसाइट।
+3. `09-17 s` इसलिए एआई सहायक उन्हें उनकी अपनी भाषा में फ़ोन करता है: उनके काम, तारीख़ें, और नई तारीख़ भी।
+4. `17-21 s` मालिक की स्क्रीन कॉल चलते-चलते ही बदल जाती है।
+5. `21-25 s` हर एंट्री ऐसे रिकॉर्ड में जुड़ती है जिसे कोई चुपके से बदल नहीं सकता।
+6. `25-28 s` हर ग्राम हिसाब। हर फ़ोन पर चलता है।
 
-Spoken characters: **438**
+Spoken characters: **372**
 
 ## Hindi (हिंदी): Full story
 
@@ -152,14 +154,14 @@ Spoken characters: **1083**
 
 ## Telugu (తెలుగు): Quick intro
 
-1. `00-06 s` బంగారం లెక్క ఒక కాగితం చీటీలో. నెలాఖరున గొడవ మొదలు.
-2. `06-14 s` హర్ గ్రామ్ హిసాబ్‌లో ఇద్దరూ తమ తమ ఫోన్‌లో ఒకే రసీదును నిర్ధారిస్తారు.
-3. `14-23 s` ఏఐ సహాయకుడు కారీగర్‌కు, అంటే బంగారు పనివారికి, వారి సొంత భాషలో ఫోన్ చేస్తాడు. కీప్యాడ్ ఫోన్‌లో కూడా పిన్ వేయవచ్చు.
-4. `23-30 s` కాల్‌లో వారు ఇంకా సమయం అడుగుతారు, కాల్ జరుగుతుండగానే యజమాని స్క్రీన్ అప్పటికప్పుడే మారుతుంది.
-5. `30-36 s` ప్రతి కాల్, ప్రతి మార్పు ఎవరూ రహస్యంగా మార్చలేని రికార్డులో చేరుతుంది. పాత నమోదు మారిస్తే, తనిఖీ నేరుగా దాన్నే చూపిస్తుంది.
-6. `36-40 s` టూర్ తీసుకోండి, మీరే ప్రయత్నించండి.
+1. `00-04 s` కారీగర్‌కు, అంటే బంగారు పనివారికి, బంగారం నమ్మకం మీద ఇస్తారు.
+2. `04-09 s` చాలామంది దగ్గర కీప్యాడ్ ఫోన్ మాత్రమే ఉంటుంది. యాప్ లేదు, వెబ్‌సైట్ లేదు.
+3. `09-17 s` అందుకే ఏఐ సహాయకుడు వారి సొంత భాషలో ఫోన్ చేస్తాడు: వారి పనులు, గడువులు, కొత్త తేదీ కూడా.
+4. `17-21 s` కాల్ జరుగుతుండగానే యజమాని స్క్రీన్ మారుతుంది.
+5. `21-25 s` ప్రతి నమోదు ఎవరూ రహస్యంగా మార్చలేని రికార్డులో చేరుతుంది.
+6. `25-28 s` హర్ గ్రామ్ హిసాబ్. ఏ ఫోన్‌లోనైనా పనిచేస్తుంది.
 
-Spoken characters: **445**
+Spoken characters: **368**
 
 ## Telugu (తెలుగు): Full story
 
