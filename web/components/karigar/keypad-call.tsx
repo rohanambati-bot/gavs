@@ -13,7 +13,7 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"] as con
 
 /** G.711 mu-law (8 kHz) to floats, the same table the server uses to encode. */
 function ulawToFloat(bytes: Uint8Array): Float32Array {
-  const out = new Float32Array(bytes.length);
+  const out = new Float32Array(new ArrayBuffer(bytes.length * 4));
   for (let i = 0; i < bytes.length; i++) {
     const u = ~bytes[i] & 0xff;
     const sample = ((((u & 0x0f) << 3) + 0x84) << ((u >> 4) & 7)) - 0x84;

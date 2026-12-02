@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { demoState, ownerRequest, resetDemo } from "./helpers";
+import { ownerRequest, resetDemo } from "./helpers";
 
 const RAMESH = "kar_ramesh0014";
 const PIN = "7391";
