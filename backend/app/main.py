@@ -49,6 +49,8 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
         sched = Scheduler(app.state.ctx)
         if settings.scheduler_enabled:
             sched.start()
+        for warning in settings.gemini_ladder_warnings():
+            log.warning(warning)
         _maybe_seed(app.state.ctx)
         log.info("Har Gram Hisab ready: whatsapp=%s telephony=%s speech=%s llm=%s demo=%s",
                  app.state.ctx.whatsapp.name, settings.telephony_provider, app.state.ctx.sarvam.enabled,

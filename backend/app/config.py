@@ -65,7 +65,18 @@ class Settings(BaseSettings):
     # On a 429, a 5xx or a timeout: one retry after this long, then this model (default GEMINI_MODEL when it differs
     # from the one asked for; set a lighter one here), then the next policy (Lyzr, then the owner).
     gemini_retry_delay_s: float = 0.8
-    gemini_fallback_model: str | None = None
+    # A different, lighter model has its own capacity: a pinned GA free-tier model, not another "-latest" alias.
+    gemini_fallback_model: str | None = "gemini-3.5-flash-lite"
+
+    def gemini_ladder_warnings(self) -> list[str]:
+        """Models the brain asks for (fast, then main) that the fallback would not help: same model, or none set."""
+        if not self.gemini_api_key:
+            return []
+        if not self.gemini_fallback_model:
+            return ["GEMINI_FALLBACK_MODEL is empty: a busy Gemini has no backup model"]
+        return [f"GEMINI_FALLBACK_MODEL equals {name}: when it is busy the backup is equally busy"
+                for name, model in (("GEMINI_FAST_MODEL", self.gemini_fast_model), ("GEMINI_MODEL", self.gemini_model))
+                if model == self.gemini_fallback_model]
     gemini_daily_cap: int = 500  # requests a day, counted in the DB; past it a call falls back to Lyzr, then script
 
     # Lyzr Agent Studio (primary AI when a key is set; Gemini, then rules/script, are the fallbacks).

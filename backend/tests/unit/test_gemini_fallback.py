@@ -61,7 +61,7 @@ def test_after_two_failures_the_fallback_model_gets_one_try(tmp_path):
 
 
 def test_the_fallback_model_defaults_to_the_main_gemini_model_when_that_differs(tmp_path):
-    g, urls, _ = client(tmp_path, [503, 503, 200], gemini_model="m-main")
+    g, urls, _ = client(tmp_path, [503, 503, 200], gemini_model="m-main", gemini_fallback_model=None)
     g.generate_json("p", {}, model="m-fast")
     assert used_model(urls[-1]) == "m-main"
 
@@ -74,7 +74,7 @@ def test_when_every_try_fails_the_turn_goes_to_the_next_policy_with_a_reason_cod
 
 
 def test_no_second_model_is_tried_when_it_would_be_the_same_model(tmp_path):
-    g, urls, _ = client(tmp_path, [503, 503, 200], gemini_model="m-fast")
+    g, urls, _ = client(tmp_path, [503, 503, 200], gemini_model="m-fast", gemini_fallback_model=None)
     with pytest.raises(LLMUnavailable):
         g.generate_json("p", {}, model="m-fast")
     assert len(urls) == 2
@@ -117,3 +117,13 @@ def test_a_second_api_key_still_takes_over_straight_away_on_a_429(tmp_path):
     g = GeminiClient(ctx.settings, httpx.Client(transport=httpx.MockTransport(handler)), meter=ctx.gemini.meter)
     g.generate_json("p", {}, model="m")
     assert seen == ["A", "B"]  # no waiting, no model switch: the other key had room
+
+
+def test_startup_warns_when_the_backup_model_is_the_same_as_the_one_in_use_or_missing(tmp_path):
+    ok = make_settings(tmp_path, gemini_api_key="k" * 12)
+    assert ok.gemini_fallback_model not in (ok.gemini_fast_model, ok.gemini_model) and ok.gemini_ladder_warnings() == []
+    same = make_settings(tmp_path, gemini_api_key="k" * 12, gemini_fallback_model=ok.gemini_fast_model)
+    assert any("GEMINI_FAST_MODEL" in w for w in same.gemini_ladder_warnings())
+    assert any("empty" in w for w in make_settings(tmp_path, gemini_api_key="k" * 12,
+                                                    gemini_fallback_model=None).gemini_ladder_warnings())
+    assert make_settings(tmp_path, gemini_api_key=None).gemini_ladder_warnings() == []  # Gemini off: nothing to warn about
