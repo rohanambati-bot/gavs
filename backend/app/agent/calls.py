@@ -19,7 +19,8 @@ from typing import Any
 
 from sqlalchemy import and_, func, insert, select, update
 
-from app.agent.policy import Facts, GeminiPolicy, LyzrPolicy, Reply, ScriptedPolicy
+from app.agent.brain import BrainPolicy
+from app.agent.policy import Facts, LyzrPolicy, Reply, ScriptedPolicy
 from app.agent.script import line, spoken_weight
 from app.agent.tools import OUTCOMES, ToolBox
 from app.context import AppContext
@@ -183,14 +184,21 @@ def _facts(ctx: AppContext, call: dict[str, Any]) -> Facts:
 
 
 def _policy(ctx: AppContext, st: dict[str, Any]):
-    """Chosen once per call and kept: Lyzr, else Gemini, else the script."""
-    if st.get("policy") == "lyzr" or (not st.get("policy") and ctx.lyzr.ready("call")):
-        st["policy"] = "lyzr"
+    """Chosen once per call and kept. CALL_BRAIN=gemini: Gemini, whose failed turns go to Lyzr, then to the script;
+    =lyzr: Lyzr, then the script; =script: the script. Language, identity and PIN are never up to the model."""
+    if not st.get("policy"):
+        mode = ctx.settings.call_brain
+        if mode == "gemini" and ctx.gemini.enabled:
+            st["policy"] = "brain"
+        elif mode in ("gemini", "lyzr") and ctx.lyzr.ready("call"):
+            st["policy"] = "lyzr"
+        else:
+            st["policy"] = "scripted"
+    if st["policy"] == "brain":
+        nxt = LyzrPolicy(ctx.lyzr) if ctx.lyzr.ready("call") else ScriptedPolicy()
+        return BrainPolicy(ctx.gemini, fallback=nxt, model=ctx.settings.gemini_fast_model)
+    if st["policy"] == "lyzr":
         return LyzrPolicy(ctx.lyzr)
-    if st.get("policy") == "llm" or (not st.get("policy") and ctx.gemini.enabled):
-        st["policy"] = "llm"
-        return GeminiPolicy(ctx.gemini)
-    st["policy"] = "scripted"
     return ScriptedPolicy()
 
 

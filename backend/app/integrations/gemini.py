@@ -9,11 +9,15 @@ import base64
 import json
 import logging
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
+from sqlalchemy import delete, insert, select
 
 from app.config import Settings
+from app.db import app_settings, write_begin
 
 log = logging.getLogger(__name__)
 
@@ -35,10 +39,36 @@ class ModelTurn:
     raw_parts: list[dict] = field(default_factory=list)
 
 
+class RequestMeter:
+    """Gemini requests per local day, counted in app_settings. Free-tier use only: past the cap nothing is sent."""
+
+    def __init__(self, engine, settings: Settings):
+        self.engine, self.s = engine, settings
+
+    def _key(self) -> str:
+        return f"gemini_requests:{datetime.now(ZoneInfo(self.s.timezone)).date().isoformat()}"
+
+    def used(self) -> int:
+        with self.engine.connect() as conn:
+            row = conn.execute(select(app_settings.c.value).where(app_settings.c.key == self._key())).first()
+        return int(row[0]) if row else 0
+
+    def reserve(self) -> None:
+        key = self._key()
+        with write_begin(self.engine) as conn:  # one writer at a time
+            row = conn.execute(select(app_settings.c.value).where(app_settings.c.key == key)).first()
+            n = int(row[0]) if row else 0
+            if n >= self.s.gemini_daily_cap:
+                raise LLMUnavailable("Gemini daily request cap reached")
+            conn.execute(delete(app_settings).where(app_settings.c.key == key))
+            conn.execute(insert(app_settings).values(key=key, value=n + 1))
+
+
 class GeminiClient:
-    def __init__(self, settings: Settings, http: httpx.Client | None = None):
+    def __init__(self, settings: Settings, http: httpx.Client | None = None, meter: RequestMeter | None = None):
         self.s = settings
         self.http = http or httpx.Client(timeout=settings.gemini_timeout_s)
+        self.meter = meter  # None = uncapped (tests that build the client directly)
 
     @property
     def enabled(self) -> bool:
@@ -50,6 +80,8 @@ class GeminiClient:
         keys = [k for k in (self.s.gemini_api_key, self.s.gemini_api_key_secondary) if k]
         last_error = "no key"
         for key in keys:
+            if self.meter:
+                self.meter.reserve()
             try:
                 r = self.http.post(f"{self.s.gemini_base_url}/models/{model}:generateContent",
                                    headers={"x-goog-api-key": key}, json=body)

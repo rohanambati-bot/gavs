@@ -9,6 +9,7 @@
   backup <shop>    export a shop's events to the backup folder
   lyzr-setup       create the Lyzr agents in your account (needs LYZR_API_KEY); --force makes new ones
   lyzr-check       send one small test to each Lyzr agent and print the answer and time (uses 4 runs)
+  brain-eval [lang] 20 scripted conversations per language against Gemini, Lyzr and the script -> docs/EVALS.md
   lyzr-eval [part] live accuracy check on a throwaway copy of the demo shop (extract|calls|chat; ~70 runs)
   helpline-prompts pre-generate the static helpline prompt audio with Sarvam (uses TTS credits)
 """
@@ -82,6 +83,10 @@ def main(argv: list[str]) -> int:
         return _lyzr_setup(ctx, force="--force" in args)
     elif cmd == "lyzr-check":
         return _lyzr_check(ctx)
+    elif cmd == "brain-eval":
+        from app.evals_brain import run as brain_eval
+
+        return brain_eval(ctx, args[0] if args else None)
     elif cmd == "lyzr-eval":
         from app.evals import run
 

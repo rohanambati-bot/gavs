@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     gemini_fast_model: str = "gemini-flash-lite-latest"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     gemini_timeout_s: float = 20.0
+    gemini_daily_cap: int = 500  # requests a day, counted in the DB; past it a call falls back to Lyzr, then script
 
     # Lyzr Agent Studio (primary AI when a key is set; Gemini, then rules/script, are the fallbacks).
     # Agent ids come from `python -m app.cli lyzr-setup` (saved in the database); these override them.
@@ -99,6 +100,9 @@ class Settings(BaseSettings):
     vobiz_webhook_token: str | None = None
     # Budget guards for live calls (None = no limit): most calls Vobiz may ever connect (counted in the
     # database), and a hard cut-off, in seconds, for every call.
+    # Which model runs the agent's conversation on a call. Greeting, language, name check, PIN and lockout are always
+    # code. "gemini" falls back to Lyzr, then to the script, on a timeout, an error or an unusable answer.
+    call_brain: Literal["gemini", "lyzr", "script"] = "gemini"
     vobiz_require_signature: bool = True  # false: only the ?k= token checks a callback (if Vobiz sends no signature)
     vobiz_call_cap: int | None = None
     call_max_seconds: int | None = None

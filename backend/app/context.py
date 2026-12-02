@@ -12,7 +12,7 @@ from app.core.clock import Clock
 from app.core.realtime import Hub
 from app.db import app_settings, init_db, make_engine, write_begin
 from app.integrations.ai import AI
-from app.integrations.gemini import GeminiClient
+from app.integrations.gemini import GeminiClient, RequestMeter
 from app.integrations.lyzr import LyzrClient
 from app.integrations.sarvam import CharMeter, SarvamClient
 from app.integrations.storage import LocalStorage
@@ -50,7 +50,7 @@ class AppContext:
 def build_context(settings: Settings, *, engine: Engine | None = None) -> AppContext:
     engine = engine or make_engine(settings.database_url)
     init_db(engine)
-    gemini = GeminiClient(settings)
+    gemini = GeminiClient(settings, meter=RequestMeter(engine, settings))
     lyzr = LyzrClient(settings)
     ctx = AppContext(
         settings=settings,
