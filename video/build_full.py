@@ -166,7 +166,7 @@ def compose(lang, rows, start, dur, total, caps) -> str:
     S.append((8, "".join(art.brick(f"br{i}", bx[i], 420, cols[i]) for i in range(6)) + "".join(f'<g id="lk{i}"><rect x="{bx[i] + 140}" y="458" width="30" height="20" rx="10" fill="none" stroke="#8a6218" stroke-width="7"/></g>' for i in range(5)) +
               f'<g id="hd" opacity="0">{art.ball(0, 0, 40, 40, "skin")}<rect x="-14" y="30" width="28" height="90" rx="14" fill="url(#c-skin)"/></g><circle id="ring" cx="0" cy="0" r="86" stroke="#d33a2f" stroke-width="12" fill="none" opacity="0"/>' +
               f'<g id="vf" opacity="0">{art.block(380, 700, 320, 100, 40, "green", f="soft")}<path d="M470 752 L505 786 L610 722" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>' +
-              f'<g id="cc" opacity="0">{art.block(300, 200, 480, 110, 30, "paper")}' + txt(540, 275, "8070-BF3D", 56, "#8e1c17") + txt(540, 345, C["demo"], 26, "#6b5d52") + '</g>'))
+              f'<g id="cc" opacity="0">{art.block(300, 200, 480, 110, 30, "paper")}' + txt(540, 275, "3DEF-33F7", 56, "#8e1c17") + txt(540, 345, C["demo"], 26, "#6b5d52") + '</g>'))
     st("#hd, #ring, #vf, #cc", {"opacity": 0}, a)
     for i in range(6): tw(f"#br{i}", {"opacity": 0, "y": -60}, {"opacity": 1, "y": 0}, a + .2 + i * .22, .4, "back.out(1.4)")
     tw("#lk0, #lk1, #lk2, #lk3, #lk4", {"opacity": 0}, {"opacity": 1}, a + 1.6, .4)

@@ -1,5 +1,5 @@
 """The demo's earlier jobs get the same receipt codes on every fresh database, so the one shown in the intro video
-(8070-BF3D, Ramesh's first confirmation) can be typed into /check by a judge. Due dates stay relative to the real date."""
+(3DEF-33F7, Ramesh's first confirmation) can be typed into /check by a judge. Due dates stay relative to the real date."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -13,7 +13,7 @@ from app.domain.units import receipt_code
 from app.seed import seed_demo
 from app.services import ledger
 
-INTRO_VIDEO_CODE = "8070-BF3D"
+INTRO_VIDEO_CODE = "3DEF-33F7"
 
 
 def _seeded(tmp_path, name: str, day: str | None = None):
@@ -41,4 +41,5 @@ def test_the_receipt_is_the_same_whatever_day_the_demo_is_seeded_and_open_jobs_s
         assert INTRO_VIDEO_CODE in codes
         with ctx.engine.connect() as conn:
             open_due = [r.state["due_date"][:10] for r in conn.execute(select(jobs.c.state)) if r.state["closed_seq"] is None]
-        assert open_due and all(d > day for d in open_due), (day, open_due)
+        # the Today screen always has one overdue (by 2 days), one due today and the upcoming ones
+        assert sum(d < day for d in open_due) == 1 and sum(d == day for d in open_due) == 1 and sum(d > day for d in open_due) >= 2, (day, open_due)

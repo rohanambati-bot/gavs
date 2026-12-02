@@ -20,7 +20,7 @@ def test_today_and_karigars(owner):
     assert t["totals"]["with_karigars_mg"] > 0
     assert any(c["karigar"]["name"] == "Bapi" for c in t["awaiting_confirmation"])
     ks = owner.get("/api/karigars").json()
-    assert {k["name"] for k in ks} == {"Ramesh Soni", "Salim Shaikh", "Bapi Karmakar"}
+    assert {k["name"] for k in ks} == {"Ramesh Soni", "Salim Shaikh", "Bapi Karmakar", "Dilip Pawar"}
     salim = next(k for k in ks if k["name"].startswith("Salim"))
     assert salim["owed_paise"] > 0  # settled job, pay still pending
 

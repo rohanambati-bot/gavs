@@ -23,6 +23,7 @@ DEMO_PASSCODE = "2026"
 RAMESH = "kar_ramesh0014"
 SALIM = "kar_salim00021"
 BAPI = "kar_bapi000033"
+DILIP = "kar_dilip000047"
 
 
 @contextlib.contextmanager
@@ -135,6 +136,7 @@ def _seed_demo(ctx: AppContext, *, passcode: str, today: date) -> dict:
             (RAMESH, "Ramesh Soni", "रमेश सोनी", "+999 00000 014"),
             (SALIM, "Salim Shaikh", "सलीम शेख", "+999 00000 021"),
             (BAPI, "Bapi Karmakar", "बापी कर्मकार", "+999 00000 033"),
+            (DILIP, "Dilip Pawar", "दिलीप पवार", "+999 00000 047"),
         ):
             directory.create_karigar(conn, ctx.clock, ctx.settings, shop_id=DEMO_SHOP_ID, karigar_id=kid, name=name,
                                      name_local=local, phone=phone, language="hi", calls_consent=True)
@@ -170,6 +172,14 @@ def _seed_demo(ctx: AppContext, *, passcode: str, today: date) -> dict:
     with clock_at(ctx, datetime.combine(today, datetime.min.time()).replace(hour=9, minute=40)):
         jobs.issue_job(ctx, shop_id=DEMO_SHOP_ID, karigar_id=BAPI, item="chain", karat=22, gross_mg=_mg("18.250"),
                        wastage_bp=600, labour_paise=rupees_to_paise("5200"), due_date=today + timedelta(days=10))
+    # So the owner's Today screen shows every state to a judge, whatever day it is opened: one job due today and one
+    # overdue by two days (both Dilip's, confirmed), next to the two upcoming ones.
+    for days_ago, item, gross, due_in in ((6, "chain", "22.400", 0), (9, "kangan", "30.000", -2)):
+        with clock_at(ctx, datetime.combine(today - timedelta(days=days_ago), datetime.min.time()).replace(hour=15)):
+            o = jobs.issue_job(ctx, shop_id=DEMO_SHOP_ID, karigar_id=DILIP, item=item, karat=22, gross_mg=_mg(gross),
+                               wastage_bp=700, labour_paise=rupees_to_paise("7000"),
+                               due_date=today + timedelta(days=due_in))
+            jobs.karigar_confirm(ctx, job_id=o.job["job_id"], version_seq=None, channel="whatsapp")
     return {"shop_id": DEMO_SHOP_ID, "passcode": passcode}
 
 
