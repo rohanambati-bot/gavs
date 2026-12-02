@@ -30,6 +30,7 @@ log = logging.getLogger(__name__)
 PROMPT_FILE = Path(__file__).parent / "prompts" / "call_agent.md"
 LANG_NAMES = {"en": "English", "hi": "Hindi", "te": "Telugu", "kn": "Kannada"}
 TOOLS = [d for d in DECLARATIONS if d["name"] != "end_call"]
+REQUIRED_ARGS = {"propose_due_date": ("date", "reason"), "report_problem": ("kind", "text"), "log_note": ("text",)}
 ARG_TYPES: dict[str, type] = {"job_no": int, "date": str, "reason": str, "text": str, "kind": str}
 MAX_SAY = 400
 
@@ -151,6 +152,11 @@ def validate(raw: Any, *, lang: str, corpus: str) -> BrainOut:
     for k, v in args.items():
         if k not in ARG_TYPES or not isinstance(v, ARG_TYPES[k]) or isinstance(v, bool):
             raise BadOutput(f"bad argument {k!r}")
+    missing = [a for a in REQUIRED_ARGS.get(tool or "", ()) if not args.get(a)]
+    if missing:
+        raise BadOutput(f"{tool} needs {', '.join('args.' + m for m in missing)}")
+    if tool == "propose_due_date" and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args["date"]):
+        raise BadOutput("args.date must be written YYYY-MM-DD")
     if len(say) > MAX_SAY:
         raise BadOutput("reply too long")
     if not tool and not say:

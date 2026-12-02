@@ -40,6 +40,9 @@ def test_a_good_answer_passes_and_null_args_are_dropped():
     (out(end="paid_in_full"), "outcome"), (out("", "get_dues", end="on_track"), "one reply"),
     (out("", "log_note", {"text": 7}), "argument"), (out("", "log_note", {"secret": "x"}), "argument"),
     (out("", "log_note", {"job_no": True}), "argument"), (out(""), "empty"), (out("x" * 500), "long"),
+    (out("", "propose_due_date", {"job_no": 8}), "missing date and reason"),  # seen live: the model forgot the date
+    (out("", "propose_due_date", {"date": "5 December", "reason": "x"}), "date not ISO"),
+    (out("", "report_problem", {"text": "a stone"}), "missing kind"),
 ])
 def test_malformed_answers_are_rejected(raw, why):
     with pytest.raises(BadOutput):
@@ -385,3 +388,13 @@ def test_on_the_first_turn_the_script_can_still_take_over_cleanly():
     st = {**state(), "step": "ask"}
     r = p.respond(st, f, "haan ji", Tools())
     assert r.end and r.end[0] == "on_track"  # nothing was lost: it is the first thing he said
+
+
+def test_a_tool_call_without_its_date_is_rejected_then_retried_once_with_the_reason():
+    p, g = policy(out("", "propose_due_date", {"job_no": 8}),
+                  out("", "propose_due_date", {"date": "2026-12-05", "reason": "two days"}),
+                  out("I told the owner.", end="new_date_proposed"))
+    tools = Tools()
+    r = p.respond(state(), facts(), "yes", tools)
+    assert tools.calls == [("propose_due_date", {"date": "2026-12-05", "reason": "two days"})]  # the bad call never ran
+    assert "needs args.date, args.reason" in g.requests[1][0] and r.end[0] == "new_date_proposed"
