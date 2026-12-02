@@ -84,6 +84,12 @@ LINES: dict[str, dict[str, str]] = {
     },
 }
 
+from app.agent.script_indic import LANG_CHANGED, LINES_KN, LINES_TE  # noqa: E402
+
+LINES["te"], LINES["kn"] = LINES_TE, LINES_KN
+for _lang, _text in LANG_CHANGED.items():
+    LINES[_lang]["lang_changed"] = _text
+
 _LATIN = r"(?<![a-z])(?:{})(?![a-z])"
 
 
@@ -93,10 +99,10 @@ def _rx(latin: str, native: str) -> re.Pattern[str]:
 
 YES = _rx(r"haan|haa|ha|han|hanji|ji|jee|yes|yeah|yep|ok|okay|theek|thik|bilkul|sahi|ho jayega|ho jaega|ready|"
           r"taiyar|taiyaar|done|sure|mil gaya|mila",
-          r"हाँ|हां|हा|जी|ठीक|बिल्कुल|सही|हो जाएगा|हो जायेगा|तैयार|मिल गया|मिला")
-NO = _rx(r"nahi|nahin|nai|na|no|nope|mushkil|galat", r"नहीं|नही|ना|मुश्किल|गलत")
+          r"हाँ|हां|हा|जी|ठीक|बिल्कुल|सही|हो जाएगा|हो जायेगा|तैयार|मिल गया|मिला|అవును|ఔను|సరే|సరైనది|సిద్ధం|తయారు|ಹೌದು|ಸರಿ|ಸಿದ್ಧ")
+NO = _rx(r"nahi|nahin|nai|na|no|nope|mushkil|galat", r"नहीं|नही|ना|मुश्किल|गलत|కాదు|లేదు|వద్దు|ಇಲ್ಲ|ಅಲ್ಲ|ಬೇಡ")
 MORE_TIME = _rx(r"din aur|aur din|lagenge|lagega|lag jayenge|time|der|late|samay|hafta|week|days|more days",
-                r"दिन और|और दिन|लगेंगे|लगेगा|देर|समय|हफ्ता|हफ़्ता")
+                r"दिन और|और दिन|लगेंगे|लगेगा|देर|समय|हफ्ता|हफ़्ता|రోజులు|ఆలస్యం|సమయం|ದಿನ|ತಡ|ಸಮಯ")
 PROBLEM = _rx(r"problem|dikkat|dikat|pareshani|pathar|patthar|stone|stones|nag|nagina|design|toot|tut|tuta|"
               r"kharab|broken|missing", r"दिक्कत|परेशानी|पत्थर|नग|डिज़ाइन|डिजाइन|टूट|खराब")
 PERSON = _rx(r"seth|seth ji|malik|maalik|owner|insaan|insan|baat karni|baat karna|baat karao|call back|callback",

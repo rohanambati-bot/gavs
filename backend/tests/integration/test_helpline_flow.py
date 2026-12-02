@@ -78,14 +78,20 @@ def test_full_call_walk_keeps_the_record_valid_and_secret_free(hctx, two_jobs, c
     # first time: setup code, new PIN, repeat
     code, _ = pin.issue_setup_code(hctx, DEMO_SHOP_ID, RAMESH)
     s = make_session(hctx, from_phone="+91 98200 00014", call_ref="call-setup", now=now)
-    s.on_start()
+    first = s.on_start()
+    assert keys(first)[:2] == ["lang_greet", "lang_option"] and keys(first).count("lang_option") == 4  # the menu
+    press(s, "2")  # Hindi
+    assert s.k and s.lang == "hi" and s.state == "identity"
+    press(s, "1")  # yes, that is me
     outs = press(s, code) + press(s, PIN) + press(s, PIN)
     assert "pin_saved" in keys(outs) and keys(outs)[-1] == "menu"
     assert pin.pin_state(hctx, RAMESH) == "set"
 
     # wrong PIN three times: lockout, hang up
     s = make_session(hctx, from_phone="+91 98200 00014", call_ref="call-wrong", now=now)
-    s.on_start()
+    again = s.on_start()
+    assert "lang_option" not in keys(again) and "lang_hint" in keys(again)  # he chose before: no menu, a hint
+    press(s, "1")
     outs = press(s, WRONG) + press(s, WRONG) + press(s, WRONG)
     assert isinstance(outs[-1], Hangup) and "locked" in keys(outs)
     assert pin.pin_state(hctx, RAMESH) == "locked"
@@ -100,6 +106,7 @@ def test_full_call_walk_keeps_the_record_valid_and_secret_free(hctx, two_jobs, c
     # correct PIN, then every menu key
     s = make_session(hctx, from_phone="+91 98200 00014", call_ref="call-main", now=now)
     s.on_start()
+    press(s, "1")
     assert keys(press(s, PIN))[-1] == "menu"
     assert "job_line" in keys(press(s, "1"))
     assert any(k.startswith("dues") for k in keys(press(s, "2")))

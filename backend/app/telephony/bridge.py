@@ -17,7 +17,10 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 from app.agent import calls as agent_calls
 from app.agent.audio import EndOfUtterance, pcm16_to_ulaw, resample, ulaw_to_pcm16, wav_unwrap, wav_wrap
+from app.agent.script import line as script_line
+from app.helpline.language import LanguagePicker
 from app.helpline.ports import HandOff, Hangup, Say
+from app.helpline.prompts import norm_lang
 from app.integrations.sarvam import SpeechUnavailable
 
 log = logging.getLogger(__name__)
@@ -32,12 +35,17 @@ PromptText = Callable[[str, dict, str], str | None]
 
 class Bridge:
     def __init__(self, ctx, ws: WebSocket, provider, *, call_id: str | None = None, session=None,
-                 prompt_audio: PromptAudio | None = None, prompt_text: PromptText | None = None):
+                 prompt_audio: PromptAudio | None = None, prompt_text: PromptText | None = None, lang_backend=None):
         self.ctx, self.ws, self.provider = ctx, ws, provider
+        # lang_backend (outbound agent calls only): who is called, saving his language, names in his script
+        self.lang_backend = lang_backend
+        self.picker: LanguagePicker | None = None  # the language menu of an outbound call, while it is open
+        self.switching = False  # the menu was opened mid-call (key 9), so the open question is asked again
         self.call_id = call_id  # the calls row; None until the keypad caller is handed to the AI
         self.session, self.prompt_audio, self.prompt_text = session, prompt_audio, prompt_text
         self.keypad = session is not None
         self.vad = EndOfUtterance()
+        self.vad_used = False
         self.lang = "hi"
         self.busy = False
         self.done = False
@@ -79,6 +87,13 @@ class Bridge:
             reply = await asyncio.to_thread(agent_calls.answer, self.ctx, self.call_id)
             lines, self.done = reply.lines, reply.end is not None
         await self.speak(lines)
+        await self._end_if_done()
+
+    async def _end_if_done(self) -> None:
+        """After the final outcome the agent has said its goodbye: hang up once it has played (no open line,
+        no billing for silence). Plivo calls are left as they were."""
+        if self.done and getattr(self.provider, "name", "") != "plivo":
+            await self._hangup()
 
     async def on_media(self, payload_b64: str) -> None:
         if self.busy or self.done:
@@ -89,15 +104,85 @@ class Bridge:
         self.busy = True
         try:
             wav = wav_wrap(utterance, 8000)
-            try:
-                heard = await asyncio.to_thread(self.ctx.sarvam.transcribe, wav, "audio/wav", language=self.lang)
+            try:  # while the language menu is open the language is not known yet: let Sarvam detect it
+                heard = await asyncio.to_thread(self.ctx.sarvam.transcribe, wav, "audio/wav",
+                                                language=None if self.picker else self.lang)
             except SpeechUnavailable:
                 return
             if not heard.text:
                 return
+            if self.picker:
+                await self._ai_picked(self.picker.on_speech(heard.text))
+                return
+            await self._barge_in()  # he spoke: whatever was still playing is cut off
             reply = await asyncio.to_thread(agent_calls.say, self.ctx, self.call_id, heard.text)
             await self.speak(reply.lines)
             self.done = reply.end is not None
+            await self._end_if_done()
+        finally:
+            self.busy = False
+            self.vad.reset()
+
+    # ------------------------------------------------------- language menu (outbound agent calls)
+
+    async def _ai_start(self) -> None:
+        """Outbound call: first the language menu (unless he already chose one), then the agent's opening."""
+        who = await asyncio.to_thread(self.lang_backend.karigar_of_call, self.call_id) if self.lang_backend else None
+        if who is None:
+            await self._ai_open(handed_off=False)
+            return
+        self.lang = norm_lang(who.language)
+        if who.language_chosen:
+            await self._ai_open(handed_off=False)
+            await self._say(Say("lang_hint", lang=self.lang))  # said once; key 9 opens the menu
+            return
+        shop_lang = norm_lang(who.shop_language)
+        shop = (await asyncio.to_thread(self.lang_backend.names, who.id, shop_lang))[1]
+        self.picker = LanguagePicker(self.ctx.clock.local_now, default=self.lang)
+        await self._run_outs(self.picker.start(Say("lang_greet", {"shop": shop}, lang=shop_lang)))
+
+    async def _ai_picked(self, done: bool) -> None:
+        if not done or self.picker is None or self.picker.chosen is None:
+            return
+        lang, timed_out, switching = self.picker.chosen, self.picker.timed_out, self.switching
+        self.picker, self.switching, self.fresh_prompt = None, False, False
+        who = await asyncio.to_thread(self.lang_backend.karigar_of_call, self.call_id)
+        if not timed_out and who:
+            await asyncio.to_thread(self.lang_backend.set_language, who.id, lang)
+        self.lang = lang
+        if switching:  # the open question is asked again in the new language
+            await self.speak([script_line(lang, "lang_changed")])
+        else:
+            await self._ai_open(handed_off=False)
+
+    async def _ai_digit(self, digit: str) -> None:
+        if self.picker:
+            await self._barge_in()
+            await self._ai_picked(self.picker.on_digit(digit))
+        elif digit == "9" and self.lang_backend and not self.done:  # change language, mid-call
+            await self._barge_in()
+            self.picker, self.switching = LanguagePicker(self.ctx.clock.local_now, default=self.lang), True
+            await self._run_outs(self.picker.reopen())
+
+    async def _listen_for_language(self, payload_b64: str) -> None:
+        """Keypad call, language menu open: listen for a spoken language name. Once he moves on to the
+        identity question and the PIN, media is dropped again (the `else` branch above)."""
+        if self.busy:
+            return
+        self.vad_used = True
+        utterance = self.vad.feed(ulaw_to_pcm16(base64.b64decode(payload_b64)))
+        if utterance is None:
+            return
+        self.busy = True
+        try:
+            try:
+                heard = await asyncio.to_thread(self.ctx.sarvam.transcribe, wav_wrap(utterance, 8000), "audio/wav",
+                                                language=None)
+            except SpeechUnavailable:
+                return
+            if heard.text:
+                await self._barge_in()
+                await self._run_outs(await asyncio.to_thread(self.session.on_speech, heard.text))
         finally:
             self.busy = False
             self.vad.reset()
@@ -115,7 +200,7 @@ class Bridge:
                 log.warning("hangup request failed: %s", exc.__class__.__name__)
 
     async def _say(self, out: Say) -> None:
-        lang = getattr(self.session, "lang", "hi")
+        lang = out.lang or getattr(self.session, "lang", None) or self.lang
         audio = await asyncio.to_thread(self.prompt_audio, out.key, out.vars, lang) if self.prompt_audio else None
         text = await asyncio.to_thread(self.prompt_text, out.key, out.vars, lang) if self.prompt_text else None
         caption = getattr(self.provider, "caption_frame", None)  # only the browser phone shows captions
@@ -159,6 +244,17 @@ class Bridge:
         """About once a second: the silence timer only runs once the last prompt has finished playing."""
         if asyncio.get_running_loop().time() < self.play_until:
             return
+        if self.picker:  # the outbound language menu: 8 s, repeat once, then his saved language
+            if self.fresh_prompt:
+                self.fresh_prompt = False
+                self.picker.prompt_done()
+                return
+            outs = self.picker.on_idle()
+            if outs:
+                await self._run_outs(outs)
+            else:
+                await self._ai_picked(self.picker.chosen is not None)
+            return
         if self.fresh_prompt:
             self.fresh_prompt = False
             self.session.prompt_done()
@@ -186,13 +282,22 @@ class Bridge:
             if self.keypad:
                 await self._run_outs(await asyncio.to_thread(self.session.on_start))
             else:
-                await self._ai_open(handed_off=False)
+                await self._ai_start()
         elif ev.kind == "media":
-            if not self.keypad:  # keypad mode: dropped untouched
+            if not self.keypad:
                 await self.on_media(ev.audio_b64 or "")
-        elif ev.kind == "dtmf" and self.keypad and ev.digit:
-            await self._barge_in()
-            await self._run_outs(await asyncio.to_thread(self.session.on_digit, ev.digit))
+            elif getattr(self.session, "wants_speech", False):  # only the language menu listens before sign-in
+                await self._listen_for_language(ev.audio_b64 or "")
+            else:  # keypad mode: dropped untouched
+                if self.vad_used:  # drop what the language menu had buffered
+                    self.vad.reset()
+                    self.vad_used = False
+        elif ev.kind == "dtmf" and ev.digit:
+            if self.keypad:
+                await self._barge_in()
+                await self._run_outs(await asyncio.to_thread(self.session.on_digit, ev.digit))
+            else:
+                await self._ai_digit(ev.digit)
         return not self.closing
 
     async def run(self) -> None:
@@ -210,7 +315,7 @@ class Bridge:
                 try:
                     raw = await asyncio.wait_for(queue.get(), timeout=IDLE_S)
                 except TimeoutError:
-                    if self.keypad:  # the machine decides whether a silence timeout has passed
+                    if self.keypad or self.picker:  # the machine / the menu decides whether a silence timeout passed
                         await self._tick()
                         if self.closing:
                             break

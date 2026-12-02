@@ -11,6 +11,7 @@ from string import Formatter
 
 from app.agent.audio import pcm16_to_ulaw, resample, wav_unwrap
 from app.agent.script import spoken_rupees
+from app.helpline.prompts_indic import KN, LANGUAGE_LINES, TE
 from app.i18n import fmt_date
 from app.integrations.sarvam import SpeechUnavailable
 
@@ -90,8 +91,14 @@ PROMPTS: dict[str, dict[str, str]] = {
 }
 
 
+# Telugu and Kannada, plus the language-menu lines for all four languages.
+PROMPTS["te"], PROMPTS["kn"] = TE, KN
+for _lang, _lines in LANGUAGE_LINES.items():
+    PROMPTS[_lang].update(_lines)
+
+
 def norm_lang(lang: str | None) -> str:
-    return lang if lang in PROMPTS else "hi"  # anything but hi/en is Hindi
+    return lang if lang in PROMPTS else "hi"  # anything but en/hi/te/kn is Hindi
 
 
 def _fields(template: str) -> set[str]:

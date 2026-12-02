@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.agent import calls
 from app.agent.script import spoken_weight
 from app.context import AppContext
-from app.db import jobs, karigars
+from app.db import calls as calls_table
+from app.db import jobs, karigars, write_begin
 from app.domain.job import issued_gross_mg
+from app.helpline.language import LANGS
 from app.helpline.machine import HelplineSession
 from app.helpline.ports import (
     ActionResult,
@@ -22,6 +24,7 @@ from app.helpline.prompts import get_audio, norm_lang, render
 from app.i18n import item_name
 from app.services import directory, pin
 from app.services import jobs as cmd
+from app.services.names import script_name
 from app.services.views import karigar_dues
 
 
@@ -35,8 +38,35 @@ class _Backend:
             who = directory.find_by_phone(conn, phone)
         if who is None or who[0] != "karigar":
             return None
-        k = who[1]
-        return KarigarInfo(id=k["id"], language=norm_lang(k["language"]), name=directory.display_name(k, k["language"]))
+        return self._info_of(who[1])
+
+    def karigar_of_call(self, call_id: str) -> KarigarInfo | None:
+        """Who an outbound call is for (the language menu needs his saved language and shop)."""
+        with self.ctx.engine.connect() as conn:
+            kid = conn.execute(select(calls_table.c.karigar_id).where(calls_table.c.id == call_id)).scalar()
+            k = directory.get_karigar(conn, kid) if kid else None
+        return self._info_of(k) if k else None
+
+    def _info_of(self, k: dict) -> KarigarInfo:
+        with self.ctx.engine.connect() as conn:
+            shop = directory.get_shop(conn, k["shop_id"])
+        return KarigarInfo(id=k["id"], language=norm_lang(k["language"]), name=directory.display_name(k, k["language"]),
+                           shop_language=norm_lang(shop["language"]),
+                           language_chosen=bool(self.ctx.setting(f"lang_chosen:{k['id']}", False)))
+
+    def set_language(self, karigar_id: str, lang: str) -> None:
+        if lang not in LANGS:
+            raise ValueError("unsupported language")
+        with write_begin(self.ctx.engine) as conn:
+            conn.execute(update(karigars).where(karigars.c.id == karigar_id).values(language=lang))
+        self.ctx.put_setting(f"lang_chosen:{karigar_id}", True)  # he chose it: skip the menu next time
+
+    def names(self, karigar_id: str, lang: str) -> tuple[str, str]:
+        with self.ctx.engine.connect() as conn:
+            k = directory.get_karigar(conn, karigar_id)
+            shop = directory.get_shop(conn, k["shop_id"])
+        return (script_name(self.ctx, k["name"], k["name_local"], lang),
+                script_name(self.ctx, shop["name"], shop["name_local"], lang))
 
     # --- PIN (the digits only pass through)
     def pin_state(self, karigar_id: str):
@@ -126,6 +156,11 @@ class _Backend:
 def build_backend(ctx: AppContext) -> HelplineBackend:
     if not ctx.settings.pin_pepper:
         raise HelplineDisabled("the helpline is disabled: PIN_PEPPER is not set")
+    return _Backend(ctx)
+
+
+def language_backend(ctx: AppContext) -> _Backend:
+    """What an outbound agent call needs for its language menu (no PIN involved, so no pepper needed)."""
     return _Backend(ctx)
 
 

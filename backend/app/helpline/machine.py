@@ -8,7 +8,9 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Literal
 
+from app.helpline.language import LanguagePicker
 from app.helpline.ports import HandOff, Hangup, HelplineBackend, JobInfo, KarigarInfo, Out, Say
+from app.helpline.prompts import norm_lang
 
 IDLE_SECONDS = 10
 MAX_REPROMPTS = 2
@@ -34,6 +36,8 @@ class HelplineSession:
         self._kind: Literal["ready", "parchi"] = "ready"
         self._job: JobInfo | None = None
         self._last = now()
+        self.picker: LanguagePicker | None = None  # alive while the language menu is open
+        self._name_cache: dict[str, tuple[str, str]] = {}
 
     # ------------------------------------------------------------------ entry points
 
@@ -41,17 +45,27 @@ class HelplineSession:
         self.k = self.b.find_karigar(self.phone)
         if self.k is None:
             return self._end("unknown_caller", "unknown_caller")
-        self.lang = self.k.language if self.k.language in ("hi", "en") else "hi"
-        state = self.b.pin_state(self.k.id)
-        if state == "locked":
+        self.lang = norm_lang(self.k.language)
+        if self.b.pin_state(self.k.id) == "locked":
             return self._end("locked", "locked")
         self._last = self.now()
-        if state == "unset":
-            self._first_time = True
-            self.state = "setup_code"
-        else:
-            self.state = "enter_pin"
-        return [self._prompt()]
+        if self.k.language_chosen:  # he picked a language before: no menu, just a hint that 9 changes it
+            self.state = "identity"
+            return [self._greeting(self.lang), Say("lang_hint"), self._prompt()]
+        # first greeting is in the shop's default language, then the four language options
+        self.picker = LanguagePicker(self.now, default=self.lang)
+        self.state = "lang"
+        return self.picker.start(self._greeting(norm_lang(self.k.shop_language)))
+
+    @property
+    def wants_speech(self) -> bool:
+        """True only while the language menu is open: then a spoken language name is listened for."""
+        return self.state == "lang"
+
+    def on_speech(self, text: str) -> list[Out]:
+        if self.state != "lang" or self.picker is None:
+            return []
+        return self._picked(self.picker.on_speech(text))
 
     def on_digit(self, digit: str) -> list[Out]:
         if self.mode == "ai" or self.state in ("new", "closed") or self.k is None:
@@ -62,12 +76,17 @@ class HelplineSession:
 
     def prompt_done(self) -> None:
         """The bridge says the last prompt has finished playing: the silence timer starts now."""
-        if self.mode != "ai" and self.state not in ("new", "closed"):
+        if self.state == "lang" and self.picker:
+            self.picker.prompt_done()
+        elif self.mode != "ai" and self.state not in ("new", "closed"):
             self._last = self.now()
 
     def on_idle(self) -> list[Out]:
         if self.mode == "ai" or self.state in ("new", "closed"):
             return []
+        if self.state == "lang" and self.picker:  # 8 s, repeat once, then his saved language
+            outs = self.picker.on_idle()
+            return [*outs] if outs else self._picked(self.picker.chosen is not None)
         if (self.now() - self._last).total_seconds() < IDLE_SECONDS:
             return []
         self._last = self.now()
@@ -95,9 +114,32 @@ class HelplineSession:
         if self.state == "readback":
             assert self._job is not None
             return Say(f"readback_{self._kind}", self._job_vars(self._job))
+        if self.state == "identity":
+            return Say("confirm_identity", {"name": self._names(self.lang)[0]})
         return Say({"setup_code": "setup_code", "new_pin": "new_pin", "repeat_pin": "repeat_pin",
                     "enter_pin": "enter_pin", "menu": "menu",
                     "pick": f"pick_{self._kind}"}[self.state])
+
+    def _names(self, lang: str) -> tuple[str, str]:
+        """(his name, the shop's name) written in `lang`'s script, so the voice reads them properly."""
+        if lang not in self._name_cache:
+            self._name_cache[lang] = self.b.names(self.k.id, lang)
+        return self._name_cache[lang]
+
+    def _greeting(self, lang: str) -> Say:
+        return Say("lang_greet", {"shop": self._names(lang)[1]}, lang=lang)
+
+    def _picked(self, done: bool) -> list[Out]:
+        """A language was chosen (or the menu timed out): speak in it and confirm who is on the line."""
+        if not done or self.picker is None or self.picker.chosen is None:
+            return []
+        lang, timed_out = self.picker.chosen, self.picker.timed_out
+        self.picker = None
+        if not timed_out:
+            self.b.set_language(self.k.id, lang)  # saved: the menu is skipped next time
+        self.lang, self.state = lang, "identity"
+        self._last, self._reprompts = self.now(), 0
+        return [self._prompt()]
 
     @staticmethod
     def _job_vars(j: JobInfo) -> dict:
@@ -121,6 +163,28 @@ class HelplineSession:
 
     def _locked_out(self) -> list[Out]:
         return self._end("locked", "locked")
+
+    # ------------------------------------------------------------------ language, then who is on the line
+
+    def _in_lang(self, digit: str) -> list[Out]:
+        return self._picked(self.picker.on_digit(digit)) if self.picker else []
+
+    def _in_identity(self, digit: str) -> list[Out]:
+        if digit == "2":
+            return self._end("wrong_person", "wrong_person")
+        if digit == "9":  # change language, even in the middle of the call (before the PIN)
+            self.picker = LanguagePicker(self.now, default=self.lang)
+            self.state = "lang"
+            return self.picker.reopen()
+        if digit != "1":
+            return []
+        if self.b.pin_state(self.k.id) == "locked":
+            return self._locked_out()
+        if self.b.pin_state(self.k.id) == "unset":
+            self._first_time, self.state = True, "setup_code"
+        else:
+            self.state = "enter_pin"
+        return [self._prompt()]
 
     # ------------------------------------------------------------------ sign-in and setup
 
@@ -169,7 +233,7 @@ class HelplineSession:
             self._wrong += 1
             return [Say("wrong_pin", {"left": max(MAX_PIN_TRIES - self._wrong, 1)}), self._prompt()]
         self.b.record_signin(self.k.id, self.call_ref, False)
-        return self._to_menu(Say("welcome", {"name": self.k.name}))
+        return self._to_menu(Say("welcome", {"name": self._names(self.lang)[0]}))
 
     # ------------------------------------------------------------------ menu
 

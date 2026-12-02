@@ -101,6 +101,26 @@ class SarvamClient:
         body = r.json()
         return Transcript(text=(body.get("transcript") or "").strip(), language=body.get("language_code"))
 
+    def transliterate(self, text: str, language: str) -> str:
+        """A Latin-script name written in `language`'s script (te, kn, hi), so the voice reads it properly.
+        Counted against the same character caps as speech."""
+        if not self.enabled:
+            raise SpeechUnavailable("transliteration is not configured")
+        if self.meter:
+            self.meter.reserve(len(text[:200]))
+        body = {"input": text[:200], "source_language_code": "en-IN",
+                "target_language_code": LANG_CODES.get(language, "hi-IN")}
+        try:
+            r = self.http.post(f"{self.s.sarvam_base_url}/transliterate", headers=self._headers(), json=body)
+        except httpx.HTTPError as exc:
+            raise SpeechUnavailable(f"transliteration network error: {exc.__class__.__name__}") from exc
+        if r.status_code >= 400:
+            raise SpeechUnavailable(f"transliteration failed ({r.status_code})")
+        out = (r.json().get("transliterated_text") or "").strip()
+        if not out:
+            raise SpeechUnavailable("transliteration returned nothing")
+        return out
+
     def synthesize(self, text: str, *, language: str = "hi", sample_rate: int = 22050) -> bytes:
         """Returns WAV bytes."""
         if not self.enabled:

@@ -36,6 +36,11 @@ test("keypad helpline in the browser: set a PIN, wrong PIN, then jobs, dues, con
 
   // First call: the demo picker is there, he types the one-time code and chooses a PIN.
   await dial(phone, phoneUrl);
+  await expect(line(phone, "lang_greet")).toBeVisible(); // the language menu: four options, each in its own language
+  await expect(line(phone, "lang_option")).toBeVisible();
+  await keys(phone, "3"); // Telugu
+  await expect(line(phone, "confirm_identity")).toBeVisible();
+  await keys(phone, "1"); // yes, that is me
   await expect(line(phone, "setup_code")).toBeVisible();
   await keys(phone, code);
   await expect(line(phone, "new_pin")).toBeVisible();
@@ -48,6 +53,9 @@ test("keypad helpline in the browser: set a PIN, wrong PIN, then jobs, dues, con
 
   // Second call: wrong PIN once, then the right one, then every key we need.
   await dial(phone, phoneUrl);
+  await expect(line(phone, "lang_hint")).toBeVisible(); // he chose Telugu last time: no menu, just "press 9 to change"
+  await expect(line(phone, "lang_option")).toHaveCount(0);
+  await keys(phone, "1");
   await expect(line(phone, "enter_pin")).toBeVisible();
   await keys(phone, "2468");
   await expect(line(phone, "wrong_pin")).toBeVisible();

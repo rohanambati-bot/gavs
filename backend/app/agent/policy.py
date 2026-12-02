@@ -167,6 +167,11 @@ class ScriptedPolicy:
 
     def _propose(self, st: dict, f: Facts, tools: ToolBox, reason: str) -> Reply:
         res = tools.propose_due_date(date=st["pending_date"], reason=reason)
+        if not res.get("saved") and "already waiting" not in res.get("reason", ""):
+            # the date was not recorded (not read back, out of range...): never tell him the owner will confirm it
+            tools.request_callback()
+            note = f"Could not record the new date ({res.get('reason', '')[:80]}); the owner is asked to call back."
+            return Reply([S.line(f.lang, "callback")], ("callback_requested", note))
         risk = res.get("occasion_risk")
         summary = f"Karigar asked to move job #{f.job['job_no']} to {st['pending_date']}: “{reason[:120]}”."
         if risk:

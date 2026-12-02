@@ -15,7 +15,7 @@ def dtmf(d):
     return {"event": "dtmf", "dtmf": {"digit": d}}
 
 
-def captions(ws, until: str, limit: int = 12):
+def captions(ws, until: str, limit: int = 40):
     """Read frames until the caption for `until`; return the caption keys seen."""
     seen = []
     for _ in range(limit):
@@ -40,6 +40,8 @@ def test_walk_wrong_pin_then_right_pin_then_menu_keys(phone):
     client, token = phone
     with client.websocket_connect(f"/api/telephony/browser/helpline?token={token}") as ws:
         ws.send_json(START)
+        ws.send_json(dtmf("2"))  # language: Hindi
+        ws.send_json(dtmf("1"))  # yes, that is me
         assert captions(ws, "enter_pin")
         for d in "2468":
             ws.send_json(dtmf(d))
@@ -83,6 +85,8 @@ def test_call_as_another_karigar_is_demo_only_and_stays_in_the_shop(client, app_
     assert callers["demo"] and SALIM in {c["id"] for c in callers["callers"]} and "phone" not in str(callers)
     with client.websocket_connect(f"/api/telephony/browser/helpline?token={token}&as={SALIM}") as ws:
         ws.send_json(START)
+        ws.send_json(dtmf("2"))
+        ws.send_json(dtmf("1"))
         assert captions(ws, "setup_code")  # Salim has no PIN yet: his own first-time flow, not Ramesh's
     with pytest.raises(WebSocketDisconnect) as e, client.websocket_connect(
             f"/api/telephony/browser/helpline?token={token}&as=kar_other") as ws:

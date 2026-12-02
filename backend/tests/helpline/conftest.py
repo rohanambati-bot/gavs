@@ -22,7 +22,7 @@ class Clock:
 
 
 class FakeBackend:
-    def __init__(self, *, karigar=KarigarInfo("k1", "hi", "Ramesh"), state="set"):
+    def __init__(self, *, karigar=KarigarInfo("k1", "hi", "Ramesh", language_chosen=True), state="set"):
         self.karigar, self.state = karigar, state
         self.wrong_left = 3  # the real backend counts across calls; here the 3rd wrong try locks
         self.jobs = [JobInfo(7, "ring", "12.5", "2026-12-05", 11), JobInfo(8, "chain", "30", "2026-12-09", 12)]
@@ -33,6 +33,13 @@ class FakeBackend:
 
     def find_karigar(self, phone):
         return self.karigar
+
+    def set_language(self, k, lang):
+        self.calls.append(("set_language", lang))
+        self.saved_language = lang
+
+    def names(self, k, lang):
+        return f"Ramesh-{lang}", f"Shop-{lang}"
 
     def pin_state(self, k):
         return self.state
@@ -84,12 +91,15 @@ class FakeBackend:
 
 
 class Driver:
-    def __init__(self, backend=None, **kw):
+    def __init__(self, backend=None, *, identity=True, **kw):
+        """identity=True answers "yes, that is me" so tests start at the PIN (or the setup code)."""
         self.b = backend or FakeBackend(**kw)
         self.clock = Clock()
         self.s = HelplineSession(self.b, from_phone="+910000000000", call_ref="c1", now=self.clock)
         self.out: list = []
         self.out += self.s.on_start()
+        if identity and self.s.state == "identity":
+            self.out = list(self.s.on_digit("1"))
 
     def press(self, digits: str):
         got = []

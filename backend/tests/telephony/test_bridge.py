@@ -109,7 +109,9 @@ async def test_ai_mode_over_vobiz_includes_stream_id(monkeypatch):
     ws = WS([fx("start.json"), *loud(20), *loud(40, on=False), dtmf("5")])
     await Bridge(ctx_with_speech(), ws, Prov(), call_id="call_1").run()  # the closing socket ends the call
     assert log == ["namaste", ("hang_up", "call_1")]
-    assert len(ws.sent) == 4 and all(f["streamId"] == "stream-abc-123" and f["event"] == "playAudio" for f in ws.sent)
+    plays = [f for f in ws.sent if f["event"] == "playAudio"]
+    assert len(plays) == 4 and all(f["streamId"] == "stream-abc-123" for f in plays)
+    assert [f["event"] for f in ws.sent].count("clearAudio") == 1  # he spoke while the greeting was still playing
 
 
 async def test_keypad_mode_never_touches_media(monkeypatch):
@@ -173,7 +175,7 @@ async def test_handoff_switches_to_ai_on_that_call(monkeypatch):
     await Bridge(ctx_with_speech(), ws, Prov(), session=s).run()
     assert s.got == ["9"]  # digits are ignored after hand-off
     assert log == [("call_77", "namaste"), ("hang_up", "call_77")]
-    assert len(ws.sent) == 4 and not s.hung_up  # opening line + reply, 2 frames each (60 ms chunks)
+    assert len([f for f in ws.sent if f["event"] == "playAudio"]) == 4 and not s.hung_up  # opening + reply
 
 
 async def test_silence_timer_starts_only_after_the_prompt_has_played():
@@ -225,3 +227,136 @@ async def test_a_call_is_hung_up_when_it_hits_the_time_limit():
     s = Session()
     await Bridge(ctx, WS([fx("start.json")], linger=3.0), P(), session=s).run()  # the caller would stay for 3 s
     assert hung == [json.loads(fx("start.json"))["start"]["callId"]] and s.hung_up
+
+
+# ---------------------------------------------------------- the language menu of an outbound agent call
+
+
+class LangBackend:
+    def __init__(self, language="hi", chosen=False):
+        self.language, self.chosen, self.saved = language, chosen, []
+
+    def karigar_of_call(self, call_id):
+        from app.helpline.ports import KarigarInfo
+
+        return KarigarInfo("kid", self.language, "Ramesh", shop_language="en", language_chosen=self.chosen)
+
+    def names(self, kid, lang):
+        return "Ramesh", f"Shop-{lang}"
+
+    def set_language(self, kid, lang):
+        self.saved.append(lang)
+
+
+def outbound(monkeypatch, lb, heard="namaste", end=None):
+    """An outbound call on Vobiz with the language menu wired in; returns the lists it records."""
+    from datetime import UTC, datetime
+
+    played, spoken, hung = [], [], []
+    monkeypatch.setattr(agent_calls, "_load", lambda c, i: {})
+    monkeypatch.setattr(agent_calls, "_facts",
+                        lambda c, call: SimpleNamespace(lang=lb.saved[-1] if lb.saved else lb.language))
+    monkeypatch.setattr(agent_calls, "answer", lambda c, i: SimpleNamespace(lines=["agent opening"], end=end))
+    monkeypatch.setattr(agent_calls, "say", lambda c, i, t: SimpleNamespace(lines=["agent reply"], end=None))
+    monkeypatch.setattr(agent_calls, "hang_up", lambda c, i: None)
+    ctx = ctx_with_speech(clock=SimpleNamespace(local_now=lambda: datetime.now(UTC)), settings=SimpleNamespace())
+    seen = []
+    ctx.sarvam.synthesize = lambda text, language, sample_rate: (spoken.append((language, text)), wav_wrap(bytes(1600), 8000))[1]
+    ctx.sarvam.transcribe = lambda a, c, language: (seen.append(language), Transcript(text=heard, language=None))[1]
+
+    class P(Prov):
+        def hangup(self, c, ref):
+            hung.append(ref)
+
+    def audio(key, vars_, lang):
+        played.append((key, lang, vars_.get("shop")))
+        return b"\xff" * 160
+
+    return ctx, P(), audio, played, spoken, hung, seen
+
+
+async def test_outbound_call_opens_with_the_greeting_and_four_options_and_a_key_picks_the_language(monkeypatch):
+    lb = LangBackend()
+    ctx, prov, audio, played, spoken, _, _ = outbound(monkeypatch, lb)
+    ws = WS([fx("start.json"), dtmf("3")], linger=0.3)
+    b = Bridge(ctx, ws, prov, call_id="call_1", prompt_audio=audio, lang_backend=lb)
+    await b.run()
+    assert played[0] == ("lang_greet", "en", "Shop-en")  # the shop's default language, its name in that script
+    assert [p[:2] for p in played[1:5]] == [("lang_option", x) for x in ("en", "hi", "te", "kn")]
+    assert lb.saved == ["te"] and b.lang == "te"
+    assert spoken[0] == ("te", "agent opening")  # the agent starts only after the choice, in Telugu
+
+
+async def test_outbound_call_listens_for_a_spoken_language_name(monkeypatch):
+    lb = LangBackend()
+    ctx, prov, audio, _, spoken, _, seen = outbound(monkeypatch, lb, heard="ಕನ್ನಡ")
+    ws = WS([fx("start.json"), *loud(20), *loud(40, on=False)], linger=0.3)
+    await Bridge(ctx, ws, prov, call_id="call_1", prompt_audio=audio, lang_backend=lb).run()
+    assert lb.saved == ["kn"] and seen[0] is None  # the language was not fixed yet: Sarvam detects it
+    assert spoken[0] == ("kn", "agent opening")
+
+
+async def test_outbound_menu_repeats_once_then_uses_the_saved_language(monkeypatch):
+    from app.helpline import language
+
+    monkeypatch.setattr(language, "IDLE_SECONDS", 0.05)
+    lb = LangBackend(language="kn")
+    ctx, prov, audio, played, spoken, _, _ = outbound(monkeypatch, lb)
+    await Bridge(ctx, WS([fx("start.json")], linger=0.9), prov, call_id="call_1", prompt_audio=audio,
+                 lang_backend=lb).run()
+    assert [p[0] for p in played].count("lang_option") == 8  # offered, then once more
+    assert lb.saved == [] and spoken[0] == ("kn", "agent opening")  # nothing chosen, so nothing saved
+
+
+async def test_a_karigar_who_chose_before_skips_the_menu_hears_the_hint_and_can_switch_with_9(monkeypatch):
+    lb = LangBackend(language="hi", chosen=True)
+    ctx, prov, audio, played, spoken, _, _ = outbound(monkeypatch, lb)
+    ws = WS([fx("start.json"), dtmf("9"), dtmf("4")], linger=0.3)
+    await Bridge(ctx, ws, prov, call_id="call_1", prompt_audio=audio, lang_backend=lb).run()
+    keys = [p[0] for p in played]
+    assert keys[0] == "lang_hint" and keys.count("lang_option") == 4  # hint once; the menu only after the 9
+    assert lb.saved == ["kn"]
+    from app.agent.script import line
+
+    assert spoken == [("hi", "agent opening"), ("kn", line("kn", "lang_changed"))]  # the open question is asked again
+
+
+async def test_the_agent_hangs_up_once_its_goodbye_has_played(monkeypatch):
+    import time
+
+    lb = LangBackend(chosen=True)
+    ctx, prov, audio, _, _, hung, _ = outbound(monkeypatch, lb, end=("on_track", "ok"))
+    t0 = time.monotonic()
+    await Bridge(ctx, WS([fx("start.json")], linger=2.0), prov, call_id="call_1", prompt_audio=audio,
+                 lang_backend=lb).run()
+    assert hung == [json.loads(fx("start.json"))["start"]["callId"]] and time.monotonic() - t0 < 1.5  # not left open
+
+
+async def test_plivo_calls_are_left_open_after_the_outcome_as_before(monkeypatch):
+    from app.telephony.plivo import PlivoProvider
+
+    lb = LangBackend(chosen=True)
+    ctx, _, _, _, _, hung, _ = outbound(monkeypatch, lb, end=("on_track", "ok"))
+    ws = WS([json.dumps({"event": "start"})], linger=0.2)
+    bridge = Bridge(ctx, ws, PlivoProvider(), call_id="call_1")
+    await bridge.run()
+    assert hung == []  # the provider is Plivo: no auto hang-up
+
+
+async def test_keypad_call_listens_only_while_the_language_menu_is_open(monkeypatch):
+    heard = []
+
+    class S(Session):
+        wants_speech = True
+
+        def on_speech(self, text):
+            heard.append(text)
+            S.wants_speech = False  # he picked: from now on nothing is listened to
+            return []
+
+    ctx = ctx_with_speech()
+    ctx.sarvam.transcribe = lambda a, c, language: (heard.append(("lang", language)), Transcript(text="Telugu", language=None))[1]
+    s = S()
+    await Bridge(ctx, WS([fx("start.json"), *loud(20), *loud(40, on=False), *loud(20), *loud(40, on=False)]), Prov(),
+                 session=s).run()
+    assert heard == [("lang", None), "Telugu"]  # one utterance listened to, language not fixed; the second was dropped

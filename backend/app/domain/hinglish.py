@@ -44,6 +44,11 @@ NUMBER_WORDS = {
     "paanch": 5, "panch": 5, "पांच": 5, "पाँच": 5, "chhe": 6, "che": 6, "छह": 6, "छः": 6, "saat": 7,
     "सात": 7, "aath": 8, "आठ": 8, "nau": 9, "नौ": 9, "das": 10, "दस": 10, "pandrah": 15, "पंद्रह": 15,
     "bees": 20, "बीस": 20,
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "fifteen": 15, "twenty": 20,
+    # Telugu and Kannada, enough for "two more days"
+    "ఒకటి": 1, "రెండు": 2, "మూడు": 3, "నాలుగు": 4, "ఐదు": 5, "ఆరు": 6, "ఏడు": 7,
+    "ಒಂದು": 1, "ಎರಡು": 2, "ಮೂರು": 3, "ನಾಲ್ಕು": 4, "ಐದು": 5, "ಆರು": 6, "ಏಳು": 7,
 }
 
 _NUM = r"(\d+(?:\.\d+)?)"
@@ -139,7 +144,8 @@ def parse_due_date(text: str, today: date) -> date | None:
 def parse_extra_days(text: str) -> int | None:
     """'do din aur lagenge' -> 2. Used by the call agent when a karigar asks for more time."""
     t = _fold(text)
-    m = re.search(r"(\d+|[a-zA-Zऀ-ॿ]+)\s*(?:din|दिन|days?)\s*(?:aur|और|more|extra|zyada|ज्यादा)?", t)
+    m = re.search(r"(\d+|[a-zA-Zऀ-ॿ\u0c00-\u0c7f\u0c80-\u0cff]+)\s*(?:more\s+|extra\s+)?"
+                  r"(?:din|दिन|days?|రోజులు|రోజు|ದಿನಗಳು|ದಿನ)\s*(?:aur|और|more|extra|zyada|ज्यादा)?", t)
     if m:
         raw = m.group(1)
         n = int(raw) if raw.isdigit() else NUMBER_WORDS.get(raw)

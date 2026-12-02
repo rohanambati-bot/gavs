@@ -31,6 +31,7 @@ from app.domain.job import EventType, issued_gross_mg
 from app.i18n import fmt_date, item_name
 from app.services import jobs as cmd
 from app.services.directory import display_name
+from app.services.names import script_name
 
 log = logging.getLogger(__name__)
 
@@ -165,7 +166,7 @@ def _facts(ctx: AppContext, call: dict[str, Any]) -> Facts:
         shop = conn.execute(select(shops).where(shops.c.id == call["shop_id"])).mappings().one()
         state = conn.execute(select(jobs.c.state).where(jobs.c.id == call["job_id"])).scalar() \
             if call["job_id"] else None
-    lang = k["language"] if k["language"] in ("hi", "en") else "hi"
+    lang = k["language"] if k["language"] in ("hi", "en", "te", "kn") else "hi"
     job = None
     if state:
         job = {"job_no": state["job_no"], "item": item_name(state["item"], lang).split(" (")[0],
@@ -173,8 +174,12 @@ def _facts(ctx: AppContext, call: dict[str, Any]) -> Facts:
                "due_words": fmt_date(state["due_date"], lang), "karat": state["karat"],
                "wastage_percent": state["wastage_bp"] / 100, "occasion": state.get("occasion")}
     shop_name = shop["name_local"] if lang == "hi" and shop["name_local"] else shop["name"]
+    who = display_name(dict(k), lang)
+    if lang in ("te", "kn"):  # names are spoken in the script of the language of the call
+        who = script_name(ctx, k["name"], k["name_local"], lang)
+        shop_name = script_name(ctx, shop["name"], shop["name_local"], lang)
     return Facts(lang=lang, purpose="due_tomorrow" if call["purpose"] == "manual" else call["purpose"],
-                 name=display_name(dict(k), lang), shop=shop_name, today=ctx.clock.today(), job=job)
+                 name=who, shop=shop_name, today=ctx.clock.today(), job=job)
 
 
 def _policy(ctx: AppContext, st: dict[str, Any]):

@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.domain.units import UnitError, grams_to_mg, percent_to_bp, rupees_to_paise
 
-Lang = Literal["hi", "en"]
+Lang = Literal["hi", "en", "te", "kn"]
 Karat = Literal[24, 23, 22, 21, 20, 18, 14, 10]
 
 

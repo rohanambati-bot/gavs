@@ -339,7 +339,11 @@ async def vobiz_stream(websocket: WebSocket, ref: str):
         return
     kind, ident = parsed
     if kind == "o":
-        bridge = Bridge(ctx, websocket, ctx.telephony, call_id=ident)
+        audio, text = _helpline_hooks(ctx)
+        from app.helpline import service
+
+        bridge = Bridge(ctx, websocket, ctx.telephony, call_id=ident, prompt_audio=audio, prompt_text=text,
+                        lang_backend=service.language_backend(ctx))
     else:
         entry = _pending.pop(ident, None)
         if entry is None:

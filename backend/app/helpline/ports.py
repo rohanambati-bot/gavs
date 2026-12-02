@@ -15,6 +15,7 @@ class HelplineDisabled(RuntimeError):
 class Say:
     key: str  # prompt key in the catalogue
     vars: dict[str, Any] = field(default_factory=dict)
+    lang: str | None = None  # None = the session's language; the language menu sets it per option
 
 
 @dataclass(frozen=True)
@@ -33,8 +34,10 @@ Out = Say | Hangup | HandOff
 @dataclass(frozen=True)
 class KarigarInfo:
     id: str
-    language: str  # "hi" | "en" (anything else behaves as "hi")
+    language: str  # "en" | "hi" | "te" | "kn" (anything else behaves as "hi")
     name: str
+    shop_language: str = "hi"  # the shop's default language: the greeting is in it
+    language_chosen: bool = False  # he picked a language from the menu on an earlier call
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,8 @@ ActionResult = Literal["done", "already", "not_eligible", "stale"]
 
 class HelplineBackend(Protocol):
     def find_karigar(self, phone: str) -> KarigarInfo | None: ...
+    def set_language(self, karigar_id: str, lang: str) -> None: ...  # saved; the menu is skipped next time
+    def names(self, karigar_id: str, lang: str) -> tuple[str, str]: ...  # (his name, shop name) in lang's script
     def pin_state(self, karigar_id: str) -> Literal["unset", "set", "locked"]: ...
     def redeem_setup_code(self, karigar_id: str, code: str, call_ref: str) -> Literal["ok", "wrong", "locked"]: ...
     def set_pin(self, karigar_id: str, pin: str, call_ref: str) -> None: ...

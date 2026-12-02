@@ -16,6 +16,10 @@ FALLBACK = "en"
 MONTHS = {
     "hi": ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"],
     "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+    "te": ["జనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జూలై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్",
+           "డిసెంబర్"],
+    "kn": ["ಜನವರಿ", "ಫೆಬ್ರವರಿ", "ಮಾರ್ಚ್", "ಏಪ್ರಿಲ್", "ಮೇ", "ಜೂನ್", "ಜುಲೈ", "ಆಗಸ್ಟ್", "ಸೆಪ್ಟೆಂಬರ್", "ಅಕ್ಟೋಬರ್", "ನವೆಂಬರ್",
+           "ಡಿಸೆಂಬರ್"],
 }
 
 ITEM_NAMES = {
@@ -25,6 +29,12 @@ ITEM_NAMES = {
     "en": {"haar": "Necklace (haar)", "kangan": "Bangle (kangan)", "jhumka": "Earrings (jhumka)",
            "anguthi": "Ring (anguthi)", "chain": "Chain", "mangalsutra": "Mangalsutra", "payal": "Anklet (payal)",
            "pendant": "Pendant", "bracelet": "Bracelet", "nath": "Nose ring (nath)", "tops": "Tops"},
+    "te": {"haar": "హారం", "kangan": "గాజులు", "jhumka": "జూకాలు", "anguthi": "ఉంగరం", "chain": "చైన్",
+           "mangalsutra": "మంగళసూత్రం", "payal": "పట్టీలు", "pendant": "పెండెంట్", "bracelet": "బ్రేస్‌లెట్",
+           "nath": "ముక్కుపుడక", "tops": "కమ్మలు"},
+    "kn": {"haar": "ಹಾರ", "kangan": "ಬಳೆ", "jhumka": "ಜುಮುಕಿ", "anguthi": "ಉಂಗುರ", "chain": "ಚೈನ್",
+           "mangalsutra": "ಮಂಗಳಸೂತ್ರ", "payal": "ಕಾಲುಗೆಜ್ಜೆ", "pendant": "ಪೆಂಡೆಂಟ್", "bracelet": "ಬ್ರೇಸ್ಲೆಟ್",
+           "nath": "ಮೂಗುತಿ", "tops": "ಓಲೆ"},
 }
 
 T: dict[str, dict[str, str]] = {
@@ -197,13 +207,13 @@ def owner_t(lang: str | None, key: str, **kw) -> str:
 
 def fmt_date(value: str | date, lang: str | None) -> str:
     d = date.fromisoformat(value) if isinstance(value, str) else value
-    return f"{d.day} {MONTHS[lang_of(lang)][d.month - 1]}"
+    return f"{d.day} {MONTHS[lang if lang in MONTHS else lang_of(lang)][d.month - 1]}"
 
 
 def item_name(item: str | None, lang: str | None) -> str:
     if not item:
         return "—"
-    return ITEM_NAMES[lang_of(lang)].get(item, item)
+    return ITEM_NAMES[lang if lang in ITEM_NAMES else lang_of(lang)].get(item, item)
 
 
 def rate_rupees(paise_per_g: int) -> str:
