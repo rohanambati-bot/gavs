@@ -44,7 +44,7 @@ const W = {
 export function ParchiScreen() {
   const { token } = useParams<{ token: string }>();
   const { lang } = useT();
-  const w = W[lang];
+  const w = W[lang === "hi" ? "hi" : "en"]; // kn/te karigar copy: pending translation, see REVIEW_TRANSLATIONS.md
   const { data, error, mutate } = useSWR<ParchiView>(`/api/p/${token}`, fetcher);
   usePreferLang(data?.karigar.language);
   useLive(`/api/stream/p/${token}`, () => mutate());

@@ -27,7 +27,13 @@ export type SlipData = {
   disputed: boolean;
 };
 
-const L = {
+const L: Record<Lang, Record<string, string>> = {
+  kn: { parchi: "ಡಿಜಿಟಲ್ ಪರ್ಚಿ", job: "ಕೆಲಸ", gold: "ಕೊಟ್ಟ ಚಿನ್ನ", purity: "ಶುದ್ಧತೆ", fine: "ಶುದ್ಧ ಚಿನ್ನ", wastage: "ಒಪ್ಪಿದ ವೇಸ್ಟೇಜ್",
+    upto: "ಗರಿಷ್ಠ", labour: "ಕೂಲಿ", due: "ವಾಪಸ್ ಬರುವುದು", owner: "ಅಂಗಡಿ", karigar: "ಕಾರಿಗರ", issued: "ಕೊಟ್ಟಿದೆ", confirmed: "ದೃಢಪಡಿಸಿದ್ದಾರೆ",
+    waiting: "ಕಾಯುತ್ತಿದೆ", disputed: "ಆಕ್ಷೇಪ", code: "ರಸೀದಿ ಕೋಡ್", topup: "ಹೆಚ್ಚುವರಿ ಚಿನ್ನ ಸೇರಿ" },
+  te: { parchi: "డిజిటల్ పర్చీ", job: "పని", gold: "ఇచ్చిన బంగారం", purity: "స్వచ్ఛత", fine: "స్వచ్ఛమైన బంగారం", wastage: "ఒప్పుకున్న వేస్టేజ్",
+    upto: "గరిష్టంగా", labour: "కూలీ", due: "తిరిగి రావడం", owner: "దుకాణం", karigar: "కారీగర్", issued: "ఇచ్చారు", confirmed: "ధృవీకరించారు",
+    waiting: "ఎదురు చూస్తోంది", disputed: "అభ్యంతరం", code: "రసీదు కోడ్", topup: "అదనపు బంగారం కలిపి" },
   en: { parchi: "Digital parchi", job: "Job", gold: "Gold given", purity: "Purity", fine: "Fine gold", wastage: "Agreed wastage",
     upto: "up to", labour: "Labour", due: "Due back", owner: "Shop", karigar: "Karigar", issued: "Issued", confirmed: "Confirmed",
     waiting: "Waiting for him", disputed: "Disputed", code: "Receipt code", topup: "incl. top-up" },

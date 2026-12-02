@@ -30,7 +30,7 @@ const W = {
 export function RecordScreen() {
   const { token } = useParams<{ token: string }>();
   const { lang } = useT();
-  const w = W[lang];
+  const w = W[lang === "hi" ? "hi" : "en"]; // kn/te: pending translation, see REVIEW_TRANSLATIONS.md
   const { data, error } = useSWR<Rec>(`/api/r/${token}`, fetcher);
 
   return (

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { skipWelcome } from "./helpers";
 
 test("owner pages send a logged-out visitor to the login screen", async ({ page }) => {
   await page.goto("/jobs");
@@ -7,6 +8,7 @@ test("owner pages send a logged-out visitor to the login screen", async ({ page 
 });
 
 test("a wrong passcode is refused with a clear message", async ({ page }) => {
+  await skipWelcome(page);
   await page.goto("/login");
   await page.getByLabel("Passcode").fill("0000");
   await page.getByRole("button", { name: "Open" }).click();
@@ -29,7 +31,8 @@ test("security headers on pages and the API", async ({ request }) => {
   expect(apiRes.headers()["x-content-type-options"]).toBe("nosniff");
 });
 
-test("the login redirect never sends you to another site", async ({ page }) => {
+test("the login redirect never sends you to another site", async ({ page }) => {  await skipWelcome(page);
+
   await page.goto("/login?next=//evil.example");
   await page.getByLabel("Passcode").fill("2026");
   await page.getByRole("button", { name: "Open" }).click();

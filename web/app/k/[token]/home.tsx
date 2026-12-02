@@ -40,7 +40,7 @@ const W = {
 export function KarigarHome() {
   const { token } = useParams<{ token: string }>();
   const { lang } = useT();
-  const w = W[lang];
+  const w = W[lang === "hi" ? "hi" : "en"]; // kn/te: pending translation, see REVIEW_TRANSLATIONS.md
   const { data, error, mutate } = useSWR<Home>(`/api/k/${token}`, fetcher);
   usePreferLang(data?.karigar.language);
   useLive(`/api/stream/k/${token}`, () => mutate());

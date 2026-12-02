@@ -15,11 +15,11 @@
 - Vobiz Application: Answer URL (POST) `https://<tunnel>/api/telephony/vobiz/answer?k=<VOBIZ_WEBHOOK_TOKEN>`, Hangup URL (POST) `.../vobiz/hangup?k=...`. One backend worker only.
 - `uv run python -m app.cli helpline-prompts` pre-generates static clips (done: 108 clips cached, about 2.7 MB, gitignored; 5,300 of 25,000 characters used).
 
-## 3. Tests (backend 494 pass, ruff clean; web unchanged since last full run: unit 17, e2e 14)
+## 3. Tests (backend 541 pass, ruff clean; web unit 22, e2e 18 with `backend/.env` moved aside)
 - Language: key, spoken (4 scripts), timeout default, saved preference, mid-call switch, identity yes/no, outbound menu in the bridge, names (`tests/helpline/test_language.py`, `test_names.py`, `tests/telephony/test_bridge.py`).
 - Simulated Telugu and Kannada calls (no network): `docs/SIMULATED_CALLS.md`.
-- Web files touched this stretch: `web/tests/e2e/helpline.spec.ts`, earlier `web/app/phone/[token]/phone.tsx`, `web/components/karigar/keypad-call.tsx`, `web/playwright.config.ts`.
-- Note: this checkout's `web/node_modules` is a macOS install; run web suites after a fresh `npm ci`.
+- **Web (Rohan owns it), languages + welcome + tour, all new or touched:** new `web/components/help/help.tsx` (welcome overlay, "?" button, tour; no new dependency), `web/lib/i18n-kn.ts`, `i18n-te.ts`, `i18n-help.ts`, `tests/unit/lang-switcher.test.tsx`, `tests/e2e/welcome-tour.spec.ts`; edited `lib/i18n.tsx`, `lib/format.ts` (Lang = en|hi|kn|te, months, days, items), `lib/types.ts`, `lib/speech.ts`, `app/layout.tsx` (HelpProvider, Kannada/Telugu fonts), `app/globals.css`, `components/owner/shell.tsx` (language select + HeaderTools), `components/karigar/public-header.tsx`, `components/parchi/slip.tsx`, `components/owner/timeline.tsx`, `components/owner/job-panels.tsx`, `app/login/login-form.tsx`, `app/(owner)/{jobs/jobs-list,jobs/new/new-job,jobs/[id]/job,jobs/[id]/return/return-form,karigars/karigars,ledger/ledger,demo/demo}.tsx` (data-tour markers or language lists), `tests/e2e/{helpers,screens,security}.spec.ts`, `tests/unit/i18n.test.ts`. Video files go in `web/public/intro/intro-{en,kn,hi,te}.mp4` (not made yet; the welcome screen says so if missing). Machine translations: `REVIEW_TRANSLATIONS.md`.
+- E2E reads `backend/.env`: with live Vobiz settings in it the browser helpline is refused (403). Move it aside for the run.
 
 ## 4. Live calls (cap 10; 8 counted, 3 to the test phone that mattered)
 - **Call 1 (2 Dec 15:12):** outbound, connected, INR 0.44. **Call 2 (17:51):** locked out at the PIN (caller was never told it), INR 0.88.
@@ -56,6 +56,4 @@
 1. Telugu and Kannada wording (prompts, agent script, month and item names) needs a native-speaker check. Agent lines for the inbound AI assistant (key 9) fall back to English in te/kn; the LLM policy (Lyzr) is not configured here.
 2. Spoken selection listens only while the language menu is open; every later media frame is dropped untouched. A noisy line could pick a wrong language: the saved choice is changeable with key 9.
 3. Agent speech is synthesised live (not cached): each line costs characters and a round trip. Per-turn latency still unmeasured.
-4. The task text said "(as in item 5 earlier)"; I read it as: name confirmation, then PIN, then job details (the menu).
-5. Transliteration of names via Sarvam has not been run live (tests use a stub); first live use is during a call.
-6. Postgres untested for the new column step; mid-call switch in the helpline works before the PIN only (key 9 after sign-in is the AI assistant).
+4. Postgres untested for the new column step; mid-call switch in the helpline works before the PIN only (key 9 after sign-in is the AI assistant).

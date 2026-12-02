@@ -3,6 +3,7 @@
 import { Bot, Mic, PhoneOff, Send, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/lib/api";
+import type { Lang } from "@/lib/format";
 import { browserRecognitionAvailable, recordingAvailable, say, startRecognition, startRecording, stopSpeaking } from "@/lib/speech";
 import type { CallTurns } from "@/lib/types";
 
@@ -31,7 +32,7 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
   const [thinking, setThinking] = useState(false);
   const [ended, setEnded] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
-  const [lang, setLang] = useState<"hi" | "en">("hi");
+  const [lang, setLang] = useState<Lang>("hi");
   const [error, setError] = useState<string | null>(null);
   const started = useRef(false);
   const stopper = useRef<null | (() => void)>(null);

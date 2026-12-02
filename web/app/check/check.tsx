@@ -26,7 +26,7 @@ const W = {
 
 export function CheckScreen() {
   const { lang } = useT();
-  const w = W[lang];
+  const w = W[lang === "hi" ? "hi" : "en"]; // kn/te: pending translation, see REVIEW_TRANSLATIONS.md
   const initial = useSearchParams().get("code") ?? "";
   const [code, setCode] = useState(initial);
   const [res, setRes] = useState<Result | null>(null);

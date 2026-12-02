@@ -27,8 +27,23 @@ describe("translations", () => {
     }
   });
 
+  it("Kannada and Telugu cover every key, keep placeholders, and are in their own script", () => {
+    const scripts = { kn: /[\u0C80-\u0CFF]/, te: /[\u0C00-\u0C7F]/ } as const;
+    const brand = new Set(["job.new.example", "pay.upi", "job.detail.whatsapp", "login.demo_hint"]);
+    for (const l of ["kn", "te"] as const) {
+      const d = DICT[l] as Record<string, string>;
+      expect(Object.keys(d).sort(), l).toEqual(Object.keys(en).sort());
+      for (const k of Object.keys(en)) {
+        expect(placeholders(d[k]), `${l} ${k}`).toEqual(placeholders(en[k]));
+        if (!brand.has(k)) expect(scripts[l].test(d[k]), `${l} ${k}: ${d[k]}`).toBe(true);
+      }
+    }
+  });
+
   it("translate fills variables and falls back to the key", () => {
     expect(translate("en", "nav.today")).toBe("Today");
     expect(translate("hi", "nav.today")).toBe("आज");
+    expect(translate("kn", "nav.today")).toBe("ಇಂದು");
+    expect(translate("te", "tour.step", { n: 2, total: 6 })).toBe("దశ 2 / 6");
   });
 });

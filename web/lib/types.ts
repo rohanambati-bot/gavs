@@ -1,3 +1,4 @@
+import type { Lang } from "./format";
 /** Shapes returned by the backend. Weights are integer milligrams, money integer paise. */
 
 export type Status = "issued" | "confirmed" | "disputed" | "returned" | "loss_checked" | "settled" | "paid";
@@ -7,7 +8,7 @@ export type Me = {
   name: string;
   name_local: string | null;
   owner_name: string | null;
-  language: "en" | "hi";
+  language: Lang;
   loss_tolerance_mg: number;
   demo: boolean;
   integrations: {
@@ -189,7 +190,7 @@ export type KarigarSummary = {
   name: string | null;
   name_local: string | null;
   phone: string | null;
-  language: "hi" | "en";
+  language: Lang;
   calls_consent: boolean;
   calls_consent_at: string | null;
   erased: boolean;
@@ -209,7 +210,7 @@ export type Dues = {
 
 export type ParchiView = {
   shop: { name: string; name_local: string | null };
-  karigar: { name: string; name_local: string | null; language: "hi" | "en" };
+  karigar: { name: string; name_local: string | null; language: Lang };
   job: {
     job_no: number; item: string; karat: number; fineness: number;
     issues: { kind: string; gross_mg: number; fineness: number }[];
@@ -284,7 +285,7 @@ export type CallTurns = {
   outcome: string | null;
   status: string;
   speech: boolean;
-  lang: "hi" | "en";
+  lang: Lang;
   heard?: string;
 };
 

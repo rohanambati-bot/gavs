@@ -22,7 +22,7 @@ type Recognition = {
   onend: (() => void) | null;
 };
 
-const LOCALE: Record<string, string> = { hi: "hi-IN", en: "en-IN", bn: "bn-IN" };
+const LOCALE: Record<string, string> = { hi: "hi-IN", en: "en-IN", bn: "bn-IN", kn: "kn-IN", te: "te-IN" };
 
 export function browserRecognitionAvailable(): boolean {
   if (typeof window === "undefined") return false;

@@ -2,6 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Lang } from "./format";
+import { HELP } from "./i18n-help";
+import { KN } from "./i18n-kn";
+import { TE } from "./i18n-te";
 
 /**
  * Every visible word, in English and Hindi. Language is a setting per person: the owner picks
@@ -199,6 +202,7 @@ export const DICT = {
     "settings.tolerance_hint": "Differences up to this much show amber, not red.",
     "settings.integrations": "Connections",
     "settings.logout": "Log out",
+    ...HELP.en,
   },
   hi: {
     "app.name": "हर ग्राम हिसाब",
@@ -390,7 +394,10 @@ export const DICT = {
     "settings.tolerance_hint": "इतने तक का फ़र्क पीला दिखेगा, लाल नहीं।",
     "settings.integrations": "कनेक्शन",
     "settings.logout": "लॉग आउट",
+    ...HELP.hi,
   },
+  kn: { ...KN, ...HELP.kn },
+  te: { ...TE, ...HELP.te },
 } as const;
 
 export type Key = keyof (typeof DICT)["en"];
@@ -401,19 +408,37 @@ const LangContext = createContext<Ctx | null>(null);
 const STORAGE = "hgh-lang";
 
 export function translate(lang: Lang, k: Key, vars?: Record<string, string | number>): string {
-  let s: string = (DICT[lang] as Record<string, string>)[k] ?? DICT.en[k] ?? k;
+  let s: string = (DICT[lang] as Record<string, string> | undefined)?.[k] ?? DICT.en[k] ?? k;
   if (vars) for (const [name, v] of Object.entries(vars)) s = s.replaceAll(`{${name}}`, String(v));
   return s;
+}
+
+const CODES: Lang[] = ["en", "hi", "kn", "te"];
+
+/** localStorage can throw (private mode, blocked storage): a language that cannot be remembered still works. */
+export function readStored(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+export function writeStored(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    /* not remembered; the choice still applies until the page closes */
+  }
 }
 
 export function LangProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>("en");
 
   useEffect(() => {
-    const saved = window.localStorage.getItem(STORAGE);
+    const saved = readStored(STORAGE);
     // Reading a saved preference has to wait for the browser; the first paint stays English.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (saved === "hi" || saved === "en") setLangState(saved);
+    if (saved && (CODES as string[]).includes(saved)) setLangState(saved as Lang);
   }, []);
 
   useEffect(() => {
@@ -422,7 +447,7 @@ export function LangProvider({ children }: { children: React.ReactNode }) {
 
   const setLang = useCallback((l: Lang, persist = true) => {
     setLangState(l);
-    if (persist) window.localStorage.setItem(STORAGE, l);
+    if (persist) writeStored(STORAGE, l);
   }, []);
 
   const value = useMemo<Ctx>(() => ({ lang, setLang, t: (k, vars) => translate(lang, k, vars) }), [lang, setLang]);
@@ -440,6 +465,6 @@ export function usePreferLang(preferred: Lang | undefined) {
   const { setLang } = useT();
   useEffect(() => {
     if (!preferred) return;
-    if (!window.localStorage.getItem(STORAGE)) setLang(preferred, false);
+    if (!readStored(STORAGE)) setLang(preferred, false);
   }, [preferred, setLang]);
 }

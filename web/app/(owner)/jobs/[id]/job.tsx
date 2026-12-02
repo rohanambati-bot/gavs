@@ -117,7 +117,7 @@ export function JobScreen() {
           ))}
 
           {open && (
-            <Card className="no-print flex flex-col items-center gap-5 p-5 sm:flex-row">
+            <Card data-tour="parchi-link" className="no-print flex flex-col items-center gap-5 p-5 sm:flex-row">
               <QR value={job.parchi_url} size={164} label={t("job.detail.scan")} />
               <div className="min-w-0 flex-1 space-y-3 text-center sm:text-left">
                 <p className="font-display text-lg font-semibold">{t("job.detail.scan")}</p>

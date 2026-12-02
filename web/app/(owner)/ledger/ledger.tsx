@@ -48,7 +48,7 @@ export function LedgerScreen() {
         <p className="mt-1 max-w-2xl text-muted">{t("ledger.subtitle")}</p>
       </div>
 
-      <Card className="overflow-hidden">
+      <Card data-tour="verify" className="overflow-hidden">
         <div className="flex flex-col items-center gap-5 px-6 py-8 text-center">
           <Button size="xl" onClick={verify} loading={busy === "verify"} icon={<ShieldCheck className="size-6" />}>{t("ledger.verify")}</Button>
           {!result && <p className="max-w-md text-sm text-muted">Walks the chain from the first entry, recomputes every fingerprint, and checks them against the receipt codes already sent to karigars.</p>}

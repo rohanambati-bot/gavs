@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Hanken_Grotesk, IBM_Plex_Mono, Noto_Sans_Devanagari } from "next/font/google";
+import { Fraunces, Hanken_Grotesk, IBM_Plex_Mono, Noto_Sans_Devanagari, Noto_Sans_Kannada, Noto_Sans_Telugu } from "next/font/google";
+import { HelpProvider } from "@/components/help/help";
 import { Toaster } from "@/components/ui/toast";
 import { LangProvider } from "@/lib/i18n";
 import "./globals.css";
@@ -7,6 +8,8 @@ import "./globals.css";
 const serif = Fraunces({ variable: "--font-serif", subsets: ["latin"], axes: ["opsz", "SOFT"] });
 const ui = Hanken_Grotesk({ variable: "--font-ui", subsets: ["latin"] });
 const deva = Noto_Sans_Devanagari({ variable: "--font-deva", subsets: ["devanagari"], weight: ["400", "500", "600", "700"] });
+const kannada = Noto_Sans_Kannada({ variable: "--font-kannada", subsets: ["kannada"], weight: ["400", "500", "600", "700"] });
+const telugu = Noto_Sans_Telugu({ variable: "--font-telugu", subsets: ["telugu"], weight: ["400", "500", "600", "700"] });
 const code = IBM_Plex_Mono({ variable: "--font-code", subsets: ["latin"], weight: ["400", "500", "600"] });
 
 export const metadata: Metadata = {
@@ -26,10 +29,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${serif.variable} ${ui.variable} ${deva.variable} ${code.variable} antialiased`}>
+    <html lang="en" className={`${serif.variable} ${ui.variable} ${deva.variable} ${kannada.variable} ${telugu.variable} ${code.variable} antialiased`}>
       <body className="min-h-dvh">
         <LangProvider>
-          {children}
+          <HelpProvider>{children}</HelpProvider>
           <Toaster />
         </LangProvider>
       </body>

@@ -3,7 +3,10 @@
  * decimals (as the scale shows), money is integer paise shown in Indian grouping (₹19,947).
  */
 
-export type Lang = "en" | "hi";
+export type Lang = "en" | "hi" | "kn" | "te";
+export const LANGS: Lang[] = ["en", "kn", "hi", "te"];
+/** Each language written in its own script, for the switcher. */
+export const LANG_NAMES: Record<Lang, string> = { en: "English", kn: "ಕನ್ನಡ", hi: "हिंदी", te: "తెలుగు" };
 
 const TZ = "Asia/Kolkata";
 
@@ -76,10 +79,14 @@ export function isGrams(text: string, { allowZero = true } = {}): boolean {
 const MONTHS: Record<Lang, string[]> = {
   en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
   hi: ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"],
+  kn: ["ಜನವರಿ", "ಫೆಬ್ರವರಿ", "ಮಾರ್ಚ್", "ಏಪ್ರಿಲ್", "ಮೇ", "ಜೂನ್", "ಜುಲೈ", "ಆಗಸ್ಟ್", "ಸೆಪ್ಟೆಂಬರ್", "ಅಕ್ಟೋಬರ್", "ನವೆಂಬರ್", "ಡಿಸೆಂಬರ್"],
+  te: ["జనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జులై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్", "డిసెంబర్"],
 };
 const DAYS: Record<Lang, string[]> = {
   en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
   hi: ["रवि", "सोम", "मंगल", "बुध", "गुरु", "शुक्र", "शनि"],
+  kn: ["ಭಾನು", "ಸೋಮ", "ಮಂಗಳ", "ಬುಧ", "ಗುರು", "ಶುಕ್ರ", "ಶನಿ"],
+  te: ["ఆది", "సోమ", "మంగళ", "బుధ", "గురు", "శుక్ర", "శని"],
 };
 
 /** A calendar date ("2026-12-05") in words: "5 Dec" or "5 दिसंबर". */
@@ -137,24 +144,36 @@ export function dueLabel(dueIso: string, todayIso: string, lang: Lang = "en"): s
     if (n < 0) return `${-n} दिन देर`;
     return `${n} दिन में`;
   }
+  if (lang === "kn") {
+    if (n === 0) return "ಇಂದು";
+    if (n === 1) return "ನಾಳೆ";
+    if (n < 0) return `${-n} ದಿನ ತಡ`;
+    return `${n} ದಿನದಲ್ಲಿ`;
+  }
+  if (lang === "te") {
+    if (n === 0) return "ఈ రోజు";
+    if (n === 1) return "రేపు";
+    if (n < 0) return `${-n} రోజులు ఆలస్యం`;
+    return `${n} రోజుల్లో`;
+  }
   if (n === 0) return "today";
   if (n === 1) return "tomorrow";
   if (n < 0) return `${-n} day${n === -1 ? "" : "s"} late`;
   return `in ${n} days`;
 }
 
-export const ITEMS: Record<string, { en: string; hi: string }> = {
-  haar: { en: "Necklace", hi: "हार" },
-  kangan: { en: "Bangle", hi: "कंगन" },
-  jhumka: { en: "Earrings", hi: "झुमका" },
-  anguthi: { en: "Ring", hi: "अंगूठी" },
-  chain: { en: "Chain", hi: "चेन" },
-  mangalsutra: { en: "Mangalsutra", hi: "मंगलसूत्र" },
-  payal: { en: "Anklet", hi: "पायल" },
-  pendant: { en: "Pendant", hi: "पेंडेंट" },
-  bracelet: { en: "Bracelet", hi: "ब्रेसलेट" },
-  nath: { en: "Nose ring", hi: "नथ" },
-  tops: { en: "Tops", hi: "टॉप्स" },
+export const ITEMS: Record<string, Record<Lang, string>> = {
+  haar: { en: "Necklace", hi: "हार", kn: "ಹಾರ", te: "హారం" },
+  kangan: { en: "Bangle", hi: "कंगन", kn: "ಬಳೆ", te: "గాజు" },
+  jhumka: { en: "Earrings", hi: "झुमका", kn: "ಜುಮುಕಿ", te: "జుంకా" },
+  anguthi: { en: "Ring", hi: "अंगूठी", kn: "ಉಂಗುರ", te: "ఉంగరం" },
+  chain: { en: "Chain", hi: "चेन", kn: "ಸರ", te: "గొలుసు" },
+  mangalsutra: { en: "Mangalsutra", hi: "मंगलसूत्र", kn: "ಮಂಗಳಸೂತ್ರ", te: "మంగళసూత్రం" },
+  payal: { en: "Anklet", hi: "पायल", kn: "ಕಾಲ್ಗೆಜ್ಜೆ", te: "పట్టీలు" },
+  pendant: { en: "Pendant", hi: "पेंडेंट", kn: "ಪೆಂಡೆಂಟ್", te: "పెండెంట్" },
+  bracelet: { en: "Bracelet", hi: "ब्रेसलेट", kn: "ಬ್ರೇಸ್ಲೆಟ್", te: "బ్రాస్‌లెట్" },
+  nath: { en: "Nose ring", hi: "नथ", kn: "ಮೂಗುತಿ", te: "ముక్కుపుడక" },
+  tops: { en: "Tops", hi: "टॉप्स", kn: "ಟಾಪ್ಸ್", te: "టాప్స్" },
 };
 
 export function itemName(item: string | null | undefined, lang: Lang = "en"): string {

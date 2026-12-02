@@ -1,11 +1,13 @@
 "use client";
 
-import { BookOpenCheck, FlaskConical, Home, Layers, Plus, Settings, Users } from "lucide-react";
+import { BookOpenCheck, ChevronDown, FlaskConical, Home, Layers, Plus, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { BrandMark } from "@/components/brand";
+import { HelpButton } from "@/components/help/help";
+import { LANG_NAMES, LANGS, type Lang } from "@/lib/format";
 import { DemoRibbon, Skeleton } from "@/components/ui/primitives";
 import { useOwnerLive, useRequireLogin } from "@/lib/hooks";
 import type { Key } from "@/lib/i18n";
@@ -26,12 +28,20 @@ function active(path: string, href: string, exact?: boolean) {
 export function LangToggle({ className = "" }: { className?: string }) {
   const { t, lang, setLang } = useT();
   return (
-    <button onClick={() => setLang(lang === "en" ? "hi" : "en")} lang={lang === "en" ? "hi" : "en"}
-      className={`h-9 rounded-full border border-line-strong bg-card px-3 text-sm font-semibold text-ink-soft hover:bg-white ${className}`}
-      aria-label={lang === "en" ? "हिन्दी में देखें" : "View in English"}>
-      {t("lang.toggle")}
-    </button>
+    <label className={`relative inline-flex ${className}`}>
+      <span className="sr-only">{t("lang.label")}</span>
+      <select value={lang} onChange={(e) => setLang(e.target.value as Lang)}
+        className="h-11 cursor-pointer appearance-none rounded-full border border-line-strong bg-card pl-4 pr-9 text-sm font-semibold text-ink-soft hover:bg-white">
+        {LANGS.map((l) => <option key={l} value={l} lang={l}>{LANG_NAMES[l]}</option>)}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden />
+    </label>
   );
+}
+
+/** Language switcher plus the "?" that reopens the welcome screen. */
+export function HeaderTools() {
+  return <div className="flex items-center gap-2"><LangToggle /><HelpButton /></div>;
 }
 
 function LiveDot({ connected }: { connected: boolean }) {
@@ -75,7 +85,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
           {demo && <DemoRibbon label={t("common.simulated")} />}
           <div className="flex items-center justify-between">
             <LiveDot connected={connected} />
-            <LangToggle />
+            <HeaderTools />
           </div>
         </div>
       </aside>
@@ -93,7 +103,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                 <FlaskConical className="size-5" />
               </Link>
             )}
-            <LangToggle />
+            <HeaderTools />
           </div>
         </header>
         <main className="mx-auto w-full max-w-6xl px-4 pb-32 pt-5 sm:px-6 md:pb-12 md:pt-8">{children}</main>
