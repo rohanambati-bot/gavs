@@ -96,8 +96,35 @@ def _mg(g: str) -> int:
 
 
 def seed_demo(ctx: AppContext, *, passcode: str = DEMO_PASSCODE) -> dict:
+    """Ramesh's four earlier jobs sit on fixed dates and the ids are counter-made while seeding, so their receipt codes
+    are the same on every fresh demo database (a judge can type one into /check)."""
+    import hashlib
+    import secrets
+
+    n = iter(range(10**9))
+    real_hex, real_url = secrets.token_hex, secrets.token_urlsafe
+    secrets.token_hex = lambda k=16: hashlib.sha256(f"seed-id-{next(n)}".encode()).hexdigest()[: 2 * k]
+    secrets.token_urlsafe = lambda k=16: hashlib.sha256(f"seed-tok-{next(n)}".encode()).hexdigest()[: k * 4 // 3]
+    # The clock only moves by a counter while seeding, so created_at (part of every hash) is the same on every run.
+    from datetime import UTC
+
+    frozen, tick = datetime(2026, 1, 1, tzinfo=UTC), iter(range(10**9))
+    clock = ctx.clock
+    clock.now = lambda: frozen + clock._offset + timedelta(microseconds=next(tick))  # type: ignore[method-assign]
+    clock.offset_to_reach = lambda t: (  # type: ignore[method-assign]
+        (t if t.tzinfo else t.replace(tzinfo=clock.tz)).astimezone(UTC) - frozen).total_seconds()
+    real_offset = clock.offset_s
+    try:
+        return _seed_demo(ctx, passcode=passcode)
+    finally:
+        del clock.now, clock.offset_to_reach
+        clock.set_offset(real_offset)
+        secrets.token_hex, secrets.token_urlsafe = real_hex, real_url
+
+
+def _seed_demo(ctx: AppContext, *, passcode: str) -> dict:
     today = ctx.clock.today()
-    start = datetime.combine(today - timedelta(days=130), datetime.min.time()).replace(hour=11)
+    start = datetime(2026, 7, 25, 11, 0)  # fixed: the earlier jobs keep the same hashes whatever day the demo is seeded
     with clock_at(ctx, start - timedelta(days=1)), write_begin(ctx.engine) as conn:
         directory.create_shop(conn, ctx.clock, shop_id=DEMO_SHOP_ID, name="Sharma Jewellers",
                               name_local="शर्मा ज्वेलर्स", owner_name="Vikas Sharma", owner_phone="+999 00000 001",

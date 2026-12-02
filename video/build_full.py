@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import sys
 import wave
 from pathlib import Path
@@ -12,7 +13,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import art  # noqa: E402
-from build import FONTS, GAP, HELLO, LEAD, ROOT, SR, chime, chunks, glitch, music, wav  # noqa: E402
+from build import FONTS, HELLO, LEAD, ROOT, SR, chime, chunks, glitch, music, wav  # noqa: E402
 from script import lines, shown  # noqa: E402
 
 CAP = {  # on-screen captions (the words are in the language; figures stay Latin)
@@ -21,7 +22,9 @@ CAP = {  # on-screen captions (the words are in the language; figures stay Latin
     "hi": {"ex": "उदाहरण: महीने में 500 ग्राम, ₹12,313/ग्राम पर (22K, IBJA, 17 नवं 2026)", "pay": "कमाई: वर्ल्ड गोल्ड काउंसिल, ₹15,000-16,000 महीना",
            "demo": "डेमो डेटा", "tested": "परीक्षित · पायलट के बाद चालू"},
 }
-MIN = [5, 8, 3.5, 8, 8, 6, 5, 7, 7, 4]
+GAP = 0.4            # a short hold between beats (the Quick videos use 0.9)
+SPEED = 1.1          # ffmpeg atempo on the existing Aditya audio: pitch kept, no new Sarvam characters
+MIN = [4, 6, 3, 6, 6, 5, 4, 5, 6, 3.5]
 FAM = "SubKn, SubTe, SubDeva, SubLatin, sans-serif"
 
 
@@ -32,7 +35,11 @@ def txt(x, y, s, size=56, fill="#3d322b", anchor="middle", extra=""):
 def build(lang: str) -> dict:
     rows = lines(lang, "Full story")
     d = ROOT / "build" / lang / "full"
-    vo = [wav(d / f"{r['n']:02d}.wav") for r in rows]
+    (d / "fast").mkdir(exist_ok=True)
+    for r in rows:  # sped copies; the originals stay as recorded
+        src, dst = d / f"{r['n']:02d}.wav", d / "fast" / f"{r['n']:02d}.wav"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-filter:a", f"atempo={SPEED}", "-ar", str(SR), "-ac", "1", str(dst)], check=True)
+    vo = [wav(d / "fast" / f"{r['n']:02d}.wav") for r in rows]
     adur = [len(v) / SR for v in vo]
     dur = [max(a + GAP + (LEAD if i == 0 else 0), MIN[i]) for i, a in enumerate(adur)]
     start = [sum(dur[:i]) for i in range(10)]
@@ -159,7 +166,7 @@ def compose(lang, rows, start, dur, total, caps) -> str:
     S.append((8, "".join(art.brick(f"br{i}", bx[i], 420, cols[i]) for i in range(6)) + "".join(f'<g id="lk{i}"><rect x="{bx[i] + 140}" y="458" width="30" height="20" rx="10" fill="none" stroke="#8a6218" stroke-width="7"/></g>' for i in range(5)) +
               f'<g id="hd" opacity="0">{art.ball(0, 0, 40, 40, "skin")}<rect x="-14" y="30" width="28" height="90" rx="14" fill="url(#c-skin)"/></g><circle id="ring" cx="0" cy="0" r="86" stroke="#d33a2f" stroke-width="12" fill="none" opacity="0"/>' +
               f'<g id="vf" opacity="0">{art.block(380, 700, 320, 100, 40, "green", f="soft")}<path d="M470 752 L505 786 L610 722" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" fill="none"/></g>' +
-              f'<g id="cc" opacity="0">{art.block(300, 200, 480, 110, 30, "paper")}' + txt(540, 275, "HGH-7K2Q-9M", 56, "#8e1c17") + '</g>'))
+              f'<g id="cc" opacity="0">{art.block(300, 200, 480, 110, 30, "paper")}' + txt(540, 275, "D9AB-2F97", 56, "#8e1c17") + txt(540, 345, C["demo"], 26, "#6b5d52") + '</g>'))
     st("#hd, #ring, #vf, #cc", {"opacity": 0}, a)
     for i in range(6): tw(f"#br{i}", {"opacity": 0, "y": -60}, {"opacity": 1, "y": 0}, a + .2 + i * .22, .4, "back.out(1.4)")
     tw("#lk0, #lk1, #lk2, #lk3, #lk4", {"opacity": 0}, {"opacity": 1}, a + 1.6, .4)
