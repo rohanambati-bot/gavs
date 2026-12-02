@@ -71,6 +71,8 @@ def test_every_number_spoken_must_come_from_the_data_or_a_tool_result():
 class Gemini:
     """Plays back scripted answers; an exception in the list is raised."""
 
+    enabled = True
+
     def __init__(self, *answers):
         self.answers, self.requests = list(answers), []
 
@@ -339,3 +341,25 @@ def test_counting_a_gemini_request_inside_a_write_transaction_does_not_deadlock(
         ctx.gemini.meter.reserve()
         ctx.gemini.meter.reserve()
     assert time.monotonic() - t0 < 5 and ctx.gemini.meter.used() == 2
+
+
+@pytest.mark.parametrize("lang,greet_word,said", [("te", "హిసాబ్", "మీకు ఎటువంటి బకాయి లేదు."),
+                                                  ("kn", "ಹಿಸಾಬ್", "ನಿಮಗೆ ಯಾವುದೇ ಬಾಕಿ ಇಲ್ಲ.")])
+def test_key_9_runs_on_the_same_brain_and_opens_in_telugu_or_kannada_not_english(app_ctx, ramesh, lang, greet_word, said):
+    import re
+
+    from app.db import karigars, write_begin
+
+    with write_begin(app_ctx.engine) as conn:
+        conn.execute(karigars.update().where(karigars.c.id == ramesh).values(language=lang))
+    app_ctx.settings.gemini_api_key = "k" * 12
+    app_ctx.gemini = Gemini(out(said))
+    app_ctx.sarvam = SimpleNamespace(transliterate=lambda text, language: {"te": "రమేష్", "kn": "ರಮೇಶ್"}[language],
+                                     enabled=True, meter=None)
+    started = agent_calls.start_inbound(app_ctx, from_phone="+91 98200 00014", transport="vobiz")
+    opening = started["lines"][0]
+    assert greet_word in opening and not re.search("[A-Za-z]{4,}", opening.replace("WhatsApp", ""))  # not the English line
+    assert agent_calls._load(app_ctx, started["call_id"])["state"]["policy"] == "brain"
+    reply = agent_calls.say(app_ctx, started["call_id"], "నాకు ఎంత రావాలి" if lang == "te" else "ನನಗೆ ಎಷ್ಟು ಬರಬೇಕು")
+    assert reply.lines == [said] and len(app_ctx.gemini.requests) == 1  # the brain answered, in his language
+    assert "INBOUND" not in app_ctx.gemini.requests[0][1] and "called in" in app_ctx.gemini.requests[0][1]  # inbound goal
