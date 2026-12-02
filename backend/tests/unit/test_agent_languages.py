@@ -78,3 +78,18 @@ def test_whole_call_in_each_language_writes_a_due_date_proposal_for_the_owner(ap
     with ctx.engine.connect() as conn:
         types = [r.type for r in conn.execute(select(events).where(events.c.job_id == job["job_id"]))]
     assert "due_date_proposed" in types  # the proposal the owner will approve is really there
+
+
+@pytest.mark.parametrize("said", ["అవును", "అవును సరైనదే", "సరైనదే", "సరైనది", "సరేనండి", "అలాగే", "ఓకే", "ఖచ్చితంగా",
+                                  "ಹೌದು", "ಹೌದು ಸರಿ", "ಸರಿಯಾಗಿದೆ", "ಆಯ್ತು", "ಖಂಡಿತ", "ಓಕೆ"])
+def test_natural_telugu_and_kannada_yes_answers_confirm_a_date_that_was_read_back(said):
+    """Seen in the evaluation: "సరైనదే" ("it is right") was not recognised as yes, so a read-back date was refused."""
+    new = date(2026, 12, 8)
+    telugu = "సరే, అయితే కొత్త తేదీ 8 డిసెంబర్. ఇది సరైనదేనా?"
+    kannada = "ಸರಿ, ಹಾಗಾದರೆ ಹೊಸ ದಿನಾಂಕ 8 ಡಿಸೆಂಬರ್. ಇದು ಸರಿಯೇ?"
+    assert read_back_and_agreed(new, [telugu, kannada], said)
+
+
+@pytest.mark.parametrize("said", ["కాదు", "లేదు", "వద్దు", "ಇಲ್ಲ", "ಅಲ್ಲ", "ಬೇಡ"])
+def test_a_no_never_confirms_the_date(said):
+    assert not read_back_and_agreed(date(2026, 12, 8), ["కొత్త తేదీ 8 డిసెంబర్", "ಹೊಸ ದಿನಾಂಕ 8 ಡಿಸೆಂಬರ್"], said)

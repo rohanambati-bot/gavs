@@ -236,6 +236,28 @@ def run(base: AppContext, only: str | None = None, *, pace_s: float = 7.0) -> in
     return 0
 
 
+BAR_TOOL, BAR_DATE = 90, 90  # percent, per language
+ACCEPTANCE_TEXT = [
+    "## Acceptance bar (per language, for the Gemini brain)", "",
+    f"**PASS** needs at least {BAR_TOOL}% correct tool, at least {BAR_DATE}% correct date, and 0 grounding violations "
+    "spoken (a number the agent said that is not in the data). A language below the bar stays out of the demo video "
+    "(shown as \"beta\").", ""]
+
+
+def _ratio(cell: str) -> tuple[int, int]:
+    """'85% (17/20)' -> (17, 20)."""
+    import re
+
+    m = re.search(r"\((\d+)/(\d+)\)", cell)
+    return (int(m[1]), int(m[2])) if m else (0, 0)
+
+
+def verdict(tool: tuple[int, int], date_: tuple[int, int], spoken: int) -> str:
+    ok_tool = tool[1] and 100 * tool[0] >= BAR_TOOL * tool[1]
+    ok_date = date_[1] and 100 * date_[0] >= BAR_DATE * date_[1]
+    return "PASS" if ok_tool and ok_date and spoken == 0 else "FAIL"
+
+
 def _write_report(results: dict[str, dict[str, list[dict]]], base: AppContext, requests_used: int) -> None:
     from datetime import datetime
 
@@ -255,13 +277,15 @@ def _write_report(results: dict[str, dict[str, list[dict]]], base: AppContext, r
            "time per turn (request time only).", ""]
     if not base.lyzr.ready("call"):
         out += ["> **Lyzr (current path): not run**, `LYZR_API_KEY` is not set in this environment.", ""]
-    out += ["| language | policy | correct tool | correct date | grounding caught | grounding spoken | fallbacks | p50 | p95 |",
-            "|---|---|---|---|---|---|---|---|---|"]
+    out += ACCEPTANCE_TEXT
+    out += ["| language | policy | correct tool | correct date | grounding caught | grounding spoken | fallbacks | p50 | p95 | bar |",
+            "|---|---|---|---|---|---|---|---|---|---|"]
     for lang, by in results.items():
         for name, rows in by.items():
             s = summarise(rows)
+            bar = verdict(_ratio(s["tool"]), _ratio(s["date"]), int(s["spoken"])) if name == "gemini" else ""
             out.append(f"| {lang} | {name} | {s['tool']} | {s['date']} | {s['caught']} | {s['spoken']} | {s['fallbacks']} | "
-                       f"{s['p50']} | {s['p95']} |")
+                       f"{s['p50']} | {s['p95']} | {bar} |")
     out += ["", "## Conversations that went wrong", ""]
     any_bad = False
     for lang, by in results.items():
@@ -279,4 +303,100 @@ def _write_report(results: dict[str, dict[str, list[dict]]], base: AppContext, r
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
-__all__ = ["run"]
+def _parse_report(text: str) -> tuple[dict[tuple[str, str], list[str]], list[dict]]:
+    """The table rows and the 'went wrong' list of a previous full run (docs/EVALS.md)."""
+    import ast
+    import re
+
+    table = {}
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 9 and cells[0] in NAMES and cells[1] in ("script", "gemini", "lyzr"):
+            table[(cells[0], cells[1])] = cells
+    failed = []
+    for m in re.finditer(r"^- \*\*(\w+) / gemini / (\w+)\*\*: said (\[.*?\]), effects (.*?), ended (\w+)", text, re.M):
+        failed.append({"lang": m[1], "kind": m[2], "turns": ast.literal_eval(m[3]), "effects": m[4], "ended": m[5]})
+    return table, failed
+
+
+def _was_ok(f: dict) -> bool:
+    used = [] if f["effects"] == "none" else [t.strip(" '") for t in f["effects"].strip("[]").split(",")]
+    want = _expected(f["kind"])
+    if f["kind"] == "on_track":
+        return not used and f["ended"] == "on_track"
+    return (want in used) if want else not used
+
+
+def rerun_failing(base: AppContext, *, pace_s: float = 7.0) -> int:
+    """Run again ONLY the conversations the last full run got wrong (stays inside the free daily cap), then rewrite
+    docs/EVALS.md with the merged numbers. The full run is repeated the next day, after the cap resets."""
+    path = Path(__file__).resolve().parents[2] / "docs" / "EVALS.md"
+    before = path.read_text(encoding="utf-8")
+    table, failed = _parse_report(before)
+    if not failed:
+        print("nothing failed in the last full run")
+        return 0
+    import tempfile
+
+    from app.context import build_context
+    from app.seed import seed_demo
+
+    tmp = tempfile.TemporaryDirectory(prefix="hgh-brain-rerun-")
+    s = base.settings.model_copy(update={
+        "database_url": f"sqlite:///{Path(tmp.name) / 'eval.db'}", "storage_dir": Path(tmp.name) / "uploads",
+        "backup_dir": Path(tmp.name) / "backups", "whatsapp_provider": "simulator", "telephony_provider": "browser",
+        "scheduler_enabled": False, "gemini_api_key": None, "lyzr_api_key": None})
+    ctx = build_context(s)
+    seed_demo(ctx)
+    ctx.settings.gemini_api_key = base.settings.gemini_api_key
+    ctx.gemini, ctx.lyzr = base.gemini, base.lyzr
+    requests_before = base.gemini.meter.used() if base.gemini.meter else 0
+    timer = Timed(ctx.gemini, "generate_json", pace_s)
+    policy = BrainPolicy(ctx.gemini, fallback=ScriptedPolicy(), model=ctx.settings.gemini_fast_model)
+    rows = []
+    try:
+        for n, f in enumerate(failed, 1):
+            days = next((c[1] for c in SCENARIOS[f["lang"]][f["kind"]] if isinstance(c, tuple) and c[0] == f["turns"]), None)
+            r = run_conversation(ctx, policy, timer, f["lang"], f["kind"], f["turns"], days, n)
+            r["was_ok"] = _was_ok(f)
+            rows.append(r)
+            print(f"[{f['lang']} rerun] {f['kind']:15} {'ok ' if r['ok'] else 'BAD'} "
+                  f"{'' if r['date_ok'] is None else ('date ok' if r['date_ok'] else 'DATE BAD')}", flush=True)
+    finally:
+        tmp.cleanup()
+    used = (base.gemini.meter.used() - requests_before) if base.gemini.meter else 0
+    path.write_text(before.split("\n## After the fixes")[0].rstrip() + "\n\n" + _after_section(table, rows, used),
+                    encoding="utf-8")
+    print(f"\nGemini requests used by the re-run: {used}. Report: docs/EVALS.md")
+    return 0
+
+
+def _after_section(table: dict, rows: list[dict], used: int) -> str:
+    out = ["## After the fixes: re-run of the conversations that failed", "",
+           f"Only the {len(rows)} conversations above that failed were run again ({used} requests), after: tool arguments "
+           "validated and retried once; a failed model past the first turn hands over to the owner; yes-answers in "
+           "Telugu and Kannada recognised; 503/429/timeout ladder (one retry, then a second model). Everything else is "
+           "carried over from the full run. **The full 80-conversation run is repeated the next day, when the free daily "
+           "cap resets.**", "",
+           "| language | correct tool | correct date | grounding spoken | bar |", "|---|---|---|---|---|"]
+    for lang in NAMES:
+        base = table.get((lang, "gemini"))
+        if not base:
+            continue
+        tool, date_ = _ratio(base[2]), _ratio(base[3])
+        mine = [r for r in rows if r["lang"] == lang]
+        tool_now = tool[0] - sum(r["was_ok"] for r in mine) + sum(r["ok"] for r in mine)
+        # every needs-more-days conversation listed as failed had no correct date before (no proposal, or a wrong one)
+        date_now = date_[0] + sum(bool(r["date_ok"]) for r in mine if r["date_ok"] is not None)
+        spoken = int(base[5]) + sum(r["escaped"] for r in mine)
+        tool_cell, date_cell = (tool_now, tool[1]), (date_now, date_[1])
+        out.append(f"| {lang} | {_pct(*tool_cell)} | {_pct(*date_cell)} | {spoken} | {verdict(tool_cell, date_cell, spoken)} |")
+    out += ["", "Re-run conversations:", ""]
+    for r in rows:
+        out.append(f"- **{r['lang']} / {r['kind']}** {r['turns']}: {'ok' if r['ok'] else 'STILL WRONG'}"
+                   f"{'' if r['date_ok'] is None else (', date ok' if r['date_ok'] else ', DATE WRONG')}; "
+                   f"effects {r['used'] or 'none'}, ended {r['ended']}; model errors {r['errors'][:2]}")
+    return "\n".join(out) + "\n"
+
+
+__all__ = ["rerun_failing", "run"]

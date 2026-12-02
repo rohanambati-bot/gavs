@@ -99,7 +99,7 @@ def _rx(latin: str, native: str) -> re.Pattern[str]:
 
 YES = _rx(r"haan|haa|ha|han|hanji|ji|jee|yes|yeah|yep|ok|okay|theek|thik|bilkul|sahi|ho jayega|ho jaega|ready|"
           r"taiyar|taiyaar|done|sure|mil gaya|mila",
-          r"हाँ|हां|हा|जी|ठीक|बिल्कुल|सही|हो जाएगा|हो जायेगा|तैयार|मिल गया|मिला|అవును|ఔను|సరే|సరైనది|సిద్ధం|తయారు|ಹೌದು|ಸರಿ|ಸಿದ್ಧ")
+          r"हाँ|हां|हा|जी|ठीक|बिल्कुल|सही|हो जाएगा|हो जायेगा|तैयार|मिल गया|मिला|అవును|ఔను|సరే|సరైనద|అలాగే|ఓకే|కరెక్ట్|ఖచ్చితంగా|సిద్ధం|తయారు|ಹೌದು|ಸರಿ|ಆಯ್ತು|ಓಕೆ|ಖಂಡಿತ|ಸಿದ್ಧ")
 NO = _rx(r"nahi|nahin|nai|na|no|nope|mushkil|galat", r"नहीं|नही|ना|मुश्किल|गलत|కాదు|లేదు|వద్దు|ಇಲ್ಲ|ಅಲ್ಲ|ಬೇಡ")
 MORE_TIME = _rx(r"din aur|aur din|lagenge|lagega|lag jayenge|time|der|late|samay|hafta|week|days|more days",
                 r"दिन और|और दिन|लगेंगे|लगेगा|देर|समय|हफ्ता|हफ़्ता|రోజులు|ఆలస్యం|సమయం|ದಿನ|ತಡ|ಸಮಯ")
