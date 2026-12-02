@@ -121,8 +121,9 @@ class SarvamClient:
             raise SpeechUnavailable("transliteration returned nothing")
         return out
 
-    def synthesize(self, text: str, *, language: str = "hi", sample_rate: int = 22050) -> bytes:
-        """Returns WAV bytes."""
+    def synthesize(self, text: str, *, language: str = "hi", sample_rate: int = 22050, pace: float | None = None,
+                   pitch: float | None = None, loudness: float | None = None) -> bytes:
+        """Returns WAV bytes. pace/pitch/loudness are optional delivery settings (used by the intro videos)."""
         if not self.enabled:
             raise SpeechUnavailable("text-to-speech is not configured")
         if self.meter:
@@ -134,6 +135,9 @@ class SarvamClient:
         speaker = getattr(self.s, f"sarvam_tts_speaker_{language}", None) or self.s.sarvam_tts_speaker
         if speaker:
             payload["speaker"] = speaker
+        for name, value in (("pace", pace), ("pitch", pitch), ("loudness", loudness)):
+            if value is not None:
+                payload[name] = value
         try:
             r = self.http.post(f"{self.s.sarvam_base_url}/text-to-speech", headers=self._headers(), json=payload)
         except httpx.HTTPError as exc:

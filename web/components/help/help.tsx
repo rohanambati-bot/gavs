@@ -108,11 +108,15 @@ function useEscape(onEscape: () => void) {
   }, [onEscape]);
 }
 
+/** Languages that have a Full story video yet (the Quick intro exists in all four). */
+const FULL_LANGS: Lang[] = [];
+
 /** The first screen a judge sees. Phone first: language, video, tour button and skip all fit in 375x667 without scrolling. */
 function Welcome({ onClose, onTour, loggedOut }: { onClose: () => void; onTour: () => void; loggedOut: boolean }) {
   const { t, lang, setLang } = useT();
   const [started, setStarted] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [kind, setKind] = useState<"quick" | "full">("quick");
   const player = useRef<HTMLVideoElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   useEscape(onClose);
@@ -131,7 +135,8 @@ function Welcome({ onClose, onTour, loggedOut }: { onClose: () => void; onTour: 
     setFailed(false);
     setLang(l);
   }
-  const src = `/intro/intro-${lang}`;
+  const full = kind === "full" && FULL_LANGS.includes(lang);
+  const src = `/intro/${full ? "full" : "quick"}-${lang}`;
 
   return (
     <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/60 sm:items-center sm:p-6" role="presentation">
@@ -148,7 +153,7 @@ function Welcome({ onClose, onTour, loggedOut }: { onClose: () => void; onTour: 
         </div>
 
         <div className="relative mt-3 aspect-square w-full overflow-hidden rounded-2xl bg-ink">
-          <video ref={player} key={lang} className="size-full object-cover" controls playsInline preload="metadata"
+          <video ref={player} key={src} className="size-full object-cover" controls playsInline preload="metadata"
             poster={`${src}.jpg`} aria-label={t("welcome.play")} onPlay={() => setStarted(true)} onEnded={() => setStarted(false)}
             onError={() => setFailed(true)}>
             <source src={`${src}.mp4`} type="video/mp4" />
@@ -164,6 +169,19 @@ function Welcome({ onClose, onTour, loggedOut }: { onClose: () => void; onTour: 
             </button>
           )}
           {failed && <p role="status" className="absolute inset-x-3 bottom-3 rounded-xl bg-paper p-3 text-center text-sm">{t("welcome.no_video")}</p>}
+        </div>
+
+        <div role="group" aria-label={t("welcome.play")} className="mt-2 grid grid-cols-2 gap-2">
+          {(["quick", "full"] as const).map((k) => {
+            const off = k === "full" && !FULL_LANGS.includes(lang);
+            return (
+              <button key={k} type="button" disabled={off} aria-pressed={full ? k === "full" : k === "quick"}
+                onClick={() => { setKind(k); setStarted(false); setFailed(false); }}
+                className={`h-9 rounded-lg border text-sm font-semibold disabled:opacity-40 ${(full ? k === "full" : k === "quick") ? "border-bahi bg-bahi/10 text-bahi" : "border-line-strong bg-card text-ink"}`}>
+                {t(k === "quick" ? "welcome.quick" : "welcome.full")}
+              </button>
+            );
+          })}
         </div>
 
         <div className="mt-3 grid gap-1">

@@ -27,8 +27,8 @@ test("welcome: language row, square video that waits for a tap, tour button, ski
     await dialog.getByRole("button", { name: l.name, exact: true }).click();
     await expect(dialog.getByRole("button", { name: l.tour })).toBeVisible();
     await expect(dialog.getByRole("button", { name: l.skip })).toBeVisible();
-    await expect(video.locator("source").first()).toHaveAttribute("src", `/intro/intro-${l.code}.mp4`);
-    await expect(video.locator("track")).toHaveAttribute("src", `/intro/intro-${l.code}.vtt`);
+    await expect(video.locator("source").first()).toHaveAttribute("src", `/intro/quick-${l.code}.mp4`);
+    await expect(video.locator("track")).toHaveAttribute("src", `/intro/quick-${l.code}.vtt`);
     await expect(page.locator("html")).toHaveAttribute("lang", l.code);
   }
 });

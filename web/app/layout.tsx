@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { preload } from "react-dom";
 import { Fraunces, Hanken_Grotesk, IBM_Plex_Mono, Noto_Sans_Devanagari, Noto_Sans_Kannada, Noto_Sans_Telugu } from "next/font/google";
 import { HelpProvider } from "@/components/help/help";
 import { Toaster } from "@/components/ui/toast";
@@ -28,6 +29,7 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  preload("/intro/quick-en.jpg", { as: "image" }); // the welcome poster starts loading with the page, not after the scripts
   return (
     <html lang="en" className={`${serif.variable} ${ui.variable} ${deva.variable} ${kannada.variable} ${telugu.variable} ${code.variable} antialiased`}>
       <body className="min-h-dvh">

@@ -27,7 +27,10 @@ export default defineConfig({
     timezoneId: "Asia/Kolkata",
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], channel: "chrome", viewport: { width: 1280, height: 860 } } },
+    { name: "desktop", testIgnore: /intro-phone/, use: { ...devices["Desktop Chrome"], channel: "chrome", viewport: { width: 1280, height: 860 } } },
+    // Phones: Chrome with each phone's size, touch and user agent (the video must play on both).
+    { name: "pixel", testMatch: /intro-phone/, use: { ...devices["Pixel 7"], channel: "chrome" } },
+    { name: "iphone", testMatch: /intro-phone/, use: { ...devices["iPhone 13"], defaultBrowserType: "chromium", channel: "chrome" } },
   ],
   webServer: [
     {
