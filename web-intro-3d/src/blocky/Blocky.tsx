@@ -19,7 +19,7 @@ export type Look = {
   hair: string;
   hairStyle: HairStyle;
   accent: string; // print / hair ties / antenna tips
-  print: "bolt" | "heart" | "ring" | "star" | "bow";
+  print: "bolt" | "heart" | "ring" | "star" | "bow" | "none";
   cheeks: "freckles" | "blush" | "none";
   /** eye size (1 = the family default) */
   eyeScale?: number;
@@ -27,7 +27,7 @@ export type Look = {
   belt?: string;
   cuffs?: string;
   /** accessories (colours): a hat with a band, a shoulder bag, an apron, tiny round glasses, a rocket backpack */
-  acc?: { hat?: [string, string]; bag?: string; apron?: string; glasses?: string; backpack?: [string, string] };
+  acc?: { vest?: [string, string]; hat?: [string, string]; bag?: string; apron?: string; glasses?: string; backpack?: [string, string] };
 };
 /** something held in one hand (kept upright in the world, like the cone) or hugged against the chest */
 export type Held = { side: "L" | "R"; node: React.ReactNode; tilt?: [number, number] };
@@ -219,7 +219,7 @@ const faceTex = (emotion: Emotion, blink: boolean, cheeks: Look["cheeks"], es = 
     }
   });
 
-const printTex = (kind: Look["print"], color: string) =>
+const printTex = (kind: Look["print"], color: string) => 
   canvasTexture(`print|${kind}|${color}`, 512, 512, (g, W) => {
     g.clearRect(0, 0, W, W);
     g.fillStyle = color;
@@ -438,7 +438,7 @@ export const Blocky: React.FC<{ pose: Pose; look: Look; emotion: Emotion; blink?
         {leg("R")}
         <group position={[0, p.bob ?? 0, 0]} rotation={[0, p.twist ?? 0, p.sway ?? 0]}>
         <mesh geometry={rbox(S.torso.w * U, S.torso.h * U, S.torso.d * U, EDGE)} material={shirt} position={[0, (S.torso.h * U) / 2, 0]} castShadow receiveShadow />
-        <mesh geometry={geoOf("printPlane", () => new THREE.PlaneGeometry(1.15 * U, 1.15 * U))} material={print} position={[0, 1.12 * U, (S.torso.d * U) / 2 + DECAL_OFF]} />
+        {look.print === "none" ? null : <mesh geometry={geoOf("printPlane", () => new THREE.PlaneGeometry(1.15 * U, 1.15 * U))} material={print} position={[0, 1.12 * U, (S.torso.d * U) / 2 + DECAL_OFF]} />}
         {arm("L")}
         {arm("R")}
         {chest ? <group position={[0, 1.0 * U, (S.torso.d * U) / 2]}>{chest}</group> : null}
@@ -514,6 +514,13 @@ const BodyAcc: React.FC<{ look: Look }> = ({ look }) => {
             <mesh geometry={rbox(0.38 * U, 0.3 * U, 0.97 * U, 0.06 * U)} material={plastic("#5a3a22", { rough: 0.6 })} position={[0, 0.27 * U, 0]} />
             <mesh geometry={rbox(0.04 * U, 0.12 * U, 0.12 * U, 0.02 * U)} material={plastic("#ffd23a", { rough: 0.25 })} position={[0.2 * U, 0.15 * U, 0]} />
           </group>
+        </>
+      ) : null}
+      {a.vest ? (
+        <>
+          <mesh geometry={rbox(1.96 * U, 1.7 * U, 0.05 * U, 0.03 * U)} material={plastic(a.vest[0], { rough: 0.55 })} position={[0, 1.1 * U, fz + 0.03 * U]} castShadow />
+          <mesh geometry={rbox(0.1 * U, 1.7 * U, 0.03 * U, 0.01 * U)} material={plastic("#f3e6c9", { rough: 0.6 })} position={[0, 1.1 * U, fz + 0.07 * U]} />
+          {[0.5, 1.1, 1.7].map((y) => <mesh key={y} geometry={geoOf("vbtn", () => new THREE.SphereGeometry(0.07 * U, 10, 8))} material={plastic(a.vest![1], { rough: 0.2 })} position={[0.22 * U, y * U, fz + 0.09 * U]} />)}
         </>
       ) : null}
       {a.apron ? (

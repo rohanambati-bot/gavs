@@ -14,5 +14,5 @@ Beats follow docs/INTRO_SCRIPT.md Quick v4. Each beat's length = the longest lan
 | 6 | Works on any phone | E: end card, phone + both characters | TODO |
 
 Framing checks: face >= 0.35 of frame height from edges, subject inside the central 80 %, push-in 7 %/s, roll <= 1 deg. tools/framing_check.ts still targets 1080x1920: to adapt for square before Phase 2.
-Look-dev stills: out/stills/look2A_f020.jpg, look3B_f020.jpg, look3C_f020.jpg.
+Look-dev stills: out/stills/look5A_f020.jpg, look7B_f020.jpg, look5C_f020.jpg; side by side with the current Quick: out/compare/side_A.jpg, side_B3.jpg, side_C.jpg.
 Deadline 4 Dec 2026 23:59; fallback = current Quick videos.
