@@ -72,8 +72,12 @@ def main(argv: list[str]) -> int:
     elif cmd == "helpline-prompts":
         from app.helpline.prompts import PROMPTS, get_audio, static_keys
 
-        made = sum(get_audio(ctx, k, None, lang) is not None for lang in PROMPTS for k in static_keys(lang))
-        print(f"{made} static prompts ready")
+        before = ctx.sarvam.meter.used()
+        todo = [(k, lang) for lang in PROMPTS for k in static_keys(lang)]
+        ready = sum(get_audio(ctx, k, None, lang) is not None for k, lang in todo)
+        after, (day_left, total_left) = ctx.sarvam.meter.used(), ctx.sarvam.meter.left()
+        print(f"{ready}/{len(todo)} static prompts ready; {after[1] - before[1]} characters sent to Sarvam this run "
+              f"({after[1]} in total); left under the caps: {day_left} today, {total_left} in total")
     elif cmd == "lyzr-setup":
         return _lyzr_setup(ctx, force="--force" in args)
     elif cmd == "lyzr-check":

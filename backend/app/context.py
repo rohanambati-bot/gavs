@@ -14,7 +14,7 @@ from app.db import app_settings, init_db, make_engine, write_begin
 from app.integrations.ai import AI
 from app.integrations.gemini import GeminiClient
 from app.integrations.lyzr import LyzrClient
-from app.integrations.sarvam import SarvamClient
+from app.integrations.sarvam import CharMeter, SarvamClient
 from app.integrations.storage import LocalStorage
 from app.integrations.whatsapp import WhatsAppProvider, make_whatsapp
 from app.telephony import make_telephony
@@ -58,7 +58,7 @@ def build_context(settings: Settings, *, engine: Engine | None = None) -> AppCon
         clock=Clock(settings.timezone),
         hub=Hub(),
         whatsapp=make_whatsapp(settings),
-        sarvam=SarvamClient(settings),
+        sarvam=SarvamClient(settings, meter=CharMeter(engine, settings)),
         gemini=gemini,
         storage=LocalStorage(settings.storage_dir, settings.max_upload_bytes),
         lyzr=lyzr,

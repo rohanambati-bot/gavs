@@ -8,10 +8,14 @@ from __future__ import annotations
 import base64
 import logging
 from dataclasses import dataclass
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import httpx
+from sqlalchemy import delete, insert, select
 
 from app.config import Settings
+from app.db import app_settings, write_begin
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +27,41 @@ class SpeechUnavailable(RuntimeError):
     """Raised when speech is not configured or the provider failed; callers fall back gracefully."""
 
 
+class CharMeter:
+    """Characters sent to Sarvam text-to-speech, counted in app_settings: one counter per day, one lifetime."""
+
+    def __init__(self, engine, settings: Settings):
+        self.engine, self.s = engine, settings
+
+    def _keys(self) -> tuple[str, str]:
+        day = datetime.now(ZoneInfo(self.s.timezone)).date().isoformat()
+        return f"sarvam_chars:{day}", "sarvam_chars:total"
+
+    def used(self) -> tuple[int, int]:
+        day_key, total_key = self._keys()
+        with self.engine.connect() as conn:
+            rows = dict(conn.execute(select(app_settings.c.key, app_settings.c.value)
+                                     .where(app_settings.c.key.in_((day_key, total_key)))).all())
+        return int(rows.get(day_key, 0)), int(rows.get(total_key, 0))
+
+    def left(self) -> tuple[int, int]:
+        day, total = self.used()
+        return max(self.s.sarvam_daily_char_cap - day, 0), max(self.s.sarvam_total_char_cap - total, 0)
+
+    def reserve(self, chars: int) -> None:
+        """Count `chars` before the request is sent (a failed request may still be billed); refuse past a cap."""
+        day_key, total_key = self._keys()
+        with write_begin(self.engine) as conn:  # one writer at a time, so two calls cannot both squeeze under
+            rows = dict(conn.execute(select(app_settings.c.key, app_settings.c.value)
+                                     .where(app_settings.c.key.in_((day_key, total_key)))).all())
+            day, total = int(rows.get(day_key, 0)), int(rows.get(total_key, 0))
+            if day + chars > self.s.sarvam_daily_char_cap or total + chars > self.s.sarvam_total_char_cap:
+                raise SpeechUnavailable("text-to-speech spend cap reached")
+            for key, value in ((day_key, day + chars), (total_key, total + chars)):
+                conn.execute(delete(app_settings).where(app_settings.c.key == key))
+                conn.execute(insert(app_settings).values(key=key, value=value))
+
+
 @dataclass
 class Transcript:
     text: str
@@ -30,9 +69,10 @@ class Transcript:
 
 
 class SarvamClient:
-    def __init__(self, settings: Settings, http: httpx.Client | None = None):
+    def __init__(self, settings: Settings, http: httpx.Client | None = None, meter: CharMeter | None = None):
         self.s = settings
         self.http = http or httpx.Client(timeout=settings.sarvam_timeout_s)
+        self.meter = meter  # None = uncapped (tests that build the client directly)
 
     @property
     def enabled(self) -> bool:
@@ -65,6 +105,8 @@ class SarvamClient:
         """Returns WAV bytes."""
         if not self.enabled:
             raise SpeechUnavailable("text-to-speech is not configured")
+        if self.meter:
+            self.meter.reserve(len(text[:1500]))
         payload: dict = {"text": text[:1500], "target_language_code": LANG_CODES.get(language, "hi-IN"),
                          "model": self.s.sarvam_tts_model, "speech_sample_rate": sample_rate}
         if self.s.sarvam_tts_speaker:

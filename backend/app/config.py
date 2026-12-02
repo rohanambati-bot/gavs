@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     sarvam_tts_model: str = "bulbul:v3"
     sarvam_tts_speaker: str | None = None
     sarvam_timeout_s: float = 20.0
+    # Text-to-speech spend caps, counted in the database (characters sent, by day and in total). Past a cap
+    # the app plays cached audio, then falls back to text.
+    sarvam_daily_char_cap: int = 20000
+    sarvam_total_char_cap: int = 25000
 
     # Gemini (reasoning, extraction, vision). A second key is a quota fallback.
     gemini_api_key: str | None = None
