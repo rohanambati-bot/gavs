@@ -93,6 +93,10 @@ class Settings(BaseSettings):
     vobiz_number: str | None = None
     # Secret in the ?k= of the Vobiz answer/hangup URLs (Vobiz signs nothing). Its own random value, 32+ chars.
     vobiz_webhook_token: str | None = None
+    # Budget guards for live calls (None = no limit): most calls Vobiz may ever connect (counted in the
+    # database), and a hard cut-off, in seconds, for every call.
+    vobiz_call_cap: int | None = None
+    call_max_seconds: int | None = None
 
     # Keypad helpline: the PIN pepper is mixed into every PIN hash. Unset = the helpline will not start.
     # Losing it means every karigar must be reset through the owner flow.

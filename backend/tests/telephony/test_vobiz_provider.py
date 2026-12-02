@@ -154,3 +154,31 @@ def test_provider_selection_and_validation(tmp_path):
     assert "VOBIZ_WEBHOOK_TOKEN" in str(e.value) and "short-secret-value" not in str(e.value)
     with pytest.raises(ValidationError):
         make_settings(tmp_path, telephony_provider="plivo")
+
+
+def test_budget_guards_cap_calls_send_a_time_limit_and_keep_billed_seconds(vz_ctx):
+    import httpx
+    import pytest
+
+    from app.db import app_settings
+    from app.telephony.vobiz import VobizError, VobizProvider, record_hangup, reserve_call
+
+    sent = []
+    prov = VobizProvider(httpx.Client(transport=httpx.MockTransport(
+        lambda r: (sent.append(r.content), httpx.Response(200, json={"request_uuid": "u1"}))[1])))
+    vz_ctx.settings.vobiz_call_cap, vz_ctx.settings.call_max_seconds = 2, 180
+    prov.place_call(vz_ctx, call_id="call_a", to_phone="+919800000001")
+    assert b'"time_limit":180' in sent[0].replace(b" ", b"")
+    reserve_call(vz_ctx, "call_a")  # the same id again (a webhook retry) is free
+    reserve_call(vz_ctx, "uuid-in-1")
+    with pytest.raises(VobizError, match="cap"):
+        reserve_call(vz_ctx, "uuid-in-2")  # a third call is refused
+    with pytest.raises(VobizError, match="cap"):
+        prov.place_call(vz_ctx, call_id="call_b", to_phone="+919800000001")
+    assert len(sent) == 1  # and nothing was sent to Vobiz for it
+    record_hangup(vz_ctx, {"CallUUID": "uuid-in-1", "Duration": "61", "BillDuration": "120", "From": "+919800000001"})
+    with vz_ctx.engine.connect() as c:
+        from sqlalchemy import select
+
+        val = c.execute(select(app_settings.c.value).where(app_settings.c.key == "vobiz_call:uuid-in-1")).scalar()
+    assert val == {"Duration": "61", "BillDuration": "120"}  # billed seconds kept, the caller's number is not

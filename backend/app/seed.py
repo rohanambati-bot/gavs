@@ -46,9 +46,10 @@ def wipe(ctx: AppContext) -> None:
         else:
             conn.execute(text("ALTER TABLE events DISABLE TRIGGER USER"))
         for table in reversed(metadata.sorted_tables):
-            # the Sarvam spend counters survive a demo reset, or the reset button would refill the budget
+            # spend counters (Sarvam characters, Vobiz calls) survive a demo reset, or it would refill the budget
             keep = table.name == "app_settings"
-            conn.execute(table.delete().where(~table.c.key.like("sarvam_chars:%")) if keep else table.delete())
+            conn.execute(table.delete().where(~(table.c.key.like("sarvam_chars:%") | table.c.key.like("vobiz_call%")))
+                         if keep else table.delete())
         if conn.dialect.name != "sqlite":
             conn.execute(text("ALTER TABLE events ENABLE TRIGGER USER"))
     install_append_only(ctx.engine)

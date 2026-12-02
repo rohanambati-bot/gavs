@@ -15,7 +15,9 @@ from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape
 
 import httpx
+from sqlalchemy import delete, insert, select
 
+from app.db import app_settings, write_begin
 from app.telephony.base import StreamEvent
 
 if TYPE_CHECKING:
@@ -28,6 +30,35 @@ LANGS = {"hi": "hi-IN", "en": "en-IN"}
 
 class VobizError(RuntimeError):
     """A failed Vobiz request; the text never contains a URL, header or token."""
+
+
+def reserve_call(ctx: AppContext, ident: str) -> None:
+    """Count one call against VOBIZ_CALL_CAP before it connects. The same id counts once (webhook retries are free)."""
+    cap = ctx.settings.vobiz_call_cap
+    if cap is None:
+        return
+    with write_begin(ctx.engine) as conn:  # one writer at a time
+        row = conn.execute(select(app_settings.c.value).where(app_settings.c.key == "vobiz_calls")).first()
+        seen = list(row.value) if row else []
+        if ident in seen:
+            return
+        if len(seen) >= cap:
+            raise VobizError("the Vobiz call cap has been reached")
+        conn.execute(delete(app_settings).where(app_settings.c.key == "vobiz_calls"))
+        conn.execute(insert(app_settings).values(key="vobiz_calls", value=[*seen, ident]))
+
+
+def record_hangup(ctx: AppContext, form: dict) -> None:
+    """Keep what Vobiz says about a finished call (duration and billed seconds) so spend can be checked."""
+    uuid = str(form.get("CallUUID") or "")
+    if not uuid:
+        return
+    keep = {k: str(form[k])[:40] for k in ("Duration", "BillDuration", "HangupCause", "CallStatus", "Direction")
+            if k in form}
+    key = f"vobiz_call:{uuid}"
+    with write_begin(ctx.engine) as conn:
+        conn.execute(delete(app_settings).where(app_settings.c.key == key))
+        conn.execute(insert(app_settings).values(key=key, value=keep))
 
 
 def ref_sig(ctx: AppContext, kind: str, ident: str) -> str:
@@ -74,7 +105,9 @@ class VobizProvider:
         s = ctx.settings
         base = s.public_api_url.rstrip("/")
         q = f"call_id={call_id}&k={s.vobiz_webhook_token}"
-        data = self._call(ctx, "POST", "", (200, 201, 202), json={
+        reserve_call(ctx, call_id)
+        limit = {"time_limit": s.call_max_seconds} if s.call_max_seconds else {}  # Vobiz hangs up after this long
+        data = self._call(ctx, "POST", "", (200, 201, 202), json={**limit,
             "from": s.vobiz_number, "to": to_phone,
             "answer_url": f"{base}/api/telephony/vobiz/answer?{q}", "answer_method": "POST",
             "hangup_url": f"{base}/api/telephony/vobiz/hangup?{q}", "hangup_method": "POST",

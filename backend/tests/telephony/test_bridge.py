@@ -212,3 +212,16 @@ async def test_a_key_press_cuts_off_the_prompt_still_playing():
     await Bridge(SimpleNamespace(), ws, Prov(), session=s, prompt_audio=lambda k, v, lang: b"\xff" * 80000).run()
     assert s.got == ["1"]
     assert {"event": "clearAudio", "streamId": "stream-abc-123"} in ws.sent
+
+
+async def test_a_call_is_hung_up_when_it_hits_the_time_limit():
+    hung = []
+
+    class P(Prov):
+        def hangup(self, ctx, ref):
+            hung.append(ref)
+
+    ctx = SimpleNamespace(settings=SimpleNamespace(call_max_seconds=0.15))
+    s = Session()
+    await Bridge(ctx, WS([fx("start.json")], linger=3.0), P(), session=s).run()  # the caller would stay for 3 s
+    assert hung == [json.loads(fx("start.json"))["start"]["callId"]] and s.hung_up

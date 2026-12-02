@@ -198,8 +198,15 @@ class Bridge:
     async def run(self) -> None:
         queue: asyncio.Queue = asyncio.Queue()
         pump = asyncio.create_task(self._pump(queue))
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        limit = getattr(getattr(self.ctx, "settings", None), "call_max_seconds", None)  # budget guard
         try:
             while True:
+                if limit and loop.time() - started > limit:
+                    log.warning("call hit the %s s limit; hanging up", limit)
+                    await self._hangup()
+                    break
                 try:
                     raw = await asyncio.wait_for(queue.get(), timeout=IDLE_S)
                 except TimeoutError:

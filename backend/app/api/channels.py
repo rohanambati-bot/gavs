@@ -28,7 +28,7 @@ from app.services import jobs as cmd
 from app.services.inbound import handle_inbound
 from app.telephony.bridge import Bridge
 from app.telephony.browser import BrowserProvider
-from app.telephony.vobiz import VobizProvider, parse_ref
+from app.telephony.vobiz import VobizError, VobizProvider, parse_ref, record_hangup, reserve_call
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -297,6 +297,11 @@ async def vobiz_answer(request: Request, call_id: str | None = Query(None), k: s
             log.error("keypad helpline is off: PIN_PEPPER is not set; answering with a hang-up")
         return _xml(vz.hangup_xml())
     try:
+        await asyncio.to_thread(reserve_call, ctx, call_uuid)
+    except VobizError:
+        log.error("vobiz call cap reached; answering with a hang-up")
+        return _xml(vz.hangup_xml())
+    try:
         session = await asyncio.to_thread(_new_session, ctx, caller, call_uuid)
     except HelplineDisabled:
         log.error("keypad helpline is off (HelplineDisabled); answering with a hang-up")
@@ -309,11 +314,12 @@ async def vobiz_answer(request: Request, call_id: str | None = Query(None), k: s
 
 
 @router.post("/telephony/vobiz/hangup")
-async def vobiz_hangup(call_id: str | None = Query(None), k: str | None = Query(None),
+async def vobiz_hangup(request: Request, call_id: str | None = Query(None), k: str | None = Query(None),
                        ctx: AppContext = Depends(get_ctx)):
     vz = _vobiz(ctx)
     if not vz.webhook_ok(ctx, call_id=call_id, token=k):
         raise ApiError(403, "forbidden", "not allowed")
+    await asyncio.to_thread(record_hangup, ctx, await _form(request))
     if call_id:  # inbound keypad calls have no row of their own; the socket closing ends those
         from app.agent.calls import hang_up
 
