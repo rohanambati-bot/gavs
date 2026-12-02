@@ -35,10 +35,18 @@ def clock_at(ctx: AppContext, local: datetime) -> Iterator[None]:
         ctx.clock.set_offset(before)
 
 
+# Settings that describe this installation, not the demo story: a reset keeps them.
+KEEP_SETTINGS = ("lyzr_agents",)
+
+
 def wipe(ctx: AppContext) -> None:
-    """Demo reset only: remove every row, including the append-only events."""
+    """Demo reset only: remove every row, including the append-only events.
+
+    Installation settings (the Lyzr agent ids from `lyzr-setup`) survive, so a reset between judges
+    never switches the AI off."""
     from app.db import install_append_only
 
+    kept = {k: ctx.setting(k) for k in KEEP_SETTINGS if ctx.setting(k) is not None}
     with write_begin(ctx.engine) as conn:
         if conn.dialect.name == "sqlite":
             conn.execute(text("DROP TRIGGER IF EXISTS events_no_update"))
@@ -50,6 +58,8 @@ def wipe(ctx: AppContext) -> None:
         if conn.dialect.name != "sqlite":
             conn.execute(text("ALTER TABLE events ENABLE TRIGGER USER"))
     install_append_only(ctx.engine)
+    for key, value in kept.items():
+        ctx.put_setting(key, value)
 
 
 def _past_job(ctx: AppContext, *, karigar_id: str, issued: datetime, item: str, gross_g: str, wastage: int,

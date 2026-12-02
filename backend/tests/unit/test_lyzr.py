@@ -450,3 +450,14 @@ def test_whatsapp_answer_in_the_wrong_script_is_never_sent(demo_job, app_ctx, ra
     app_ctx.ai = AI(FakeLyzr(["مالك जी आपके संदेश को देखेंगे।"]), FakeGemini(enabled=False))
     out = _ask(app_ctx, RAMESH_PHONE, "haar kab tak dena hai?")
     assert out["result"] == "help"
+
+
+def test_demo_reset_keeps_the_lyzr_agent_ids(seeded):
+    from app.seed import seed_demo, wipe
+
+    seeded.put_setting("lyzr_agents", {"call": "ag_1"})
+    seeded.put_setting("clock_offset_s", 3600)
+    wipe(seeded)
+    seed_demo(seeded)
+    assert seeded.setting("lyzr_agents") == {"call": "ag_1"}
+    assert seeded.setting("clock_offset_s") is None  # demo state still resets
