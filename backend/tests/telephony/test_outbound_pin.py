@@ -153,6 +153,7 @@ def test_the_agent_refuses_to_speak_on_a_keypad_call_until_the_pin_step_has_pass
     with write_begin(ctx.engine) as conn:
         directory.set_call_consent(conn, ctx.clock, ramesh, True)
     ctx.settings.telephony_provider = "vobiz"
+    ctx.settings.vobiz_dial_allowlist = "+99900000014"  # the demo karigar in these tests; nobody else
     cid = agent_calls.place_call(ctx, job_id=demo_job["id"], purpose="due_tomorrow", enforce_hours=False)["call_id"]
     with pytest.raises(agent_calls.CallRefused) as e:
         agent_calls.answer(ctx, cid)

@@ -11,6 +11,8 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
+import re
 from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape
 
@@ -28,8 +30,29 @@ DIGITS = set("0123456789*#ABCD")
 LANGS = {"hi": "hi-IN", "en": "en-IN"}
 
 
+log = logging.getLogger(__name__)
+
+
+def dial_allowed(settings, phone: str | None) -> bool:
+    """Only numbers on VOBIZ_DIAL_ALLOWLIST (comma separated) may be rung: an empty list rings nobody."""
+    want = re.sub(r"\D", "", phone or "")
+    return bool(want) and want in {re.sub(r"\D", "", p) for p in (settings.vobiz_dial_allowlist or "").split(",")
+                                    if re.sub(r"\D", "", p)}
+
+
+def refuse_dial(settings, phone: str | None) -> None:
+    """Log (last four digits only) and raise when a number is not on the allowlist."""
+    if not dial_allowed(settings, phone):
+        log.warning("vobiz call refused: number ending %s is not on VOBIZ_DIAL_ALLOWLIST", (phone or "")[-4:] or "none")
+        raise DialRefused("this number is not on the dial allowlist")
+
+
 class VobizError(RuntimeError):
     """A failed Vobiz request; the text never contains a URL, header or token."""
+
+
+class DialRefused(VobizError):
+    """The number is not on VOBIZ_DIAL_ALLOWLIST: nothing was dialled and nothing was counted against the cap."""
 
 
 def callback_signature_ok(ctx: AppContext, path: str, headers) -> bool:
@@ -125,6 +148,7 @@ class VobizProvider:
     # REST side
     def place_call(self, ctx, *, call_id: str, to_phone: str) -> str | None:
         s = ctx.settings
+        refuse_dial(s, to_phone)  # before anything is counted or sent
         base = s.public_api_url.rstrip("/")
         q = f"call_id={call_id}&k={s.vobiz_webhook_token}"
         reserve_call(ctx, call_id)

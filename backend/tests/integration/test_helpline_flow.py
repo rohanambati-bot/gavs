@@ -79,7 +79,7 @@ def test_full_call_walk_keeps_the_record_valid_and_secret_free(hctx, two_jobs, c
 
     # first time: setup code, new PIN, repeat
     code, _ = pin.issue_setup_code(hctx, DEMO_SHOP_ID, RAMESH)
-    s = make_session(hctx, from_phone="+91 98200 00014", call_ref="call-setup", now=now)
+    s = make_session(hctx, from_phone="+999 00000 014", call_ref="call-setup", now=now)
     first = s.on_start()
     assert keys(first)[:2] == ["lang_greet", "lang_option"] and keys(first).count("lang_option") == 4  # the menu
     press(s, "2")  # Hindi
@@ -90,14 +90,14 @@ def test_full_call_walk_keeps_the_record_valid_and_secret_free(hctx, two_jobs, c
     assert pin.pin_state(hctx, RAMESH) == "set"
 
     # wrong PIN three times: lockout, hang up
-    s = make_session(hctx, from_phone="+91 98200 00014", call_ref="call-wrong", now=now)
+    s = make_session(hctx, from_phone="+999 00000 014", call_ref="call-wrong", now=now)
     again = s.on_start()
     assert "lang_option" not in keys(again) and "lang_hint" in keys(again)  # he chose before: no menu, a hint
     press(s, "1")
     outs = press(s, WRONG) + press(s, WRONG) + press(s, WRONG)
     assert isinstance(outs[-1], Hangup) and "locked" in keys(outs)
     assert pin.pin_state(hctx, RAMESH) == "locked"
-    s = make_session(hctx, from_phone="+91 98200 00014", call_ref="call-locked", now=now)
+    s = make_session(hctx, from_phone="+999 00000 014", call_ref="call-locked", now=now)
     outs = s.on_start()
     assert keys(outs) == ["locked"] and isinstance(outs[-1], Hangup)  # no PIN prompt while locked
 
@@ -106,7 +106,7 @@ def test_full_call_walk_keeps_the_record_valid_and_secret_free(hctx, two_jobs, c
     assert pin.pin_state(hctx, RAMESH) == "set"
 
     # correct PIN, then every menu key
-    s = make_session(hctx, from_phone="+91 98200 00014", call_ref="call-main", now=now)
+    s = make_session(hctx, from_phone="+999 00000 014", call_ref="call-main", now=now)
     s.on_start()
     press(s, "1")
     assert keys(press(s, PIN))[-1] == "menu"
@@ -170,4 +170,4 @@ def test_helpline_refuses_to_start_without_a_pepper(tmp_path):
 
     ctx = build_context(Settings(_env_file=None, **{**make_settings(tmp_path).model_dump(), "pin_pepper": None}))
     with pytest.raises(HelplineDisabled):
-        make_session(ctx, from_phone="+91 98200 00014", call_ref="c", now=ctx.clock.local_now)
+        make_session(ctx, from_phone="+999 00000 014", call_ref="c", now=ctx.clock.local_now)

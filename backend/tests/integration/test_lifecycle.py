@@ -15,7 +15,7 @@ from app.services.inbound import handle_inbound
 from app.services.store import rebuild_job_state
 from tests.conftest import karigar_messages, next_fifth
 
-RAMESH_PHONE = "+919820000014"
+RAMESH_PHONE = "+99900000014"
 
 
 def issue_demo_job(ctx, shop_id, ramesh):
@@ -117,7 +117,7 @@ def test_button_from_another_number_is_ignored(seeded, shop_id, ramesh):
     ctx = seeded
     issue_demo_job(ctx, shop_id, ramesh)
     btn = karigar_messages(ctx, ramesh)[-1]["buttons"][0]["id"]
-    r = handle_inbound(ctx, InboundMessage("+919820000021", "w9", "button", button_id=btn))  # Salim's phone
+    r = handle_inbound(ctx, InboundMessage("+99900000021", "w9", "button", button_id=btn))  # Salim's phone
     assert r["result"] == "not_yours"
 
 

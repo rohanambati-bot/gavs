@@ -26,7 +26,7 @@ from app.services.inbound import handle_inbound
 from tests.conftest import karigar_messages, make_settings
 from tests.unit.test_agent import FakeTools, facts
 
-RAMESH_PHONE = "+919820000014"
+RAMESH_PHONE = "+99900000014"
 
 # ------------------------------------------------------------------ client
 

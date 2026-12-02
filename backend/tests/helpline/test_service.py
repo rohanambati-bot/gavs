@@ -11,7 +11,7 @@ from app.services import jobs as cmd
 from app.services import pin
 from tests.conftest import make_settings
 
-SALIM_PHONE, BAPI_PHONE, OWNER_PHONE = "+91 98200 00021", "+91 98200 00033", "+91 90000 00001"
+SALIM_PHONE, BAPI_PHONE, OWNER_PHONE = "+999 00000 021", "+999 00000 033", "+999 00000 001"
 
 
 @pytest.fixture

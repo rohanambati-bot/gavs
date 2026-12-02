@@ -120,6 +120,7 @@ class Settings(BaseSettings):
     call_brain: Literal["gemini", "lyzr", "script"] = "gemini"
     vobiz_require_signature: bool = True  # false: only the ?k= token checks a callback (if Vobiz sends no signature)
     vobiz_call_cap: int | None = None
+    vobiz_dial_allowlist: str = ""  # comma separated; only these numbers are ever rung (empty = nobody)
     call_max_seconds: int | None = None
 
     # Keypad helpline: the PIN pepper is mixed into every PIN hash. Unset = the helpline will not start.
@@ -133,7 +134,7 @@ class Settings(BaseSettings):
     unconfirmed_reminder_hours: int = 2
     unpaid_nudge_days: int = 3
     scheduler_interval_s: int = 60
-    scheduler_enabled: bool = True
+    scheduler_enabled: bool = False  # the agent rings people by itself when on: set SCHEDULER_ENABLED=true deliberately
 
     rate_limit_per_minute: int = 30
     login_rate_limit_per_minute: int = 10

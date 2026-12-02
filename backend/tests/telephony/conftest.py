@@ -19,6 +19,7 @@ def vz_ctx(app_ctx):
     s = app_ctx.settings
     s.telephony_provider, s.vobiz_auth_id, s.vobiz_auth_token = "vobiz", "VAID", "VTOK"
     s.vobiz_number, s.vobiz_webhook_token, s.pin_pepper = "+918000000000", TOKEN, "pepper"
+    s.vobiz_dial_allowlist = "+99900000014, +999 00000 021, +919820011111, +919800000001"  # test numbers only (HTTP is mocked)
     app_ctx.telephony = VobizProvider()
     return app_ctx
 

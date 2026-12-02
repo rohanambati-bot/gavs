@@ -218,6 +218,7 @@ def keypad_call(ctx, demo_job, ramesh):
     with write_begin(ctx.engine) as conn:
         directory.set_call_consent(conn, ctx.clock, ramesh, True)
     ctx.settings.telephony_provider = "vobiz"
+    ctx.settings.vobiz_dial_allowlist = "+99900000014"  # the demo karigar in these tests; nobody else
     cid = agent_calls.place_call(ctx, job_id=demo_job["id"], purpose="due_tomorrow", enforce_hours=False)["call_id"]
     agent_calls.open_verified(ctx, cid)
     return cid
@@ -359,7 +360,7 @@ def test_key_9_runs_on_the_same_brain_and_opens_in_telugu_or_kannada_not_english
     app_ctx.gemini = Gemini(out(said))
     app_ctx.sarvam = SimpleNamespace(transliterate=lambda text, language: {"te": "రమేష్", "kn": "ರಮೇಶ್"}[language],
                                      enabled=True, meter=None)
-    started = agent_calls.start_inbound(app_ctx, from_phone="+91 98200 00014", transport="vobiz")
+    started = agent_calls.start_inbound(app_ctx, from_phone="+999 00000 014", transport="vobiz")
     opening = started["lines"][0]
     assert greet_word in opening and not re.search("[A-Za-z]{4,}", opening.replace("WhatsApp", ""))  # not the English line
     assert agent_calls._load(app_ctx, started["call_id"])["state"]["policy"] == "brain"

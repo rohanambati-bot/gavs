@@ -100,12 +100,14 @@ def seed_demo(ctx: AppContext, *, passcode: str = DEMO_PASSCODE) -> dict:
     start = datetime.combine(today - timedelta(days=130), datetime.min.time()).replace(hour=11)
     with clock_at(ctx, start - timedelta(days=1)), write_begin(ctx.engine) as conn:
         directory.create_shop(conn, ctx.clock, shop_id=DEMO_SHOP_ID, name="Sharma Jewellers",
-                              name_local="शर्मा ज्वेलर्स", owner_name="Vikas Sharma", owner_phone="+91 90000 00001",
+                              name_local="शर्मा ज्वेलर्स", owner_name="Vikas Sharma", owner_phone="+999 00000 001",
                               language="hi", passcode=passcode, loss_tolerance_mg=20)
+        # Demo numbers are in +999, a country code that does not exist: they can never be dialled, so no real person
+        # is rung by a demo call, a scheduler tick or a test. Real numbers are added by the owner in the app.
         for kid, name, local, phone in (
-            (RAMESH, "Ramesh Soni", "रमेश सोनी", "+91 98200 00014"),
-            (SALIM, "Salim Shaikh", "सलीम शेख", "+91 98200 00021"),
-            (BAPI, "Bapi Karmakar", "बापी कर्मकार", "+91 98200 00033"),
+            (RAMESH, "Ramesh Soni", "रमेश सोनी", "+999 00000 014"),
+            (SALIM, "Salim Shaikh", "सलीम शेख", "+999 00000 021"),
+            (BAPI, "Bapi Karmakar", "बापी कर्मकार", "+999 00000 033"),
         ):
             directory.create_karigar(conn, ctx.clock, ctx.settings, shop_id=DEMO_SHOP_ID, karigar_id=kid, name=name,
                                      name_local=local, phone=phone, language="hi", calls_consent=True)

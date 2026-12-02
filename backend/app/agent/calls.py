@@ -98,9 +98,16 @@ def place_call(ctx: AppContext, *, job_id: str, purpose: str, enforce_hours: boo
     if busy:
         raise CallRefused("line_busy", "a call with this karigar is already in progress")
 
+    transport = ctx.settings.telephony_provider
+    if transport == "vobiz":  # refuse before a call row exists: nothing to clean up, nothing counted
+        from app.telephony.vobiz import DialRefused, refuse_dial
+
+        try:
+            refuse_dial(ctx.settings, k["phone"])
+        except DialRefused as exc:
+            raise CallRefused("not_allowed", "this number is not on the dial allowlist") from exc
     call_id = new_id("call")
     token = call_token(ctx, call_id)
-    transport = ctx.settings.telephony_provider
     with write_begin(ctx.engine) as conn:
         conn.execute(insert(calls).values(
             id=call_id, shop_id=job["shop_id"], job_id=job_id, karigar_id=k["id"], direction="outbound",

@@ -86,7 +86,7 @@ def test_unpaid_settlement_nudges_the_owner_once_a_day(seeded):
     from app.integrations.whatsapp import InboundMessage
     from app.services.inbound import handle_inbound
 
-    r = handle_inbound(ctx, InboundMessage("+919000000001", "w1", "button", button_id=nudge["buttons"][0]["id"]))
+    r = handle_inbound(ctx, InboundMessage("+99900000001", "w1", "button", button_id=nudge["buttons"][0]["id"]))
     assert r["result"] == "paid"
     from app.services.views import karigar_dues
 

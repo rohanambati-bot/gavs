@@ -21,9 +21,11 @@
 - Web files touched this stretch: `web/tests/e2e/helpline.spec.ts`, earlier `web/app/phone/[token]/phone.tsx`, `web/components/karigar/keypad-call.tsx`, `web/playwright.config.ts`.
 - Note: this checkout's `web/node_modules` is a macOS install; run web suites after a fresh `npm ci`.
 
-## 4. Live calls so far (cap 3, used 1)
-- **Call 1 (outbound "due tomorrow", 2 Dec 15:12 IST):** connected, 54 s talk (65 s with ringing), webhook BillDuration 60 s, CDR cost INR 0.38 + streaming INR 0.06 = INR 0.44, `NORMAL_CLEARING`, Sarvam voice (339 chars), Verify ok. Vobiz balance after: INR 25.00 plus INR 49.12 promotional (read-only API: `GET /Account/{id}/balance/INR`, `/cdr/recent`). No proposal: the caller asked for Hindi and never gave a number of days. Two bugs found afterwards and fixed: English "two more days" was never parsed; in Telugu/Kannada a date that could not be recorded was still announced as recorded.
-- Call 2 (inbound keypad) and call 3 (feature phone) not yet run. Latency is not measured yet.
+## 4. Live calls (cap 10; 8 counted, 3 to the test phone that mattered)
+- **Call 1 (2 Dec 15:12):** outbound, connected, INR 0.44. **Call 2 (17:51):** locked out at the PIN (caller was never told it), INR 0.88.
+- **Unplanned (18:00-18:18):** the running scheduler placed 5 calls itself (2 to the seeded Bapi number +91 98200 00033, which the carrier answered "busy"; 3 to the test phone, INR 1.76). Cause: scheduler on by default and a new job due tomorrow. Fixed below.
+- **Call 3 (18:33, job 9, purpose manual):** PIN ok, Gemini brain on all 10 agent turns (p50 1.5 s, max 6.3 s, no errors), proposal 30 Dec saved as pending, Verify ok, INR 1.32. It opened in Telugu because a language had been saved earlier: reset with language hi and clear `lang_chosen:<karigar id>` before recording the Hindi call.
+- Guards added after call 3: `VOBIZ_DIAL_ALLOWLIST` (only listed numbers are ever rung, empty = nobody, refusals logged with the last four digits), seeded numbers are `+999...` (not dialable), `SCHEDULER_ENABLED` defaults to false.
 
 ## 5. Patterns adapted from VachLabs (read-only; paths are in `/run/media/siddi/Usage1/vachlabs-main`, re-implemented, nothing copied)
 - **Silence/dead air:** escalating idle prompts, second one says goodbye and ends, reset on activity (`api/services/workflow/pipecat_engine_callbacks.py:31-62`; 10 s default `api/schemas/workflow_configurations.py:23`). Ours: 10 s, two re-prompts, goodbye; language menu 8 s; the timer starts only after the prompt has finished playing.
@@ -49,7 +51,6 @@
 - **Bridge timers now run on a clock** (`Bridge.run`): they used to run only after a quiet second, so on a provider that streams media every 20 ms the silence timers and the 3 s pause never fired.
 - **Call trace** (`calls.trace`, additive column; `app/agent/trace.py`): ordered steps with timestamps: `prompt` (key, lang, source cached | live_sarvam | fallback_text | browser_tts | unavailable), `phase` (language, identity, pin, menu, agent, goodbye), `pin` (what, result ok/wrong/locked/cleared/silence/mismatch/saved/short/long, tries_left), `brain` per agent turn (via gemini | fallback_model | lyzr | script | owner | opening, ms, reason codes), `outcome`, `hangup`. Whitelisted keys only, so no digit, PIN or setup code can be stored. Owner sees it on `GET /api/jobs/{id}` (each call) and `GET /api/calls/{id}`. Inbound keypad-only calls have no call row, so no trace until key 9 hands over.
 - Prompt clips regenerated for the changed lines: 128 static clips, 2,670 characters this run (8,517 of 25,000 total; 11,483 left today).
-- Call 2 (outbound, 17:51 IST): connected, signature accepted, locked out at the PIN after 3 wrong tries (the caller had not been told the PIN); billed 120 s, INR 0.88. Call 3 uses fresh job 9 (haar 62.4 g 22K 8% due 3 Dec) for the demo karigar.
 
 ## 6. Open issues
 1. Telugu and Kannada wording (prompts, agent script, month and item names) needs a native-speaker check. Agent lines for the inbound AI assistant (key 9) fall back to English in te/kn; the LLM policy (Lyzr) is not configured here.
