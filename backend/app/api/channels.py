@@ -19,7 +19,7 @@ from app.api.deps import ApiError, get_ctx, limit, owner_shop
 from app.api.schemas import SimSendIn
 from app.context import AppContext
 from app.core.realtime import job_topic, karigar_topic, shop_topic
-from app.core.security import verify_meta_signature
+from app.core.security import new_id, verify_meta_signature
 from app.db import messages
 from app.helpline.ports import HelplineDisabled
 from app.integrations.whatsapp import InboundMessage, parse_meta_webhook
@@ -27,6 +27,7 @@ from app.services import directory, notify
 from app.services import jobs as cmd
 from app.services.inbound import handle_inbound
 from app.telephony.bridge import Bridge
+from app.telephony.browser import BrowserProvider
 from app.telephony.vobiz import VobizProvider, parse_ref
 
 log = logging.getLogger(__name__)
@@ -342,6 +343,58 @@ async def vobiz_stream(websocket: WebSocket, ref: str):
         bridge = Bridge(ctx, websocket, ctx.telephony, session=entry[0], prompt_audio=audio, prompt_text=text)
     await websocket.accept()
     await bridge.run()
+
+
+# ----------------------------------------------------- browser keypad helpline (TELEPHONY_PROVIDER=browser)
+
+
+def _helpline_callers(ctx: AppContext, token: str) -> dict:
+    me = _karigar_by_token(ctx, token)
+    if not ctx.settings.demo_mode:
+        return {"demo": False, "callers": [], "me": me["id"]}
+    with ctx.engine.connect() as conn:
+        others = directory.list_karigars(conn, me["shop_id"])
+    return {"demo": True, "me": me["id"], "callers": [
+        {"id": k["id"], "name": directory.display_name(k), "language": k["language"]} for k in others
+        if not k["erased_at"]]}
+
+
+@router.get("/k/{token}/helpline/callers", dependencies=[Depends(limit("sim", 60))])
+def helpline_callers(token: str, ctx: AppContext = Depends(get_ctx)):
+    """Demo only: whom the browser phone may call the helpline as (the picker). Empty outside demo mode."""
+    return _helpline_callers(ctx, token)
+
+
+@router.websocket("/telephony/browser/helpline")
+async def browser_helpline(websocket: WebSocket, token: str = Query(""), as_: str | None = Query(None, alias="as")):
+    ctx: AppContext = websocket.app.state.ctx
+    if ctx.settings.telephony_provider != "browser":
+        await websocket.close(code=4403)
+        return
+    try:
+        who = await asyncio.to_thread(_karigar_by_token, ctx, token)
+        if as_ and as_ != who["id"]:  # "call as another karigar" exists in demo mode only, within the same shop
+            allowed = {c["id"] for c in (await asyncio.to_thread(_helpline_callers, ctx, token))["callers"]}
+            if as_ not in allowed:
+                raise ApiError(403, "forbidden", "not allowed")
+            who = await asyncio.to_thread(lambda: _karigar_row(ctx, as_))
+    except ApiError:
+        await websocket.close(code=4403)
+        return
+    try:
+        session = await asyncio.to_thread(_new_session, ctx, who["phone"] or "", new_id("browser"))
+    except HelplineDisabled:
+        log.error("keypad helpline is off: PIN_PEPPER is not set")
+        await websocket.close(code=4503)
+        return
+    audio, text = _helpline_hooks(ctx)
+    await websocket.accept()
+    await Bridge(ctx, websocket, BrowserProvider(), session=session, prompt_audio=audio, prompt_text=text).run()
+
+
+def _karigar_row(ctx: AppContext, karigar_id: str) -> dict:
+    with ctx.engine.connect() as conn:
+        return directory.get_karigar(conn, karigar_id)
 
 
 __all__ = ["notify"]

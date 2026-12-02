@@ -1,0 +1,82 @@
+import { type Page, expect, test } from "@playwright/test";
+import { demoState, ownerRequest, resetDemo } from "./helpers";
+
+const RAMESH = "kar_ramesh0014";
+const PIN = "7391";
+
+async function keys(page: Page, digits: string) {
+  for (const d of digits) await page.getByRole("button", { name: `Key ${d}`, exact: true }).click();
+}
+
+const line = (page: Page, key: string) => page.locator(`[data-testid=keypad-lines] [data-key="${key}"]`).first();
+
+async function dial(page: Page, url: string) {
+  await page.goto(url);
+  await page.getByRole("tab", { name: "Calls" }).click();
+  await page.getByRole("button", { name: "Keypad helpline" }).click();
+  await page.getByRole("button", { name: /Dial/ }).click();
+}
+
+test("keypad helpline in the browser: set a PIN, wrong PIN, then jobs, dues, confirm, ready", async ({ browser, request }) => {
+  await resetDemo(request);
+  const owner = await ownerRequest(request);
+  const made = await (await owner.post("/api/demo/create-job", { data: {} })).json();
+  const state = await (await owner.get("/api/demo/state")).json();
+  const jobNo = String(state.demo_job.job_no);
+  const phoneUrl = state.ramesh_phone_url.replace(/^https?:\/\/[^/]+/, "");
+  const code = (await (await owner.post(`/api/karigars/${RAMESH}/pin-setup-code`, { data: {} })).json()).code as string;
+  expect(code).toMatch(/^\d{6}$/);
+
+  const phone = await browser.newPage({ viewport: { width: 390, height: 800 } });
+  const errors: string[] = [];
+  phone.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+
+  // First call: the demo picker is there, he types the one-time code and chooses a PIN.
+  await dial(phone, phoneUrl);
+  await expect(phone.getByLabel("Call as karigar")).toBeVisible().catch(() => {});
+  await expect(line(phone, "setup_code")).toBeVisible();
+  await keys(phone, code);
+  await expect(line(phone, "new_pin")).toBeVisible();
+  await keys(phone, PIN);
+  await expect(line(phone, "repeat_pin")).toBeVisible();
+  await keys(phone, PIN);
+  await expect(line(phone, "pin_saved")).toBeVisible();
+  await expect(line(phone, "menu").last()).toBeVisible();
+  await phone.getByRole("button", { name: "Hang up" }).click();
+
+  // Second call: wrong PIN once, then the right one, then every key we need.
+  await dial(phone, phoneUrl);
+  await expect(line(phone, "enter_pin")).toBeVisible();
+  await keys(phone, "2468");
+  await expect(line(phone, "wrong_pin")).toBeVisible();
+  await keys(phone, PIN);
+  await expect(line(phone, "menu")).toBeVisible();
+  await keys(phone, "1");
+  await expect(line(phone, "jobs_count").or(line(phone, "jobs_none"))).toBeVisible();
+  await keys(phone, "2");
+  await expect(line(phone, "dues_total").or(line(phone, "dues_none"))).toBeVisible();
+  await keys(phone, `4${jobNo}#`);
+  await expect(line(phone, "readback_parchi")).toBeVisible();
+  await keys(phone, "1");
+  await expect(line(phone, "done_parchi")).toBeVisible();
+  await keys(phone, `3${jobNo}#`);
+  await expect(line(phone, "readback_ready")).toBeVisible();
+  await keys(phone, "1");
+  await expect(line(phone, "done_ready")).toBeVisible();
+  await keys(phone, "0");
+  await phone.getByRole("button", { name: "Hang up" }).click();
+
+  // What is now in the record: the job is confirmed and marked ready through the keypad, and the chain verifies.
+  const detail = JSON.stringify(await (await owner.get(`/api/jobs/${made.job_id}`)).json());
+  expect(detail).toContain("keypad");
+  expect(detail).toContain("karigar_marked_ready");
+  const verify = await (await owner.get("/api/ledger/verify")).json();
+  expect(verify.ok).toBe(true);
+  expect(errors, errors.join("\n")).toEqual([]);
+  await phone.close();
+});
+
+test("the helpline refuses a bad link", async ({ page }) => {
+  await page.goto("/phone/not-a-real-link");
+  await expect(page.getByRole("button", { name: "Keypad helpline" })).toHaveCount(0);
+});

@@ -117,10 +117,15 @@ class Bridge:
     async def _say(self, out: Say) -> None:
         lang = getattr(self.session, "lang", "hi")
         audio = await asyncio.to_thread(self.prompt_audio, out.key, out.vars, lang) if self.prompt_audio else None
+        text = await asyncio.to_thread(self.prompt_text, out.key, out.vars, lang) if self.prompt_text else None
+        caption = getattr(self.provider, "caption_frame", None)  # only the browser phone shows captions
+        if caption:
+            await self.ws.send_text(caption(out.key, text or "", bool(audio)))
         if audio:
             await self._send_ulaw(audio)
             return
-        text = await asyncio.to_thread(self.prompt_text, out.key, out.vars, lang) if self.prompt_text else None
+        if caption:
+            return  # the page speaks the caption itself
         try:
             if not text or not self.call_ref:
                 raise RuntimeError("no text fallback")

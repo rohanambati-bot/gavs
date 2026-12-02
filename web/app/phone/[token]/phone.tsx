@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { CallScreen } from "@/components/karigar/call-screen";
+import { KeypadCall } from "@/components/karigar/keypad-call";
 import { WaThread } from "@/components/karigar/wa-thread";
 import { api, errorText, fetcher } from "@/lib/api";
 import { useLive } from "@/lib/live";
@@ -60,6 +61,7 @@ export function PhoneScreen() {
   const [active, setActive] = useState<Active | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [unlocked, setUnlocked] = useState(false);
+  const [keypad, setKeypad] = useState(false);
   const candidate = pushed ?? polled?.ringing ?? null;
   const ring = candidate && !done.has(candidate.call_id) ? candidate : null;
   const finish = (id: string) => setDone((d) => new Set(d).add(id));
@@ -130,6 +132,7 @@ export function PhoneScreen() {
               <p className="font-display text-xl font-semibold">Call the shop’s ledger line</p>
               <p className="text-sm text-muted">Ask “mera kitna paisa baaki hai?” and hear the same number the shop’s book shows.</p>
               <button onClick={callLine} className="h-12 rounded-full bg-ok px-6 font-semibold text-white shadow-lift">Call now</button>
+              <button onClick={() => setKeypad(true)} className="h-12 rounded-full border border-line px-6 font-semibold">Keypad helpline</button>
               {notice && <p className="text-sm text-bad">{notice}</p>}
             </div>
           )}
@@ -151,6 +154,11 @@ export function PhoneScreen() {
               <button onClick={() => { setActive({ ...ring, caller: shopName }); finish(ring.call_id); }} aria-label="Answer"
                 className="flex size-18 items-center justify-center rounded-full bg-[#2f9e5b] shadow-lift animate-pulse-soft"><Phone className="size-8" aria-hidden /></button>
             </div>
+          </div>
+        )}
+        {keypad && (
+          <div className="absolute inset-0 z-30">
+            <KeypadCall token={token} caller={shopName} onEnded={() => { setKeypad(false); setTab("wa"); mutate(); }} />
           </div>
         )}
         {active && (

@@ -49,6 +49,7 @@ export default defineConfig({
         SARVAM_API_KEY: "",
         GEMINI_API_KEY: "",
         LYZR_API_KEY: "",
+        PIN_PEPPER: "e2e-pin-pepper-not-a-secret-0123456789",
       },
     },
     {
