@@ -90,17 +90,17 @@ Spoken characters: **371**
 ## English: Full story
 
 1. `000-010 s` Gold goes to a karigar, a gold worker, on trust. [p] Nothing is written down, or only a **paper slip**.
-2. `010-022 s` Picture a karigar who handles about ₹61.5 lakh of gold a month. A 1% gap is **₹61,565**: nearly **four times his monthly pay**. [p] And **nobody can prove anything.**
+2. `010-022 s` Picture a karigar who handles about 500 grams of gold a month, about ₹61.5 lakh. A 1% gap is 5 grams: **₹61,565**. That is nearly **four times his monthly pay** of about ₹16,000. [p] And **nobody can prove anything.**
 3. `022-030 s` This is **Har Gram Hisab**. [p] Every gram accounted for.
 4. `030-044 s` Many karigars have only a **keypad phone**. No app. No website. [p] So **they just call, or the AI calls them**, in their own language. They type a PIN, and hear their jobs and due dates.
-5. `044-058 s` The jeweller just **speaks**: "Ramesh ko baasath dashamlav chaar gram, bais carat, aath percent wastage." The receipt **fills itself**. [p] The karigar confirms, and **both sides hold the same record**. No new app for the karigar.
+5. `044-058 s` The jeweller just **speaks**: "Ramesh ko baasath dashamlav chaar gram, bais carat, aath percent wastage." The form **fills itself**, and he checks it before it is issued. [p] The karigar confirms, and **both sides hold the same record**. No new app for the karigar.
 6. `058-072 s` He needs two more days. He says so on the call, [p] and the owner's screen **updates while the call is still on**. The AI proposes. **The owner decides.**
 7. `072-084 s` Before a job is due, an **automatic reminder call** goes out. [p] Two missed calls become a WhatsApp message.
 8. `084-096 s` When the piece returns, the loss is checked **the same day**: 1.620 grams over the agreed wastage, **₹19,947**. [p] A question, **not an accusation.**
 9. `096-108 s` Every call, every change, joins a **record nobody can quietly change**. Change one old entry… [p] and Verify **points straight to it**.
-10. `108-118 s` **Har Gram Hisab.** [p] Works on any phone. Take the tour, and try it yourself.
+10. `108-118 s` **Har Gram Hisab.** [p] Works on any phone. Try the demo below.
 
-Spoken characters: **1254**
+Spoken characters: **1324**
 
 ## Kannada (ಕನ್ನಡ): Quick intro
 
@@ -142,17 +142,17 @@ Spoken characters: **422**
 ## Hindi (हिंदी): Full story
 
 1. `000-010 s` सोने का काम करने वाले कारीगर को सोना भरोसे पर दिया जाता है। [p] कहीं कुछ लिखा नहीं जाता, या बस एक **कागज़ की पर्ची**।
-2. `010-022 s` सोचिए एक कारीगर महीने में क़रीब ₹61.5 लाख का सोना सँभालता है। एक प्रतिशत का फ़र्क यानी **₹61,565**, उसकी महीने की कमाई का **लगभग चार गुना**। [p] और **कोई कुछ साबित नहीं कर सकता।**
+2. `010-022 s` सोचिए एक कारीगर महीने में क़रीब 500 ग्राम, यानी ₹61.5 लाख का सोना सँभालता है। एक प्रतिशत यानी 5 ग्राम का फ़र्क **₹61,565** है। यह उसकी क़रीब ₹16,000 की महीने की कमाई का **लगभग चार गुना** है। [p] और **कोई कुछ साबित नहीं कर सकता।**
 3. `022-030 s` यह है **हर ग्राम हिसाब**। [p] हर ग्राम का हिसाब।
 4. `030-044 s` बहुत से कारीगरों के पास सिर्फ़ **कीपैड वाला फ़ोन** होता है। न ऐप, न वेबसाइट। [p] इसलिए **वे बस फ़ोन करते हैं, या एआई सहायक उन्हें फ़ोन करता है**, उनकी अपनी भाषा में। वे पिन डालते हैं, और अपने काम और तारीख़ें सुनते हैं।
-5. `044-058 s` जौहरी बस **बोलता है**: "रमेश को बासठ दशमलव चार ग्राम, बाईस कैरेट, आठ प्रतिशत वेस्टेज।" रसीद **अपने आप भर जाती है**। [p] कारीगर पुष्टि करता है, और **दोनों के पास एक ही रिकॉर्ड** होता है। कारीगर के लिए कोई नया ऐप नहीं।
+5. `044-058 s` जौहरी बस **बोलता है**: "रमेश को बासठ दशमलव चार ग्राम, बाईस कैरेट, आठ प्रतिशत वेस्टेज।" फ़ॉर्म **अपने आप भर जाता है**, और जारी करने से पहले वह उसे जाँचता है। [p] कारीगर पुष्टि करता है, और **दोनों के पास एक ही रिकॉर्ड** होता है। कारीगर के लिए कोई नया ऐप नहीं।
 6. `058-072 s` उसे दो दिन और चाहिए। वह कॉल पर यही कहता है, [p] और मालिक की स्क्रीन **कॉल चलते-चलते ही बदल जाती है**। एआई सुझाता है। **मालिक तय करता है।**
 7. `072-084 s` काम की तारीख़ से पहले **अपने आप रिमाइंडर कॉल** जाती है। [p] दो कॉल छूट जाएँ, तो व्हाट्सऐप संदेश चला जाता है।
 8. `084-096 s` जब सामान लौटता है, नुक़सान **उसी दिन** जाँच लिया जाता है: तय वेस्टेज से 1.620 ग्राम ज़्यादा, **₹19,947**। [p] एक सवाल, **इल्ज़ाम नहीं।**
 9. `096-108 s` हर कॉल, हर बदलाव ऐसे **रिकॉर्ड में जुड़ता है जिसे कोई चुपके से नहीं बदल सकता**। कोई पुरानी एंट्री बदलिए… [p] और जाँच **सीधे उसी पर उँगली रखती है।**
-10. `108-118 s` **हर ग्राम हिसाब।** [p] हर फ़ोन पर चलता है। टूर लीजिए, और खुद आज़माइए।
+10. `108-118 s` **हर ग्राम हिसाब।** [p] हर फ़ोन पर चलता है। डेमो नीचे आज़माइए।
 
-Spoken characters: **1261**
+Spoken characters: **1344**
 
 ## Telugu (తెలుగు): Quick intro
 
