@@ -31,7 +31,7 @@ def wav(path: Path) -> np.ndarray:
 
 
 def chunks(text: str) -> list[str]:
-    parts = [p.strip() for p in re.findall(r"[^.।!?]+[.।!?]?", text) if p.strip()]
+    parts = [p.strip() for p in re.split(r"(?<=[.।!?])\s+", text) if p.strip()]
     out: list[str] = []
     for p in parts:  # keep a chunk to about 70 characters
         if out and len(out[-1]) + len(p) < 46:

@@ -97,7 +97,7 @@ Spoken characters: **371**
 6. `058-072 s` He needs two more days. He says so on the call, [p] and the owner's screen **updates while the call is still on**. The AI proposes. **The owner decides.**
 7. `072-084 s` Before a job is due, an **automatic reminder call** goes out. [p] Two missed calls become a WhatsApp message.
 8. `084-096 s` When the piece returns, the loss is checked **the same day**: 1.620 grams over the agreed wastage, **₹19,947**. [p] A question, **not an accusation.**
-9. `096-108 s` Every call, every change, joins a **record nobody can quietly change**. Change one old entry… [p] and Verify **points straight to it**.
+9. `096-108 s` Every call, every change, joins a **record nobody can quietly change**. Change one old entry… [p] and Verify **points straight to it**. Every receipt carries its own code.
 10. `108-118 s` **Har Gram Hisab.** [p] Works on any phone. Try the demo below.
 
 Spoken characters: **1324**
@@ -149,7 +149,7 @@ Spoken characters: **422**
 6. `058-072 s` उसे दो दिन और चाहिए। वह कॉल पर यही कहता है, [p] और मालिक की स्क्रीन **कॉल चलते-चलते ही बदल जाती है**। एआई सुझाता है। **मालिक तय करता है।**
 7. `072-084 s` काम की तारीख़ से पहले **अपने आप रिमाइंडर कॉल** जाती है। [p] दो कॉल छूट जाएँ, तो व्हाट्सऐप संदेश चला जाता है।
 8. `084-096 s` जब सामान लौटता है, नुक़सान **उसी दिन** जाँच लिया जाता है: तय वेस्टेज से 1.620 ग्राम ज़्यादा, **₹19,947**। [p] एक सवाल, **इल्ज़ाम नहीं।**
-9. `096-108 s` हर कॉल, हर बदलाव ऐसे **रिकॉर्ड में जुड़ता है जिसे कोई चुपके से नहीं बदल सकता**। कोई पुरानी एंट्री बदलिए… [p] और जाँच **सीधे उसी पर उँगली रखती है।**
+9. `096-108 s` हर कॉल, हर बदलाव ऐसे **रिकॉर्ड में जुड़ता है जिसे कोई चुपके से नहीं बदल सकता**। कोई पुरानी एंट्री बदलिए… [p] और जाँच **सीधे उसी पर उँगली रखती है।** हर रसीद का अपना कोड होता है।
 10. `108-118 s` **हर ग्राम हिसाब।** [p] हर फ़ोन पर चलता है। डेमो नीचे आज़माइए।
 
 Spoken characters: **1344**

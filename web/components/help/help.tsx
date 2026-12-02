@@ -110,7 +110,7 @@ function useEscape(onEscape: () => void) {
 }
 
 /** Languages that have a Full story video yet (the Quick intro exists in all four). */
-const FULL_LANGS: Lang[] = [];
+const FULL_LANGS: Lang[] = ["en", "hi"];
 
 /** The first screen a judge sees. Phone first: language, video, tour button and skip all fit in 375x667 without scrolling. */
 function Welcome({ onClose, onTour, loggedOut }: { onClose: () => void; onTour: () => void; loggedOut: boolean }) {
