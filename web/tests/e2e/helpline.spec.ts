@@ -14,6 +14,9 @@ async function dial(page: Page, url: string) {
   await page.goto(url);
   await page.getByRole("tab", { name: "Calls" }).click();
   await page.getByRole("button", { name: "Keypad helpline" }).click();
+  const picker = page.getByLabel("Call as karigar");
+  await expect(picker).toBeVisible(); // demo mode: choose which seeded karigar is calling
+  await picker.selectOption(RAMESH);
   await page.getByRole("button", { name: /Dial/ }).click();
 }
 
@@ -33,7 +36,6 @@ test("keypad helpline in the browser: set a PIN, wrong PIN, then jobs, dues, con
 
   // First call: the demo picker is there, he types the one-time code and chooses a PIN.
   await dial(phone, phoneUrl);
-  await expect(phone.getByLabel("Call as karigar")).toBeVisible().catch(() => {});
   await expect(line(phone, "setup_code")).toBeVisible();
   await keys(phone, code);
   await expect(line(phone, "new_pin")).toBeVisible();
