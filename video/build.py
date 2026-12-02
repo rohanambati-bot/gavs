@@ -181,7 +181,7 @@ def compose(lang, rows, start, dur, total, e1, e3, e5, caps) -> str:
     s0 = start[0]
     J, K = 290, 800
     base = 800
-    svg = (art.person("jw", J, base, "skin", "red", "cream", tie="red") + art.person("kr", K, base, "skin2", "white", "blue") +
+    svg = (art.person("jw", J, base, "skin", "red", "cream", tie="red") + art.person("kr", K, base, "skin2", "none", "blue") +
            '<rect x="0" y="705" width="1080" height="400" fill="url(#c-wood)"/><rect x="0" y="705" width="1080" height="16" fill="#fff" opacity=".35"/>' +
            '<g id="nk">' + art.necklace("nkb", 490, 640) + "</g>" + art.slip("sl", 560, 560, 130, 160, scribble=True) +
            art.bubble("bb1", 70, 150, 270, 190, "left", inner='<path d="M110 250 q20 -40 40 0 t40 0 t40 0 t40 0" stroke="#8e1c17" stroke-width="9" fill="none" stroke-linecap="round" transform="translate(0 -10)"/><path d="M118 300 q18 -30 36 0 t36 0 t36 0" stroke="#8e1c17" stroke-width="8" fill="none" stroke-linecap="round"/>') +
@@ -223,7 +223,7 @@ def compose(lang, rows, start, dur, total, e1, e3, e5, caps) -> str:
     kx, ky = 470, 560
     keys = [(0, 0), (1, 1), (2, 2), (0, 2)]
     kpos = lambda r, c: (kx - 130 + 58 + c * 72, ky - 235 + 170 + r * 66)
-    s3 = (art.keypad_phone("kp", kx, ky) + art.person("kb", 880, 800, "skin2", "white", "blue") +
+    s3 = (art.keypad_phone("kp", kx, ky) + art.person("kb", 880, 800, "skin2", "none", "blue") +
           f'<g id="ai">{art.ball(200, 300, 74, 74, "red")}<text x="200" y="322" text-anchor="middle" font-family="SubLatin" font-size="62" fill="#e9c46a">AI</text>'
           '<path id="rg1" d="M300 250 q40 50 0 100" stroke="#d4a437" stroke-width="10" fill="none" stroke-linecap="round"/><path id="rg2" d="M330 220 q64 80 0 160" stroke="#d4a437" stroke-width="10" fill="none" stroke-linecap="round"/></g>' +
           art.bubble("hb", 680, 180, 300, 130, "right", inner=f'<text x="830" y="270" text-anchor="middle" font-family="SubKn, SubTe, SubDeva, SubLatin, sans-serif" font-size="58" fill="#3d322b" font-weight="700">{HELLO[lang]}</text>') +
@@ -242,13 +242,13 @@ def compose(lang, rows, start, dur, total, e1, e3, e5, caps) -> str:
     tw("#hb", {"opacity": 0, "scale": .6, "svgOrigin": "830 310"}, {"opacity": 1, "scale": 1, "svgOrigin": "830 310"}, a + 1.3, .45, "back.out(1.6)")
     # ---- S4: more time, live
     a = start[3]
-    s4 = (art.person("k4", 230, 800, "skin2", "white", "blue") +
+    s4 = (art.person("k4", 230, 800, "skin2", "none", "blue") +
           art.bubble("b4", 120, 160, 270, 150, "left", inner='<rect x="150" y="190" width="86" height="80" rx="14" fill="#f3e6c9"/><rect x="150" y="190" width="86" height="24" rx="12" fill="#8e1c17"/><text x="193" y="258" text-anchor="middle" font-family="SubLatin" font-size="38" fill="#3d322b" font-weight="700">+2</text><circle cx="300" cy="235" r="18" fill="#37a05a"/>') +
           "".join(f'<rect id="w{i}" x="{330 + i * 22}" y="{470 - 18}" width="12" height="36" rx="6" fill="#37a05a"/>' for i in range(5)) +
           art.laptop("lp", 770, 560) +
-          '<g id="cd" opacity="0">' + art.block(640, 440, 260, 130, 20, "paper", f="soft-s") +
+          '<g id="cd" opacity="0"><g transform="translate(0 -160)">' + art.block(640, 440, 260, 130, 20, "paper", f="soft-s") +
           '<rect x="662" y="462" width="70" height="64" rx="12" fill="#f3e6c9"/><rect x="662" y="462" width="70" height="20" rx="10" fill="#8e1c17"/><text x="697" y="514" text-anchor="middle" font-family="SubLatin" font-size="30" fill="#3d322b" font-weight="700">+2</text>'
-          '<path d="M748 494 h50" stroke="#a97b25" stroke-width="8" stroke-linecap="round"/><circle cx="858" cy="494" r="22" fill="#37a05a"/></g>'
+          '<path d="M748 494 h50" stroke="#a97b25" stroke-width="8" stroke-linecap="round"/><circle cx="858" cy="494" r="22" fill="#37a05a"/></g></g>'
           '<circle id="sig" cx="400" cy="235" r="14" fill="#d4a437" opacity="0"/><circle id="lv" cx="900" cy="400" r="14" fill="#d33a2f"/>')
     scenes.append((3, dur[3], s4))
     st("#b4, #cd", {"opacity": 0}, a)
@@ -260,6 +260,7 @@ def compose(lang, rows, start, dur, total, e1, e3, e5, caps) -> str:
     tw("#sig", {"opacity": 1, "x": 0, "y": 0}, {"opacity": 1, "x": 340, "y": 160}, t_sig, .8, "power1.inOut")
     tw("#sig", {"opacity": 1}, {"opacity": 0}, t_sig + .8, .1)
     tw("#cd", {"opacity": 0, "y": 30}, {"opacity": 1, "y": 0}, t_sig + .8, .45, "back.out(1.4)")
+    tw("#lp-lit", {"opacity": 0}, {"opacity": 1}, t_sig + .8, .3)
     T.append(f'tl.fromTo("#lv", {{scale: 1, svgOrigin: "900 400"}}, {{scale: 1.7, svgOrigin: "900 400", duration: .4, yoyo: true, repeat: {int(dur[3] / .4)}}}, {a + .2:.2f});')
     # ---- S5: tamper-evident
     a = start[4]

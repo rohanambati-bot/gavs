@@ -93,7 +93,7 @@ def compose(lang, rows, start, dur, total, caps) -> str:
     pop = lambda sel, cx, cy, at, du=.4: tw(sel, {"opacity": 0, "scale": .6, "svgOrigin": f"{cx} {cy}"}, {"opacity": 1, "scale": 1, "svgOrigin": f"{cx} {cy}"}, at, du, "back.out(1.6)")
     # 1 problem
     a, J, K, base = start[0], 290, 800, 800
-    S.append((0, art.person("jw", J, base, "skin", "red", "cream", tie="red") + art.person("kr", K, base, "skin2", "white", "blue") +
+    S.append((0, art.person("jw", J, base, "skin", "red", "cream", tie="red") + art.person("kr", K, base, "skin2", "none", "blue") +
               '<rect x="0" y="705" width="1080" height="400" fill="url(#c-wood)"/><rect x="0" y="705" width="1080" height="16" fill="#fff" opacity=".35"/>' +
               '<g id="nk">' + art.necklace("nkb", 490, 640) + "</g>" + art.slip("sl", 560, 560, 130, 160, scribble=True)))
     tw("#jw, #kr", {"opacity": 0, "y": 40}, {"opacity": 1, "y": 0}, a + .05, .6); tw("#nk", {"opacity": 0}, {"opacity": 1}, a + .3, .4); st("#sl", {"opacity": 0}, a)
@@ -138,14 +138,15 @@ def compose(lang, rows, start, dur, total, caps) -> str:
     tw("#tt6", {"opacity": 0, "scale": 0, "svgOrigin": "800 800"}, {"opacity": 1, "scale": 1, "svgOrigin": "800 800"}, a + d5 * .72, .35, "back.out(2)")
     # 6 date change live
     a, d6 = start[5], dur[5]
-    S.append((5, art.person("k4", 230, 800, "skin2", "white", "blue") + art.bubble("b4", 120, 160, 270, 150, "left", inner='<rect x="150" y="190" width="86" height="80" rx="14" fill="#f3e6c9"/><rect x="150" y="190" width="86" height="24" rx="12" fill="#8e1c17"/>' + txt(193, 258, "+2", 38) + '<circle cx="300" cy="235" r="18" fill="#37a05a"/>') +
+    S.append((5, art.person("k4", 230, 800, "skin2", "none", "blue") + art.bubble("b4", 120, 160, 270, 150, "left", inner='<rect x="150" y="190" width="86" height="80" rx="14" fill="#f3e6c9"/><rect x="150" y="190" width="86" height="24" rx="12" fill="#8e1c17"/>' + txt(193, 258, "+2", 38) + '<circle cx="300" cy="235" r="18" fill="#37a05a"/>') +
               "".join(f'<rect id="w{i}" x="{330 + i * 22}" y="452" width="12" height="36" rx="6" fill="#37a05a"/>' for i in range(5)) + art.laptop("lp", 770, 560) +
-              '<g id="cd" opacity="0">' + art.block(640, 440, 260, 130, 20, "paper") + '<rect x="662" y="462" width="70" height="64" rx="12" fill="#f3e6c9"/><rect x="662" y="462" width="70" height="20" rx="10" fill="#8e1c17"/>' + txt(697, 514, "+2", 30) + '<path d="M748 494 h50" stroke="#a97b25" stroke-width="8" stroke-linecap="round"/><circle cx="858" cy="494" r="22" fill="#37a05a"/></g><circle id="sig" cx="400" cy="235" r="14" fill="#d4a437" opacity="0"/><circle id="lv" cx="900" cy="400" r="14" fill="#d33a2f"/>'))
+              '<g id="cd" opacity="0"><g transform="translate(0 -160)">' + art.block(640, 440, 260, 130, 20, "paper") + '<rect x="662" y="462" width="70" height="64" rx="12" fill="#f3e6c9"/><rect x="662" y="462" width="70" height="20" rx="10" fill="#8e1c17"/>' + txt(697, 514, "+2", 30) + '<path d="M748 494 h50" stroke="#a97b25" stroke-width="8" stroke-linecap="round"/><circle cx="858" cy="494" r="22" fill="#37a05a"/></g></g><circle id="sig" cx="400" cy="235" r="14" fill="#d4a437" opacity="0"/><circle id="lv" cx="900" cy="400" r="14" fill="#d33a2f"/>'))
     st("#b4, #cd", {"opacity": 0}, a); tw("#k4, #lp", {"opacity": 0, "y": 40}, {"opacity": 1, "y": 0}, a + .1, .55); pop("#b4", 200, 310, a + .9)
     for i in range(5): T.append(f'tl.fromTo("#w{i}", {{scaleY: .3, svgOrigin: "{336 + i * 22} 470"}}, {{scaleY: 1.5, svgOrigin: "{336 + i * 22} 470", duration: .3, yoyo: true, repeat: {int(d6 / .3)}}}, {a + .3 + i * .06:.2f});')
     ts_ = a + d6 * .45
     tw("#sig", {"opacity": 1, "x": 0, "y": 0}, {"opacity": 1, "x": 340, "y": 160}, ts_, .8, "power1.inOut"); tw("#sig", {"opacity": 1}, {"opacity": 0}, ts_ + .8, .1)
     tw("#cd", {"opacity": 0, "y": 30}, {"opacity": 1, "y": 0}, ts_ + .8, .45, "back.out(1.4)")
+    tw("#lp-lit", {"opacity": 0}, {"opacity": 1}, ts_ + .8, .3)
     T.append(f'tl.fromTo("#lv", {{scale: 1, svgOrigin: "900 400"}}, {{scale: 1.7, svgOrigin: "900 400", duration: .4, yoyo: true, repeat: {int(d6 / .4)}}}, {a + .2:.2f});')
     # 7 reminder call, with the honest caption
     a = start[6]

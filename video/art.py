@@ -108,10 +108,18 @@ def phone(pid, cx, cy, w=300, h=520):
 
 
 def laptop(pid, cx, cy):
+    """Screen with 3 big rows (gold icon + bar). `{pid}-lit` is the middle row lit green as "just updated", with a call icon; it starts hidden."""
     out = [block(cx - 220, cy - 150, 440, 270, 24, "dark", f="soft"), block(cx - 200, cy - 132, 400, 234, 14, "cream", f=None),
            block(cx - 270, cy + 118, 540, 34, 16, "grey", f="soft-s")]
+    ry = lambda i: cy - 120 + i * 72
     for i in range(3):
-        out.append(f'<rect x="{cx - 180}" y="{cy - 112 + i * 34}" width="{250 - i * 30}" height="14" rx="7" fill="#d9ccb0"/>')
+        out.append(f'<rect x="{cx - 188}" y="{ry(i)}" width="376" height="60" rx="14" fill="#f1e6cc"/><circle cx="{cx - 156}" cy="{ry(i) + 30}" r="19" fill="#d4a437"/>'
+                   f'<rect x="{cx - 120}" y="{ry(i) + 20}" width="{210 - i * 40}" height="20" rx="10" fill="#bcae8c"/>')
+    y = ry(1)
+    out.append(f'<g id="{pid}-lit" opacity="0"><rect x="{cx - 188}" y="{y}" width="376" height="60" rx="14" fill="#ffe9a0" stroke="#37a05a" stroke-width="4"/>'
+               f'<circle cx="{cx - 156}" cy="{y + 30}" r="19" fill="#d4a437"/><rect x="{cx - 120}" y="{y + 20}" width="170" height="20" rx="10" fill="#37a05a"/>'
+               f'<circle cx="{cx + 146}" cy="{y + 30}" r="24" fill="#37a05a"/>'
+               f'<path d="M{cx + 135} {y + 21} q-4 0 -4 5 q2 14 16 18 q5 1 5 -4 l-1 -4 l-6 -2 l-3 3 q-6 -2 -8 -8 l3 -3 l-2 -6 z" fill="#fff"/></g>')
     return f'<g id="{pid}">{"".join(out)}</g>'
 
 
