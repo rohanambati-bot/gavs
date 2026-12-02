@@ -1,29 +1,44 @@
 """The demo's earlier jobs get the same receipt codes on every fresh database, so the one shown in the intro video
-(D9AB-2F97, Ramesh's first confirmation) can be typed into /check by a judge."""
+(8070-BF3D, Ramesh's first confirmation) can be typed into /check by a judge. Due dates stay relative to the real date."""
 from __future__ import annotations
+
+from datetime import datetime
 
 from sqlalchemy import select
 
 from app.config import Settings
 from app.context import build_context
-from app.db import events
+from app.db import events, jobs
 from app.domain.units import receipt_code
 from app.seed import seed_demo
+from app.services import ledger
 
-INTRO_VIDEO_CODE = "D9AB-2F97"
+INTRO_VIDEO_CODE = "8070-BF3D"
 
 
-def _codes(tmp_path, name: str) -> list[str]:
+def _seeded(tmp_path, name: str, day: str | None = None):
     s = Settings(_env_file=None, database_url=f"sqlite:///{tmp_path}/{name}.db", app_env="dev", demo_mode=True,
                  secret_key="x" * 40, sarvam_api_key="", gemini_api_key="", scheduler_enabled=False,
                  storage_dir=str(tmp_path), backup_dir=str(tmp_path))
     ctx = build_context(s)
+    if day:  # pretend it is that day (10:00 local) while seeding
+        ctx.clock.set_offset(ctx.clock.offset_to_reach(datetime.fromisoformat(f"{day}T10:00:00")))
     seed_demo(ctx)
     with ctx.engine.connect() as conn:
-        return [receipt_code(r.hash) for r in conn.execute(select(events.c.hash).order_by(events.c.created_at, events.c.seq))]
+        codes = [receipt_code(r.hash) for r in conn.execute(select(events.c.hash).order_by(events.c.created_at, events.c.seq))]
+    return ctx, codes
 
 
-def test_earlier_demo_receipts_are_the_same_on_every_fresh_database(tmp_path):
-    a, b = _codes(tmp_path, "a"), _codes(tmp_path, "b")
-    assert INTRO_VIDEO_CODE in a
-    assert a[:30] == b[:30]  # the fixed-date history; today-relative jobs come after it
+def test_the_intro_receipt_is_found_by_the_public_check_on_a_fresh_seed(tmp_path):
+    ctx, _ = _seeded(tmp_path, "a")
+    res = ledger.check_receipt_code(ctx, INTRO_VIDEO_CODE)
+    assert res["matches"] and res["matches"][0]["intact"] is True
+
+
+def test_the_receipt_is_the_same_whatever_day_the_demo_is_seeded_and_open_jobs_stay_in_the_future(tmp_path):
+    for day in ("2026-12-13", "2026-12-20", "2026-12-27"):
+        ctx, codes = _seeded(tmp_path, day, day)
+        assert INTRO_VIDEO_CODE in codes
+        with ctx.engine.connect() as conn:
+            open_due = [r.state["due_date"][:10] for r in conn.execute(select(jobs.c.state)) if r.state["closed_seq"] is None]
+        assert open_due and all(d > day for d in open_due), (day, open_due)

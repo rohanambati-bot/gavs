@@ -101,6 +101,7 @@ def seed_demo(ctx: AppContext, *, passcode: str = DEMO_PASSCODE) -> dict:
     import hashlib
     import secrets
 
+    today = ctx.clock.today()  # the real current date, read before the clock is frozen
     n = iter(range(10**9))
     real_hex, real_url = secrets.token_hex, secrets.token_urlsafe
     secrets.token_hex = lambda k=16: hashlib.sha256(f"seed-id-{next(n)}".encode()).hexdigest()[: 2 * k]
@@ -115,15 +116,14 @@ def seed_demo(ctx: AppContext, *, passcode: str = DEMO_PASSCODE) -> dict:
         (t if t.tzinfo else t.replace(tzinfo=clock.tz)).astimezone(UTC) - frozen).total_seconds()
     real_offset = clock.offset_s
     try:
-        return _seed_demo(ctx, passcode=passcode)
+        return _seed_demo(ctx, passcode=passcode, today=today)
     finally:
         del clock.now, clock.offset_to_reach
         clock.set_offset(real_offset)
         secrets.token_hex, secrets.token_urlsafe = real_hex, real_url
 
 
-def _seed_demo(ctx: AppContext, *, passcode: str) -> dict:
-    today = ctx.clock.today()
+def _seed_demo(ctx: AppContext, *, passcode: str, today: date) -> dict:
     start = datetime(2026, 7, 25, 11, 0)  # fixed: the earlier jobs keep the same hashes whatever day the demo is seeded
     with clock_at(ctx, start - timedelta(days=1)), write_begin(ctx.engine) as conn:
         directory.create_shop(conn, ctx.clock, shop_id=DEMO_SHOP_ID, name="Sharma Jewellers",
@@ -139,8 +139,8 @@ def _seed_demo(ctx: AppContext, *, passcode: str) -> dict:
             directory.create_karigar(conn, ctx.clock, ctx.settings, shop_id=DEMO_SHOP_ID, karigar_id=kid, name=name,
                                      name_local=local, phone=phone, language="hi", calls_consent=True)
         # Historical rates are simulated; the 17 Nov 2026 IBJA rates match the deck (slide 6).
-        for days_ago, r22 in ((131, "11650"), (100, "11820"), (70, "11990"), (40, "12150")):
-            day = (today - timedelta(days=days_ago)).isoformat()
+        for days_after, r22 in ((-1, "11650"), (30, "11820"), (60, "11990"), (90, "12150")):  # from the fixed start
+            day = (start.date() + timedelta(days=days_after)).isoformat()
             directory.set_rate(conn, ctx.clock, shop_id=DEMO_SHOP_ID, day=day, karat=22,
                                paise_per_g=rupees_to_paise(r22), source="Simulated")
         directory.set_rate(conn, ctx.clock, shop_id=DEMO_SHOP_ID, day="2026-11-17", karat=22,
