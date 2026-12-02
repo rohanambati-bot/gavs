@@ -84,6 +84,9 @@ class _Backend:
     def pin_state(self, karigar_id: str):
         return pin.pin_state(self.ctx, karigar_id)
 
+    def pin_tries_left(self, karigar_id: str) -> int:
+        return pin.tries_left(self.ctx, karigar_id)
+
     def redeem_setup_code(self, karigar_id: str, code: str, call_ref: str):
         return pin.redeem_setup_code(self.ctx, karigar_id, code, call_ref=call_ref)
 

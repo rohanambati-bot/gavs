@@ -142,6 +142,7 @@ calls = Table(
     Column("attempt_date", String(10), nullable=False),
     Column("transcript", JSON, nullable=False, default=list),
     Column("state", JSON),  # dialogue state, so any transport can resume the call
+    Column("trace", JSON),  # ordered steps with timestamps (app/agent/trace.py): never a digit, PIN or code
     Column("summary", Text),
     Column("outcome", JSON),
     Column("audio_url", String(300)),
@@ -300,6 +301,7 @@ def init_db(engine: Engine) -> None:
     metadata.create_all(engine)
     _add_missing_columns(engine, karigars, ("pin_hash", "pin_salt", "pin_set_at", "failed_pin_attempts",
                                             "locked_until"))
+    _add_missing_columns(engine, calls, ("trace",))
     install_append_only(engine)
 
 

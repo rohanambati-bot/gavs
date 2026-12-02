@@ -127,3 +127,16 @@ def test_startup_warns_when_the_backup_model_is_the_same_as_the_one_in_use_or_mi
     assert any("empty" in w for w in make_settings(tmp_path, gemini_api_key="k" * 12,
                                                     gemini_fallback_model=None).gemini_ladder_warnings())
     assert make_settings(tmp_path, gemini_api_key=None).gemini_ladder_warnings() == []  # Gemini off: nothing to warn about
+
+
+def test_the_client_remembers_which_model_answered_for_the_call_trace(tmp_path):
+    g, _, _ = client(tmp_path, [200, 503, 200, 503, 503, 200], gemini_fallback_model="m-light")
+    g.reset_paths()
+    g.generate_json("p", {}, model="m-fast")
+    assert g.paths() == ["primary"]
+    g.reset_paths()
+    g.generate_json("p", {}, model="m-fast")
+    assert g.paths() == ["retry"]
+    g.reset_paths()
+    g.generate_json("p", {}, model="m-fast")
+    assert g.paths() == ["fallback_model"]

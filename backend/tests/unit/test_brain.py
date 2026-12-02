@@ -398,3 +398,62 @@ def test_a_tool_call_without_its_date_is_rejected_then_retried_once_with_the_rea
     r = p.respond(state(), facts(), "yes", tools)
     assert tools.calls == [("propose_due_date", {"date": "2026-12-05", "reason": "two days"})]  # the bad call never ran
     assert "needs args.date, args.reason" in g.requests[1][0] and r.end[0] == "new_date_proposed"
+
+
+# ------------------------------------------------------------- which model answered, for the call trace
+
+
+def test_the_turn_records_gemini_and_how_long_it_took():
+    p, _ = policy(out("Wonderful, thank you.", end="on_track"))
+    st = state()
+    p.respond(st, facts(), "yes", Tools())
+    assert st["turn_info"]["via"] == "gemini" and st["turn_info"]["ms"] >= 0 and st["turn_info"]["errors"] == []
+
+
+def test_a_turn_answered_by_the_backup_model_says_so():
+    class Backup(Gemini):
+        def __init__(self, *a):
+            super().__init__(*a)
+            self.p = []
+
+        def reset_paths(self):
+            self.p = []
+
+        def paths(self):
+            return ["fallback_model"]
+
+    st = state()
+    BrainPolicy(Backup(out("Wonderful, thank you.", end="on_track")), fallback=Next()).respond(st, facts(), "yes", Tools())
+    assert st["turn_info"]["via"] == "fallback_model"
+
+
+def test_when_gemini_fails_the_next_policy_is_named_with_the_reason_code():
+    st = state()
+    BrainPolicy(Gemini(LLMUnavailable("Gemini unavailable (overloaded_503)")), fallback=Next()).respond(
+        st, facts(), "yes", Tools())
+    assert st["turn_info"]["via"] == "script" and st["turn_info"]["errors"] == ["Gemini unavailable (overloaded_503)"]
+
+
+def test_when_gemini_fails_and_lyzr_is_next_the_turn_is_traced_as_lyzr():
+    from app.agent.policy import Reply
+
+    class FakeLyzrPolicy(LyzrPolicy):
+        def __init__(self):
+            pass
+
+        def respond(self, st, f, text, tools):
+            return Reply(["lyzr says hi"])
+
+    st = state()
+    r = BrainPolicy(Gemini(LLMUnavailable("timed out")), fallback=FakeLyzrPolicy()).respond(st, facts(), "yes", Tools())
+    assert r.lines == ["lyzr says hi"] and st["turn_info"]["via"] == "lyzr"
+
+
+def test_the_handover_to_the_owner_is_traced_as_owner():
+    g = Gemini(out("Alright, so the new date is 5 December. Is that right?"), LLMUnavailable("Gemini unavailable (quota_429)"))
+    p = BrainPolicy(g, fallback=ScriptedPolicy())
+    st, tools = state(), Tools()
+    tools.request_callback = lambda: None
+    p.respond(st, facts(), "I need two more days", tools)
+    p.respond(st, facts(), "yes", tools)
+    assert st["turn_info"]["via"] == "owner" and st["turn_info"]["errors"] == ["Gemini unavailable (quota_429)"]

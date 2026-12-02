@@ -42,11 +42,11 @@ test("keypad helpline in the browser: set a PIN, wrong PIN, then jobs, dues, con
   await expect(line(phone, "confirm_identity")).toBeVisible();
   await keys(phone, "1"); // yes, that is me
   await expect(line(phone, "setup_code")).toBeVisible();
-  await keys(phone, code);
+  await keys(phone, `${code}#`); // the prompt asks for the number and then the hash key
   await expect(line(phone, "new_pin")).toBeVisible();
-  await keys(phone, PIN);
+  await keys(phone, `${PIN}#`);
   await expect(line(phone, "repeat_pin")).toBeVisible();
-  await keys(phone, PIN);
+  await keys(phone, `${PIN}#`);
   await expect(line(phone, "pin_saved")).toBeVisible();
   await expect(line(phone, "menu").last()).toBeVisible();
   await phone.getByRole("button", { name: "Hang up" }).click();
@@ -57,9 +57,9 @@ test("keypad helpline in the browser: set a PIN, wrong PIN, then jobs, dues, con
   await expect(line(phone, "lang_option")).toHaveCount(0);
   await keys(phone, "1");
   await expect(line(phone, "enter_pin")).toBeVisible();
-  await keys(phone, "2468");
-  await expect(line(phone, "wrong_pin")).toBeVisible();
-  await keys(phone, PIN);
+  await keys(phone, "2468#");
+  await expect(line(phone, "wrong_pin_2")).toBeVisible(); // and how many tries are left
+  await keys(phone, `${PIN}#`);
   await expect(line(phone, "menu")).toBeVisible();
   await keys(phone, "1");
   await expect(line(phone, "jobs_count").or(line(phone, "jobs_none"))).toBeVisible();

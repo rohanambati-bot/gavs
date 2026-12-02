@@ -84,6 +84,13 @@ def pin_state(ctx: AppContext, karigar_id: str) -> Literal["unset", "set", "lock
     return "set" if k["pin_hash"] else "unset"
 
 
+def tries_left(ctx: AppContext, karigar_id: str) -> int:
+    """Tries left in this lock window, from the persisted counter (shared by the PIN and the setup code)."""
+    with ctx.engine.connect() as conn:
+        k = _row(conn, karigar_id)
+    return max(MAX_TRIES - int(k["failed_pin_attempts"] or 0), 0)
+
+
 def locked_until(ctx: AppContext, karigar_id: str) -> datetime | None:
     with ctx.engine.connect() as conn:
         k = _row(conn, karigar_id)

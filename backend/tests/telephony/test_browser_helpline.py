@@ -43,10 +43,10 @@ def test_walk_wrong_pin_then_right_pin_then_menu_keys(phone):
         ws.send_json(dtmf("2"))  # language: Hindi
         ws.send_json(dtmf("1"))  # yes, that is me
         assert captions(ws, "enter_pin")
-        for d in "2468":
+        for d in "2468#":
             ws.send_json(dtmf(d))
-        assert captions(ws, "wrong_pin")[-1] == "wrong_pin"
-        for d in "7391":
+        assert captions(ws, "wrong_pin_2")[-1] == "wrong_pin_2"
+        for d in "7391#":
             ws.send_json(dtmf(d))
         assert "menu" in captions(ws, "menu")
         ws.send_json(dtmf("1"))

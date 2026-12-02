@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.helpline.machine import HelplineSession
+from app.helpline.machine import ENTRY_LENGTH, HelplineSession
 from app.helpline.ports import DuesInfo, HandOff, Hangup, JobInfo, KarigarInfo, Say
 
 PIN, CODE = "4827", "193746"
@@ -46,6 +46,9 @@ class FakeBackend:
 
     def pin_state(self, k):
         return self.state
+
+    def pin_tries_left(self, k):
+        return self.wrong_left
 
     def redeem_setup_code(self, k, code, call_ref):
         self.calls.append(("redeem",))
@@ -105,8 +108,10 @@ class Driver:
             self.out = list(self.s.on_digit("1"))
 
     def press(self, digits: str):
+        """Digits typed on the keypad. A PIN or setup code is ended with # (what the prompt asks for)."""
         got = []
-        for d in digits:
+        ending = self.s.state in ENTRY_LENGTH and digits.isdigit()
+        for d in digits + ("#" if ending else ""):
             got += self.s.on_digit(d)
         self.out += got
         return got

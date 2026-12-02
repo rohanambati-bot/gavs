@@ -314,3 +314,23 @@ async def test_keypad_call_listens_only_while_the_language_menu_is_open(monkeypa
     await Bridge(ctx, WS([fx("start.json"), *loud(20), *loud(40, on=False), *loud(20), *loud(40, on=False)]), Prov(),
                  session=s).run()
     assert heard == [("lang", None), "Telugu"]  # one utterance listened to, language not fixed; the second was dropped
+
+
+class SlowWS(WS):
+    """A provider that sends a media frame every few milliseconds, so the line is never quiet for a whole second."""
+
+    async def receive_text(self):
+        import asyncio
+
+        await asyncio.sleep(0.004)
+        return await super().receive_text()
+
+
+async def test_the_silence_and_pause_timers_run_even_when_media_frames_never_stop():
+    """Found while building the PIN rules: waiting for a quiet second meant the timers never ran on a live call."""
+    s = Session()
+    s.ticks = 0
+    s.on_idle = lambda: setattr(s, "ticks", s.ticks + 1) or []
+    ws = SlowWS([fx("start.json"), *loud(60, on=False)], linger=0.0)
+    await Bridge(ctx_with_speech(), ws, Prov(), session=s, prompt_audio=lambda k, v, lang: b"\xff" * 160).run()
+    assert s.ticks >= 3  # 60 frames x 4 ms = 0.25 s of continuous media, ticks every 0.02 s

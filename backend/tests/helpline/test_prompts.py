@@ -73,6 +73,7 @@ def test_cache_second_request_skips_tts(tmp_path):
     first = prompts.get_audio(ctx, "dues_none", {}, "en")
     assert first and len(first) == 160 and ulaw_to_pcm16(first)
     assert prompts.get_audio(ctx, "dues_none", {}, "en") == first
+    assert first.source == "live_sarvam" and prompts.get_audio(ctx, "dues_none", {}, "en").source == "cached"  # for the trace
     assert len(ctx.sarvam.calls) == 1 and ctx.sarvam.calls[0][2] == 8000
     assert (tmp_path / "helpline_prompts").is_dir()
 

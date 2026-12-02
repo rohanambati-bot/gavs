@@ -12,13 +12,14 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from app.agent import script as S
-from app.agent.policy import GOALS, Facts, Reply, ScriptedPolicy
+from app.agent.policy import GOALS, Facts, LyzrPolicy, Reply, ScriptedPolicy
 from app.agent.tools import DECLARATIONS, OUTCOMES, ToolBox, ToolError
 from app.domain.grounding import grounded
 from app.domain.job import Status
@@ -190,14 +191,23 @@ class BrainPolicy:
         st["history"] = [{"who": "agent", "text": " ".join(reply.lines)}]
         return reply
 
+    def _info(self, st: dict, via: str, started: float, errors: list[str] | None = None) -> None:
+        """What answered this turn, for the call trace: gemini | fallback_model | lyzr | script | owner."""
+        st["turn_info"] = {"via": via, "ms": int((time.monotonic() - started) * 1000), "errors": errors or []}
+
     def respond(self, st: dict, f: Facts, text: str, tools: ToolBox) -> Reply:
+        started = time.monotonic()
         if st.get("degraded"):  # the fallback already gave up on its model: stay on the script
             return self.fallback.respond(st, f, text, tools)
         history: list[dict] = st.setdefault("history", [])
         mark = len(history)
         history.append({"who": "karigar", "text": text})
+        getattr(self.client, "reset_paths", lambda: None)()
         try:
-            return self._turn(st, f, tools, history, text)
+            reply = self._turn(st, f, tools, history, text)
+            paths = getattr(self.client, "paths", lambda: [])()
+            self._info(st, "fallback_model" if "fallback_model" in paths else "gemini", started)
+            return reply
         except LLMUnavailable as exc:
             log.warning("call %s: gemini turn failed (%s); next in the chain", tools.call_id, exc)
             earlier = sum(1 for h in history[:mark] if h["who"] == "karigar")
@@ -209,8 +219,12 @@ class BrainPolicy:
                 # misread a bare "yes". Past the first turn it hands over to the owner instead of guessing.
                 tools.request_callback()
                 note = "The assistant could not continue; the owner is asked to call back."
+                self._info(st, "owner", started, [st["brain_errors"][-1]])
                 return Reply([S.line(f.lang, "callback")], ("callback_requested", note))
-            return self.fallback.respond(st, f, text, tools)
+            reply = self.fallback.respond(st, f, text, tools)
+            self._info(st, "lyzr" if isinstance(self.fallback, LyzrPolicy) else "script", started,
+                       [st["brain_errors"][-1]])
+            return reply
 
     def _turn(self, st: dict, f: Facts, tools: ToolBox, history: list[dict], heard: str) -> Reply:
         corpus = st.get("corpus", "") + " " + heard

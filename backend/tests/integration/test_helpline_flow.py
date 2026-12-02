@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app.config import Settings
 from app.context import build_context
 from app.db import calls, events, jobs, messages
+from app.helpline.machine import ENTRY_LENGTH
 from app.helpline.ports import HandOff, Hangup, Say
 from app.helpline.service import make_session
 from app.seed import DEMO_SHOP_ID, RAMESH, seed_demo
@@ -31,8 +32,9 @@ def keys(outs):
 
 
 def press(session, digits: str):
+    """Digits typed on the keypad; a PIN or setup code is ended with # (what the prompt asks for)."""
     out = []
-    for d in digits:
+    for d in digits + ("#" if session.state in ENTRY_LENGTH and digits.isdigit() else ""):
         out += session.on_digit(d)
     return out
 

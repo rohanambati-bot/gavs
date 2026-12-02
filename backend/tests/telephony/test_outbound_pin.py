@@ -19,7 +19,7 @@ from tests.helpline.conftest import PIN, FakeBackend
 from tests.telephony.conftest import fx
 from tests.telephony.test_bridge import WS, Prov, dtmf, loud
 
-PRE_PIN_PROMPTS = {"lang_greet", "lang_option", "lang_hint", "confirm_identity", "enter_pin", "wrong_pin", "locked",
+PRE_PIN_PROMPTS = {"lang_greet", "lang_option", "lang_hint", "confirm_identity", "enter_pin", "wrong_pin_2", "wrong_pin_1", "locked",
                    "pin_not_set", "wrong_person", "goodbye"}  # none of these says anything about a job
 JOB_WORDS = ("62.4", "హారం", "Necklace", "haar", "3 డిసెంబర్", "due tomorrow", "grams")
 
@@ -76,7 +76,7 @@ class Run:
 
 
 def pin_keys(pin=PIN):
-    return [dtmf(d) for d in pin]
+    return [dtmf(d) for d in pin + "#"]  # the prompt asks for the PIN and then the hash key
 
 
 async def test_the_whole_order_menu_name_pin_then_details(monkeypatch):
@@ -106,7 +106,7 @@ async def test_no_job_detail_is_spoken_before_the_pin_is_right(monkeypatch):
 async def test_three_wrong_pins_lock_the_line_and_hang_up_without_speaking_of_jobs(monkeypatch):
     r = await Run(monkeypatch, ws_msgs=[dtmf("1"), *pin_keys("1111"), *pin_keys("2222"), *pin_keys("3333")]).go()
     prompts = [e[1] for e in r.log if e[0] == "prompt"]
-    assert prompts.count("wrong_pin") == 2 and prompts[-1] == "locked"
+    assert prompts.count("wrong_pin_2") == 1 and prompts.count("wrong_pin_1") == 1 and prompts[-1] == "locked"
     assert r.hung and ("verified",) not in r.log
 
 

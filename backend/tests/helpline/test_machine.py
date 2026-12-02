@@ -27,9 +27,9 @@ def test_locked_says_locked_before_any_prompt():
 def test_wrong_pin_three_times_locks_and_right_pin_signs_in():
     d = Driver()
     d.press("0000")
-    assert d.out[-2].key == "wrong_pin" and d.out[-2].vars == {"left": 2}
+    assert d.out[-2].key == "wrong_pin_2"  # tries left, from the persisted counter
     d.press("0000")
-    assert d.out[-2].vars == {"left": 1}
+    assert d.out[-2].key == "wrong_pin_1"
     out = d.press("0000")
     assert d.keys(out) == ["locked", "Hangup"]
     assert d.b.writes() == []
@@ -71,7 +71,7 @@ def test_setup_mismatch_loops_then_hangs_up():
 
 def test_bad_setup_code_counts_toward_lockout():
     d = Driver(state="unset")
-    assert d.keys(d.press("000000")) == ["wrong_code", "setup_code"]
+    assert d.keys(d.press("000000")) == ["wrong_code_2", "setup_code"]
     d.press("000000")
     assert d.keys(d.press("000000")) == ["locked", "Hangup"]
 
@@ -190,27 +190,27 @@ def test_key_9_hands_off_and_ignores_later_digits(menu_driver):
 
 
 # 16
-def test_idle_reprompts_twice_then_goodbye(drive):
-    d = drive()
+def test_idle_reprompts_twice_then_goodbye(menu_driver):
+    d = menu_driver
     d.clock.tick(9)
     assert d.s.on_idle() == []
     d.clock.tick(1)
-    assert d.keys(d.s.on_idle()) == ["enter_pin"]
+    assert d.keys(d.s.on_idle()) == ["menu"]
     d.clock.tick(10)
-    assert d.keys(d.s.on_idle()) == ["enter_pin"]
+    assert d.keys(d.s.on_idle()) == ["menu"]
     d.clock.tick(10)
     assert d.keys(d.s.on_idle()) == ["goodbye", "Hangup"]
 
 
-def test_timer_resets_on_every_key(drive):
-    d = drive()
+def test_timer_resets_on_every_key(menu_driver):
+    d = menu_driver
     d.clock.tick(9)
-    d.press("1")
+    d.press("0")
     d.clock.tick(9)
     assert d.s.on_idle() == []
     d.clock.tick(1)
-    assert d.keys(d.s.on_idle()) == ["enter_pin"]
-    d.press("2")  # a key also restores the two re-prompts
+    assert d.keys(d.s.on_idle()) == ["menu"]
+    d.press("0")  # a key also restores the two re-prompts
     for _ in range(2):
         d.clock.tick(10)
         assert not hung(d.s.on_idle())
@@ -263,7 +263,7 @@ def test_silence_timer_runs_from_the_end_of_the_prompt(drive):
     d = drive()
     d.clock.tick(25)  # a long prompt is still playing: the bridge has not called on_idle
     d.s.prompt_done()  # it has now finished
-    d.clock.tick(9)
+    d.clock.tick(7)
     assert d.s.on_idle() == []
-    d.clock.tick(1)
+    d.clock.tick(1)  # the PIN prompt waits 8 s
     assert d.keys(d.s.on_idle()) == ["enter_pin"]

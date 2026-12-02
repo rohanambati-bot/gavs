@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -86,6 +87,14 @@ class GeminiClient:
         self.s = settings
         self.http = http or httpx.Client(timeout=settings.gemini_timeout_s)
         self.meter = meter  # None = uncapped (tests that build the client directly)
+        self._tl = threading.local()  # which model answered, per thread (a call turn runs in one thread)
+
+    def reset_paths(self) -> None:
+        self._tl.paths = []
+
+    def paths(self) -> list[str]:
+        """Since reset_paths(): "primary", "retry" or "fallback_model" for each request that got an answer."""
+        return list(getattr(self._tl, "paths", []))
 
     @property
     def enabled(self) -> bool:
@@ -105,6 +114,7 @@ class GeminiClient:
                 time.sleep(self.s.gemini_retry_delay_s)
             try:
                 out = self._post_once(m, body)
+                getattr(self._tl, "paths", []).append(("primary", "retry", "fallback_model")[n])
                 if n:
                     log.info("gemini turn recovered: after=%s via=%s", code, "retry" if n == 1 else "fallback_model")
                 return out

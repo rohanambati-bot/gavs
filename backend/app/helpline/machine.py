@@ -14,6 +14,11 @@ from app.helpline.prompts import norm_lang
 
 IDLE_SECONDS = 10
 MAX_REPROMPTS = 2
+ENTRY_IDLE_SECONDS = 8  # silence while a PIN or setup code is being typed: repeat the prompt once, then goodbye
+ENTRY_REPROMPTS = 1
+ENTRY_PAUSE_SECONDS = 3  # the right number of digits and then this much quiet = submitted, like pressing #
+ENTRY_MAX_DIGITS = 12  # more than this is ignored (the attempt is already wrong)
+ENTRY_LENGTH = {"setup_code": 6, "new_pin": 4, "repeat_pin": 4, "enter_pin": 4}
 MAX_INVALID = 3
 MAX_MISMATCH = 3
 MAX_PIN_TRIES = 3
@@ -43,6 +48,8 @@ class HelplineSession:
         self._last = now()
         self.picker: LanguagePicker | None = None  # alive while the language menu is open
         self._name_cache: dict[str, tuple[str, str]] = {}
+        self._digit_at = now()  # when the last digit of the current entry was pressed
+        self.notes: list[tuple[str, dict]] = []  # for the call trace: results only, never a digit
 
     # ------------------------------------------------------------------ entry points
 
@@ -92,10 +99,18 @@ class HelplineSession:
         if self.state == "lang" and self.picker:  # 8 s, repeat once, then his saved language
             outs = self.picker.on_idle()
             return [*outs] if outs else self._picked(self.picker.chosen is not None)
-        if (self.now() - self._last).total_seconds() < IDLE_SECONDS:
+        entering = self.state in ENTRY_LENGTH
+        if entering and len(self._buf) >= ENTRY_LENGTH[self.state] and \
+                (self.now() - self._digit_at).total_seconds() >= ENTRY_PAUSE_SECONDS:
+            return self._submit(self._take())  # enough digits and a pause: the same as pressing #
+        limit, most = (ENTRY_IDLE_SECONDS, ENTRY_REPROMPTS) if entering else (IDLE_SECONDS, MAX_REPROMPTS)
+        if (self.now() - self._last).total_seconds() < limit:
             return []
         self._last = self.now()
-        if self._reprompts >= MAX_REPROMPTS:
+        if entering:
+            self._buf = ""  # what was half typed is dropped: the next attempt starts empty
+            self._note("pin", what=self.state, result="silence")  # silence is never a wrong attempt
+        if self._reprompts >= most:
             return self._end("goodbye", "idle")
         self._reprompts += 1
         return [self._prompt()]
@@ -155,16 +170,42 @@ class HelplineSession:
         self._clear()
         return [*first, Say("menu")]
 
-    def _collect(self, digit: str, length: int) -> str | None:
-        """Fixed-length entry: '*' clears, non-digits are ignored, returns the entry when full."""
+    def _note(self, kind: str, **data) -> None:
+        self.notes.append((kind, data))
+
+    def _take(self) -> str:
+        typed, self._buf = self._buf, ""
+        return typed
+
+    def _entry(self, digit: str) -> str | list[Out] | None:
+        """One PIN or setup-code entry. Digits collect (nothing is judged until the end); `#` submits; `*` throws the
+        entry away and asks again without counting a try. Returns the typed text when submitted, the prompt for `*`,
+        None while he is still typing."""
         if digit == "*":
-            self._buf = ""
-        elif digit.isdigit():
+            self._clear()
+            self._note("pin", what=self.state, result="cleared")
+            return [self._prompt()]
+        if digit == "#":
+            return self._take()
+        if digit.isdigit() and len(self._buf) < ENTRY_MAX_DIGITS:
             self._buf += digit
-            if len(self._buf) == length:
-                done, self._buf = self._buf, ""
-                return done
+            self._digit_at = self.now()
         return None
+
+    def _submit(self, typed: str) -> list[Out]:
+        return getattr(self, f"_typed_{self.state}")(typed)
+
+    def _in_entry(self, digit: str) -> list[Out]:
+        got = self._entry(digit)
+        if got is None:
+            return []
+        return got if isinstance(got, list) else self._submit(got)
+
+    def _wrong_say(self, base: str, what: str) -> Say:
+        """"That is wrong, N tries left": N comes from the persisted counter (2 or 1; 0 would have been a lockout)."""
+        left = min(max(self.b.pin_tries_left(self.k.id), 1), 2)
+        self._note("pin", what=what, result="wrong", tries_left=left)
+        return Say(f"{base}_{left}")
 
     def _locked_out(self) -> list[Out]:
         return self._end("locked", "locked")
@@ -192,54 +233,58 @@ class HelplineSession:
             self._first_time, self.state = True, "setup_code"
         else:
             self.state = "enter_pin"
+        self._clear()
         return [self._prompt()]
 
     # ------------------------------------------------------------------ sign-in and setup
 
-    def _in_setup_code(self, digit: str) -> list[Out]:
-        code = self._collect(digit, 6)
-        if code is None:
-            return []
-        res = self.b.redeem_setup_code(self.k.id, code, self.call_ref)
+    _in_setup_code = _in_new_pin = _in_repeat_pin = _in_enter_pin = _in_entry
+
+    def _bad_length(self, typed: str, n: int) -> bool:
+        return len(typed) != n or not typed.isdigit()
+
+    def _typed_setup_code(self, code: str) -> list[Out]:
+        res = self.b.redeem_setup_code(self.k.id, code, self.call_ref)  # a wrong length counts as a wrong try there
         if res == "locked":
+            self._note("pin", what="setup_code", result=res)
             return self._locked_out()
         if res == "wrong":
-            return [Say("wrong_code"), self._prompt()]
+            return [self._wrong_say("wrong_code", "setup_code"), self._prompt()]
+        self._note("pin", what="setup_code", result=res)
         self.state = "new_pin"
+        self._clear()
         return [Say("new_pin")]
 
-    def _in_new_pin(self, digit: str) -> list[Out]:
-        pin = self._collect(digit, 4)
-        if pin is None:
-            return []
+    def _typed_new_pin(self, pin: str) -> list[Out]:
+        if self._bad_length(pin, 4):  # choosing a PIN has no tries to lose: just ask again
+            self._note("pin", what="new_pin", result="short" if len(pin) < 4 else "long")
+            return [Say("pin_length"), self._prompt()]
         self._pin1, self.state = pin, "repeat_pin"
-        return [Say("repeat_pin")]
+        return [Say("repeat_pin")]  # the buffer was emptied by _take: the second entry starts empty
 
-    def _in_repeat_pin(self, digit: str) -> list[Out]:
-        pin = self._collect(digit, 4)
-        if pin is None:
-            return []
-        if pin != self._pin1:
+    def _typed_repeat_pin(self, pin: str) -> list[Out]:
+        if self._bad_length(pin, 4) or pin != self._pin1:
             self._pin1 = ""
             self._mismatch += 1
+            self._note("pin", what="repeat_pin", result="mismatch")
             if self._mismatch >= MAX_MISMATCH:
                 return self._end("goodbye", "pin_mismatch")
             self.state = "new_pin"
+            self._clear()
             return [Say("pin_mismatch"), Say("new_pin")]
         self.b.set_pin(self.k.id, pin, self.call_ref)
         self.b.record_signin(self.k.id, self.call_ref, True)
+        self._note("pin", what="repeat_pin", result="saved")
         return self._to_menu(Say("pin_saved"))
 
-    def _in_enter_pin(self, digit: str) -> list[Out]:
-        pin = self._collect(digit, 4)
-        if pin is None:
-            return []
-        res = self.b.check_pin(self.k.id, pin, self.call_ref)
+    def _typed_enter_pin(self, pin: str) -> list[Out]:
+        res = self.b.check_pin(self.k.id, pin, self.call_ref)  # a wrong length counts as a wrong try there
         if res == "locked":
+            self._note("pin", what="enter_pin", result=res)
             return self._locked_out()
         if res == "wrong":
-            self._wrong += 1
-            return [Say("wrong_pin", {"left": max(MAX_PIN_TRIES - self._wrong, 1)}), self._prompt()]
+            return [self._wrong_say("wrong_pin", "enter_pin"), self._prompt()]
+        self._note("pin", what="enter_pin", result=res)
         self.b.record_signin(self.k.id, self.call_ref, False)
         if self.outbound:
             self.mode, self.state = "ai", "ai"

@@ -18,6 +18,9 @@ from fastapi import WebSocket, WebSocketDisconnect
 from app.agent import calls as agent_calls
 from app.agent.audio import EndOfUtterance, pcm16_to_ulaw, resample, ulaw_to_pcm16, wav_unwrap, wav_wrap
 from app.agent.script import line as script_line
+from app.agent.trace import append as append_trace
+from app.agent.trace import make_step
+from app.db import write_begin
 from app.helpline.language import LanguagePicker
 from app.helpline.ports import HandOff, Hangup, Say, Verified
 from app.integrations.sarvam import SpeechUnavailable
@@ -31,6 +34,10 @@ MAX_GOODBYE_S = 20.0  # longest we wait for a last prompt to finish before hangi
 PromptAudio = Callable[[str, dict, str], bytes | None]
 # (key, vars, lang) -> the sentence as text, for the provider's own text-to-speech fallback
 PromptText = Callable[[str, dict, str], str | None]
+
+# the call trace names phases, not the session's internal states
+PHASE_OF = {"lang": "language", "identity": "identity", "setup_code": "pin", "new_pin": "pin", "repeat_pin": "pin",
+            "enter_pin": "pin", "menu": "menu", "pick": "menu", "readback": "menu", "ai": "agent"}
 
 
 class Bridge:
@@ -56,6 +63,47 @@ class Bridge:
         self.stream_id: str | None = None
         self.play_until = 0.0  # loop time when the audio queued so far has finished playing (8000 bytes = 1 s)
         self.fresh_prompt = False  # a prompt was queued; the silence timer starts when it has played
+        self._steps: list[dict] = []  # the call trace, written to the call row once there is one
+        self._phase: str | None = None
+
+    # ------------------------------------------------------------------ call trace (never a digit)
+
+    def _t(self, kind: str, **data) -> None:
+        stamp = getattr(getattr(self.ctx, "clock", None), "now_iso", None)  # test doubles have no clock
+        step = make_step(stamp() if stamp else "", kind, **data)
+        if step:
+            self._steps.append(step)
+
+    def _phase_now(self, phase: str | None) -> None:
+        if phase and phase != self._phase:
+            self._phase = phase
+            self._t("phase", phase=phase)
+
+    def _sync_session(self) -> None:
+        """Move what the keypad session noted (PIN results only) into the trace, then note a new phase."""
+        sess = self.session
+        if sess is None:
+            return
+        for kind, data in getattr(sess, "notes", []):
+            self._t(kind, **data)
+        if getattr(sess, "notes", None):
+            sess.notes.clear()
+        self._phase_now(PHASE_OF.get(getattr(sess, "state", "")))
+
+    def _flush(self) -> None:
+        """Store the pending steps on the call row (inbound keypad calls have none until key 9 hands over)."""
+        if not (self._steps and self.call_id and hasattr(self.ctx, "engine")):
+            return
+        steps, self._steps = self._steps, []
+
+        def write() -> None:
+            with write_begin(self.ctx.engine) as conn:
+                append_trace(conn, self.call_id, steps)
+
+        try:
+            write()
+        except Exception as exc:  # a trace that cannot be saved must never end the call
+            log.warning("call trace not saved: %s", exc.__class__.__name__)
 
     # ------------------------------------------------------------------ sending
 
@@ -75,13 +123,16 @@ class Bridge:
                 pcm = resample(pcm, rate, 8000)
             except (SpeechUnavailable, ValueError) as exc:
                 log.warning("tts failed on call %s: %s", self.call_id, exc)
+                self._t("prompt", key="agent_line", lang=self.lang, source="unavailable")
                 continue
+            self._t("prompt", key="agent_line", lang=self.lang, source="live_sarvam")
             await self._send_ulaw(pcm16_to_ulaw(pcm))
 
     # ---------------------------------------------------------------- AI mode
 
     async def _ai_open(self, *, handed_off: bool, verified: bool = False) -> None:
         call = await asyncio.to_thread(agent_calls._load, self.ctx, self.call_id)
+        self._phase_now("agent")
         self.lang = agent_calls._facts(self.ctx, call).lang
         if handed_off:  # the opening line was written when the call row was created
             lines = [t["text"] for t in call["transcript"] or [] if t["role"] == "agent"]
@@ -200,25 +251,32 @@ class Bridge:
         if caption:
             await self.ws.send_text(caption(out.key, text or "", bool(audio)))
         if audio:
+            self._t("prompt", key=out.key, lang=lang, source=getattr(audio, "source", "provided"))
             await self._send_ulaw(audio)
             return
         if caption:
+            self._t("prompt", key=out.key, lang=lang, source="browser_tts")
             return  # the page speaks the caption itself
         try:
             if not text or not self.call_ref:
                 raise RuntimeError("no text fallback")
             await asyncio.to_thread(self.provider.speak_text, self.ctx, self.call_ref, text, lang)
+            self._t("prompt", key=out.key, lang=lang, source="fallback_text")
         except Exception as exc:
+            self._t("prompt", key=out.key, lang=lang, source="unavailable")
             log.warning("prompt %s could not be played (%s); hanging up", out.key, exc.__class__.__name__)
             await self._hangup()
 
     async def _run_outs(self, outs: list) -> None:
+        self._sync_session()
         for out in outs:
             if self.closing:
                 return
             if isinstance(out, Say):
                 await self._say(out)
             elif isinstance(out, Hangup):
+                self._phase_now("goodbye")
+                self._t("hangup", reason=out.reason)
                 await self._hangup()
             elif isinstance(out, HandOff):
                 self.keypad, self.call_id = False, out.call_id
@@ -316,6 +374,7 @@ class Bridge:
                 await self._run_outs(await asyncio.to_thread(self.session.on_digit, ev.digit))
             else:
                 await self._ai_digit(ev.digit)
+        await asyncio.to_thread(self._flush)
         return not self.closing
 
     def _watch_dead_air(self) -> bool:
@@ -326,7 +385,7 @@ class Bridge:
         queue: asyncio.Queue = asyncio.Queue()
         pump = asyncio.create_task(self._pump(queue))
         loop = asyncio.get_running_loop()
-        started = loop.time()
+        started = last_tick = loop.time()
         limit = getattr(getattr(self.ctx, "settings", None), "call_max_seconds", None)  # budget guard
         try:
             while True:
@@ -337,16 +396,21 @@ class Bridge:
                 try:
                     raw = await asyncio.wait_for(queue.get(), timeout=IDLE_S)
                 except TimeoutError:
-                    if self.keypad or self.picker or self._watch_dead_air():
-                        await self._tick()
-                        if self.closing:
-                            break
-                    continue
-                if raw is None or not await self._handle(raw):
+                    raw = ""  # a quiet second
+                if raw is None or (raw and not await self._handle(raw)):
                     break
+                # the timers (silence, the 3 s pause that submits a PIN) run on the clock: the provider may send a
+                # media frame every 20 ms, so waiting for a quiet second would mean they never run
+                if loop.time() - last_tick >= IDLE_S and (self.keypad or self.picker or self._watch_dead_air()):
+                    last_tick = loop.time()
+                    await self._tick()
+                    await asyncio.to_thread(self._flush)
+                    if self.closing:
+                        break
         finally:
             pump.cancel()
             if self.session is not None and self.keypad:
                 await asyncio.to_thread(self.session.on_hangup)
+            await asyncio.to_thread(self._flush)
             if self.call_id:
                 await asyncio.to_thread(agent_calls.hang_up, self.ctx, self.call_id)

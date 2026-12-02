@@ -20,15 +20,18 @@ log = logging.getLogger("helpline.prompts")
 PROMPTS: dict[str, dict[str, str]] = {
     "hi": {
         "unknown_caller": "माफ़ कीजिए, यह नंबर हमारे रिकॉर्ड में नहीं है। नमस्ते।",
-        "locked": "सुरक्षा के लिए आपकी लाइन अभी बंद है। कृपया थोड़ी देर बाद फ़ोन कीजिए। नमस्ते।",
-        "setup_code": "नमस्ते। मालिक से मिला छह अंकों का सेटअप कोड दबाइए।",
-        "wrong_code": "यह कोड सही नहीं है। फिर से छह अंकों का कोड दबाइए।",
-        "new_pin": "अब अपने लिए चार अंकों का नया पिन दबाइए।",
-        "repeat_pin": "वही पिन एक बार फिर दबाइए।",
+        "locked": "बहुत ग़लत कोशिशें हो गई हैं। हेल्पलाइन पंद्रह मिनट के लिए बंद है। दुकान वाले आपकी मदद कर सकते हैं। नमस्ते।",
+        "setup_code": "नमस्ते। मालिक से मिला छह अंक का सेटअप कोड डालिए, फिर हैश दबाइए।",
+        "wrong_code_2": "यह कोड सही नहीं है, दोबारा कोशिश कीजिए। आपके पास दो कोशिशें बाकी हैं।",
+        "wrong_code_1": "यह कोड सही नहीं है, दोबारा कोशिश कीजिए। आपके पास एक कोशिश बाकी है।",
+        "new_pin": "अब अपने लिए चार अंक का नया पिन डालिए, फिर हैश दबाइए।",
+        "repeat_pin": "वही चार अंक का पिन एक बार फिर डालिए, फिर हैश दबाइए।",
         "pin_mismatch": "दोनों पिन एक जैसे नहीं थे।",
+        "pin_length": "पिन चार अंक का होना चाहिए।",
         "pin_saved": "आपका पिन बन गया है।",
-        "enter_pin": "नमस्ते। अपना चार अंकों का पिन दबाइए।",
-        "wrong_pin": "पिन सही नहीं है। फिर से पिन दबाइए।",
+        "enter_pin": "अपना चार अंक का पिन डालिए, फिर हैश दबाइए।",
+        "wrong_pin_2": "यह पिन सही नहीं है, दोबारा कोशिश कीजिए। आपके पास दो कोशिशें बाकी हैं।",
+        "wrong_pin_1": "यह पिन सही नहीं है, दोबारा कोशिश कीजिए। आपके पास एक कोशिश बाकी है।",
         "welcome": "नमस्ते {name} जी।",
         "menu": "खुले काम सुनने के लिए एक दबाइए। बाकी पैसा सुनने के लिए दो। काम तैयार है बताने के लिए तीन। पर्ची पक्की करने के लिए चार। मदद के लिए नौ। फिर से सुनने के लिए शून्य।",
         "jobs_none": "अभी आपके पास कोई खुला काम नहीं है।",
@@ -55,15 +58,18 @@ PROMPTS: dict[str, dict[str, str]] = {
     },
     "en": {
         "unknown_caller": "Sorry, this number is not in our records. Goodbye.",
-        "locked": "For your safety this line is closed for now. Please call again a little later. Goodbye.",
-        "setup_code": "Hello. Please press the six digit setup code the owner gave you.",
-        "wrong_code": "That code is not right. Please press the six digit code again.",
-        "new_pin": "Now press a new four digit PIN for yourself.",
-        "repeat_pin": "Press the same PIN once more.",
+        "locked": "There have been too many wrong tries. The helpline is closed for fifteen minutes. The shop can help you. Goodbye.",
+        "setup_code": "Hello. Please press the six digit setup code the owner gave you, then the hash key.",
+        "wrong_code_2": "That code is not right, please try again. You have two tries left.",
+        "wrong_code_1": "That code is not right, please try again. You have one try left.",
+        "new_pin": "Now press a new four digit PIN for yourself, then the hash key.",
+        "repeat_pin": "Press the same four digit PIN once more, then the hash key.",
         "pin_mismatch": "The two PINs did not match.",
+        "pin_length": "The PIN must be four digits.",
         "pin_saved": "Your PIN is set.",
-        "enter_pin": "Hello. Please press your four digit PIN.",
-        "wrong_pin": "That PIN is not right. Please press your PIN again.",
+        "enter_pin": "Please press your four digit PIN, then the hash key.",
+        "wrong_pin_2": "That PIN is not right, please try again. You have two tries left.",
+        "wrong_pin_1": "That PIN is not right, please try again. You have one try left.",
         "welcome": "Namaste {name} ji.",
         "menu": "Press 1 to hear your open jobs. Press 2 for your dues. Press 3 to say a job is ready. Press 4 to confirm a parchi. Press 9 for help. Press 0 to hear this again.",
         "jobs_none": "You have no open jobs right now.",
@@ -117,6 +123,17 @@ def render(key: str, vars: dict | None, lang: str | None) -> str:
     return PROMPTS[lang][key].format(**v)
 
 
+class Audio(bytes):
+    """Prompt audio that remembers where it came from ("cached" or "live_sarvam"), for the call trace."""
+
+    source: str = "cached"
+
+    def __new__(cls, data: bytes, source: str):
+        obj = super().__new__(cls, data)
+        obj.source = source
+        return obj
+
+
 def _path(ctx, text: str, lang: str, cache_dir: Path | None) -> Path:
     base = cache_dir or Path(ctx.settings.storage_dir) / "helpline_prompts"
     return base / (hashlib.sha256(f"{lang}|{text}".encode()).hexdigest() + ".ulaw")
@@ -128,7 +145,7 @@ def get_audio(ctx, key: str, vars: dict | None, lang: str | None, *, cache_dir: 
     text = render(key, vars, lang)
     path = _path(ctx, text, lang, cache_dir)
     try:
-        return path.read_bytes()
+        return Audio(path.read_bytes(), "cached")
     except OSError:
         pass
     try:
@@ -139,7 +156,7 @@ def get_audio(ctx, key: str, vars: dict | None, lang: str | None, *, cache_dir: 
     audio = pcm16_to_ulaw(resample(pcm, rate, 8000))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(audio)
-    return audio
+    return Audio(audio, "live_sarvam")
 
 
 def static_keys(lang: str) -> list[str]:

@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from time import monotonic
 from typing import Any
 
 from sqlalchemy import and_, func, insert, select, update
@@ -23,6 +24,8 @@ from app.agent.brain import BrainPolicy
 from app.agent.policy import Facts, LyzrPolicy, Reply, ScriptedPolicy
 from app.agent.script import line, spoken_weight
 from app.agent.tools import OUTCOMES, ToolBox
+from app.agent.trace import append as append_trace
+from app.agent.trace import make_step
 from app.context import AppContext
 from app.core.clock import parse_iso
 from app.core.realtime import call_topic, karigar_topic, shop_topic
@@ -214,8 +217,10 @@ def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
     policy = _policy(ctx, st)
     transcript = list(call["transcript"] or [])
     now = ctx.clock.now_iso()
+    started = monotonic()
     if said is None:
         reply = policy.opening(st, f, tools)
+        st["turn_info"] = {"via": "opening", "ms": 0, "errors": []}  # the first line is written by code, not by a model
     else:
         said = said.strip()[:500]
         tools.heard = said
@@ -224,8 +229,12 @@ def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
         reply = policy.respond(st, f, said, tools)
     transcript += [{"role": "agent", "text": ln, "at": ctx.clock.now_iso()} for ln in reply.lines]
     st["actions"] = st.get("actions", []) + tools.actions
+    info = st.pop("turn_info", None) or {"via": "lyzr" if st.get("policy") == "lyzr" else "script",
+                                          "ms": int((monotonic() - started) * 1000), "errors": []}
+    steps = [x for x in (make_step(ctx.clock.now_iso(), "brain", **info),) if x]
     with write_begin(ctx.engine) as conn:
         conn.execute(update(calls).where(calls.c.id == call_id).values(transcript=transcript, state=st))
+        append_trace(conn, call_id, steps)
     ctx.hub.publish(call_topic(call_id), {"kind": "turn", "call_id": call_id})
     ctx.hub.publish(shop_topic(call["shop_id"]), {"kind": "call", "call_id": call_id, "status": "in_progress",
                                                   "job_id": call["job_id"]})
@@ -296,6 +305,8 @@ def _finish(ctx: AppContext, call_id: str, status: str, outcome: str | None, sum
         if row["status"] in ("completed", "no_answer", "failed"):
             return
         st = row["state"] or {}
+        append_trace(conn, call_id, [x for x in (make_step(ctx.clock.now_iso(), "outcome", outcome=outcome or status),)
+                                     if x])
         conn.execute(update(calls).where(calls.c.id == call_id).values(
             status=status, ended_at=ctx.clock.now_iso(), summary=summary,
             outcome={"outcome": outcome, "actions": st.get("actions", []), "policy": st.get("policy"),
@@ -329,10 +340,11 @@ def call_view(ctx: AppContext, call: dict[str, Any]) -> dict[str, Any]:
     if locked:  # nothing about his jobs goes to a page that has not passed the PIN step
         return {"id": call["id"], "status": call["status"], "direction": call["direction"],
                 "purpose": call["purpose"], "transcript": [], "summary": None, "outcome": None, "lang": f.lang,
-                "shop": f.shop, "karigar": f.name, "job": None, "pin_required": PIN_REQUIRED}
+                "shop": f.shop, "karigar": f.name, "job": None, "pin_required": PIN_REQUIRED,
+                "trace": call.get("trace") or []}  # steps name no job, weight, date or digit
     return {"id": call["id"], "status": call["status"], "direction": call["direction"], "purpose": call["purpose"],
             "transcript": call["transcript"], "summary": call["summary"], "outcome": call["outcome"],
-            "lang": f.lang, "shop": f.shop, "karigar": f.name, "job": f.job}
+            "lang": f.lang, "shop": f.shop, "karigar": f.name, "job": f.job, "trace": call.get("trace") or []}
 
 
 __all__ = ["CallRefused", "Turn", "answer", "call_by_token", "call_view", "date", "datetime", "expire_unanswered",

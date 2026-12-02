@@ -106,8 +106,9 @@ def job_detail(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, An
 
 
 def _call_view(c: dict) -> dict[str, Any]:
-    return {k: c[k] for k in ("id", "direction", "purpose", "transport", "status", "transcript", "summary",
-                              "outcome", "created_at", "started_at", "ended_at", "attempt_date")}
+    fields = ("id", "direction", "purpose", "transport", "status", "transcript", "summary", "outcome", "created_at",
+              "started_at", "ended_at", "attempt_date")
+    return {k: c[k] for k in fields} | {"trace": c.get("trace") or []}
 
 
 def parchi_view(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, Any]:
