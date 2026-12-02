@@ -3,6 +3,8 @@
 ## 1. What exists (plain words)
 - **Keypad helpline:** a karigar on a basic phone calls, picks a language, confirms who he is, types a PIN, then hears jobs (1) or dues (2), marks a job ready (3), confirms a parchi (4), or talks to the AI (9). PIN and setup code are never spoken, logged, evented or sent to any AI. 3 wrong tries lock only the helpline for 15 min.
 - **Language at the start of every call (helpline and outbound agent):** greeting in the shop's default language, then four options, each in its own language (English 1, Hindi 2, Telugu 3, Kannada 4). A key or the spoken language name picks one (spoken name is the only thing listened to before sign-in). No answer in 8 s: repeat once, then his saved language. The choice is saved on the karigar; next call the menu is skipped and "press 9 to change language" is said once. Then: "Am I speaking with <name>?" (1 yes, 2 no), then PIN, then jobs.
+- **Outbound calls (we call him) verify him before saying anything about a job:** language menu, "Am I speaking with <name>?" (1/2), then his 4-digit keypad PIN (same attempt counter and lockout as inbound). Right PIN: only then the agent speaks item, weight, date. No PIN set yet: "Your PIN is not set yet. The shop will help you.", a callback request for the owner, goodbye, hang up. Enforced in code (`agent_calls._run` refuses to run before `open_verified`) on Vobiz calls; Plivo calls and the HTTP demo phone have no keypad and are NOT gated.
+- **Vobiz callbacks must be signed** (`x-vobiz-signature-v3` + `-nonce`, HMAC-SHA256 over the URL without its query, key = Vobiz auth token; v2 also accepted) AND carry our `?k=` token; otherwise 403, nothing logged. If Vobiz does not actually send these headers on our Application URLs, every call fails closed: check on call 2.
 - **Names are spoken in the chosen script** (Sarvam `/transliterate`, cached; Latin spelling if it fails).
 - **Owner approvals unchanged:** the AI prepares, people approve. Owner PIN setup/reset are ledger events (`helpline_pin_set`, `helpline_pin_reset`).
 - Vobiz added next to Plivo (`TELEPHONY_PROVIDER=vobiz|plivo|browser`). A browser keypad phone (demo only, "call as karigar") runs the same code.
@@ -13,14 +15,14 @@
 - Vobiz Application: Answer URL (POST) `https://<tunnel>/api/telephony/vobiz/answer?k=<VOBIZ_WEBHOOK_TOKEN>`, Hangup URL (POST) `.../vobiz/hangup?k=...`. One backend worker only.
 - `uv run python -m app.cli helpline-prompts` pre-generates static clips (done: 108 clips cached, about 2.7 MB, gitignored; 5,300 of 25,000 characters used).
 
-## 3. Tests (backend 394, web unit 17, e2e 14; ruff, eslint, typecheck clean)
+## 3. Tests (backend 410, web unit 17, e2e 14; ruff, eslint, typecheck clean)
 - Language: key, spoken (4 scripts), timeout default, saved preference, mid-call switch, identity yes/no, outbound menu in the bridge, names (`tests/helpline/test_language.py`, `test_names.py`, `tests/telephony/test_bridge.py`).
 - Simulated Telugu and Kannada calls (no network): `docs/SIMULATED_CALLS.md`.
 - Web files touched this stretch: `web/tests/e2e/helpline.spec.ts`, earlier `web/app/phone/[token]/phone.tsx`, `web/components/karigar/keypad-call.tsx`, `web/playwright.config.ts`.
 - Note: this checkout's `web/node_modules` is a macOS install; run web suites after a fresh `npm ci`.
 
 ## 4. Live calls so far (cap 3, used 1)
-- **Call 1 (outbound "due tomorrow", 2 Dec 15:12 IST):** connected, 54 s, Vobiz billed 60 s, `NORMAL_CLEARING`, Sarvam voice (339 chars), Verify ok. No proposal: the caller asked for Hindi and never gave a number of days. Two bugs found afterwards and fixed: English "two more days" was never parsed; in Telugu/Kannada a date that could not be recorded was still announced as recorded.
+- **Call 1 (outbound "due tomorrow", 2 Dec 15:12 IST):** connected, 54 s talk (65 s with ringing), webhook BillDuration 60 s, CDR cost INR 0.38 + streaming INR 0.06 = INR 0.44, `NORMAL_CLEARING`, Sarvam voice (339 chars), Verify ok. Vobiz balance after: INR 25.00 plus INR 49.12 promotional (read-only API: `GET /Account/{id}/balance/INR`, `/cdr/recent`). No proposal: the caller asked for Hindi and never gave a number of days. Two bugs found afterwards and fixed: English "two more days" was never parsed; in Telugu/Kannada a date that could not be recorded was still announced as recorded.
 - Call 2 (inbound keypad) and call 3 (feature phone) not yet run. Latency is not measured yet.
 
 ## 5. Patterns adapted from VachLabs (read-only; paths are in `/run/media/siddi/Usage1/vachlabs-main`, re-implemented, nothing copied)
@@ -32,6 +34,8 @@
 - **Latency:** their pipeline streams STT/TTS (`service_factory.py:386-420,758-789`). Ours is REST per utterance; adopted only caching of prompt audio and overlapping playback with the next synthesis. Streaming TTS is not adopted (new dependency).
 - **Vobiz callbacks ARE signed:** `x-vobiz-signature-v3` + `x-vobiz-signature-v3-nonce`, `base64(HMAC-SHA256(auth_token, baseURL + "." + nonce))` (`api/services/telephony/providers/vobiz/provider.py:199-236,468-481`). We still use the `?k=` token: replace or add this check (open).
 - Not adopted: voicemail detection (`run_pipeline.py:985-1026`).
+
+- Dead air in the agent conversation: after 10 s "Are you still there?", after 10 more a goodbye and hang-up (`Bridge._ai_idle`; keypad phases already had it). `still_there`, `pin_not_set` clips are cached (116 clips, 5,664 of 25,000 characters used).
 
 ## 6. Open issues
 1. Telugu and Kannada wording (prompts, agent script, month and item names) needs a native-speaker check. Agent lines for the inbound AI assistant (key 9) fall back to English in te/kn; the LLM policy (Lyzr) is not configured here.

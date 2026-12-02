@@ -24,6 +24,7 @@ from app.integrations.sarvam import SpeechUnavailable
 
 log = logging.getLogger(__name__)
 IDLE_S = 1.0  # how often a keypad call is nudged with on_idle
+AI_IDLE_S = 10.0  # the karigar says nothing for this long during the agent conversation: ask, then end
 MAX_GOODBYE_S = 20.0  # longest we wait for a last prompt to finish before hanging up
 
 # (key, vars, lang) -> mu-law 8 kHz bytes, or None when the audio is unavailable
@@ -39,6 +40,8 @@ class Bridge:
         # lang_backend (outbound agent calls only): who is called, saving his language, names in his script
         self.lang_backend = lang_backend
         self.picker: LanguagePicker | None = None  # the language menu of an outbound call, while it is open
+        self.ai_last: float | None = None  # when the agent last finished speaking and he has not answered yet
+        self.ai_idle_n = 0
         self.switching = False  # the menu was opened mid-call (key 9), so the open question is asked again
         self.call_id = call_id  # the calls row; None until the keypad caller is handed to the AI
         self.session, self.prompt_audio, self.prompt_text = session, prompt_audio, prompt_text
@@ -115,6 +118,7 @@ class Bridge:
                 await self._ai_picked(self.picker.on_speech(heard.text))
                 return
             await self._barge_in()  # he spoke: whatever was still playing is cut off
+            self.ai_last, self.ai_idle_n = None, 0
             reply = await asyncio.to_thread(agent_calls.say, self.ctx, self.call_id, heard.text)
             await self.speak(reply.lines)
             self.done = reply.end is not None
@@ -144,6 +148,7 @@ class Bridge:
             await self._ai_open(handed_off=False)
 
     async def _ai_digit(self, digit: str) -> None:
+        self.ai_last, self.ai_idle_n = None, 0
         if self.picker:
             await self._barge_in()
             await self._ai_picked(self.picker.on_digit(digit))
@@ -231,9 +236,29 @@ class Bridge:
                 await self.ws.send_text(frame)
         self.play_until, self.fresh_prompt = 0.0, False
 
+    async def _ai_idle(self) -> None:
+        """Dead air during the agent conversation: after 10 s ask "are you still there?", after 10 more say goodbye
+        and hang up, so a silent line is not billed until the time limit. Reset as soon as he speaks or presses."""
+        loop = asyncio.get_running_loop()
+        if self.fresh_prompt:  # the agent just spoke: the silence is measured from when its speech has ended
+            self.fresh_prompt, self.ai_last = False, loop.time()
+            return
+        if self.done or self.ai_last is None or loop.time() - self.ai_last < AI_IDLE_S:
+            return
+        self.ai_last, self.ai_idle_n = loop.time(), self.ai_idle_n + 1
+        if self.ai_idle_n == 1:
+            await self._say(Say("still_there", lang=self.lang))
+            return
+        await self._say(Say("goodbye", lang=self.lang))
+        self.done = True
+        await self._hangup()
+
     async def _tick(self) -> None:
         """About once a second: the silence timer only runs once the last prompt has finished playing."""
         if asyncio.get_running_loop().time() < self.play_until:
+            return
+        if not self.keypad and not self.picker:
+            await self._ai_idle()
             return
         if self.picker:  # the outbound language menu: 8 s, repeat once, then his saved language
             if self.fresh_prompt:
@@ -293,6 +318,10 @@ class Bridge:
                 await self._ai_digit(ev.digit)
         return not self.closing
 
+    def _watch_dead_air(self) -> bool:
+        """The agent conversation of a call on a keypad provider (Plivo is left as it was)."""
+        return not self.keypad and self.prompt_audio is not None and getattr(self.provider, "name", "") != "plivo"
+
     async def run(self) -> None:
         queue: asyncio.Queue = asyncio.Queue()
         pump = asyncio.create_task(self._pump(queue))
@@ -308,7 +337,7 @@ class Bridge:
                 try:
                     raw = await asyncio.wait_for(queue.get(), timeout=IDLE_S)
                 except TimeoutError:
-                    if self.keypad or self.picker:  # the machine / the menu decides whether a silence timeout passed
+                    if self.keypad or self.picker or self._watch_dead_air():
                         await self._tick()
                         if self.closing:
                             break
