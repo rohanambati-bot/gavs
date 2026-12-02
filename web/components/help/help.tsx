@@ -56,6 +56,7 @@ function HelpLayer({ welcome, setWelcome }: { welcome: boolean; setWelcome: (v: 
   const loggedOut = pathname === "/login";
 
   useEffect(() => {
+    document.documentElement.dataset.w = ""; // the server-drawn placeholder steps aside
     const karigarPage = NOT_FOR_WELCOME.some((p) => pathname.startsWith(p));
     // Reading storage has to wait for the browser, so the overlay opens from an effect.
     /* eslint-disable react-hooks/set-state-in-effect */
