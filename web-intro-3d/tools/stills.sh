@@ -3,6 +3,8 @@
 # lock, then tile them side by side into out/stills_<tag>.jpg (one image to look at).
 # usage: bash tools/stills.sh <tag> <frame> [frame...]     (env SCALE=0.4, COMP=BlockyTest, PYTHON=...)
 set -euo pipefail
+CHROME_BIN="${CHROME_BIN:-/usr/bin/google-chrome-stable}"
+[ -x "$CHROME_BIN" ] || { echo "Chrome not found at $CHROME_BIN: set CHROME_BIN=/path/to/chrome (the bundled headless shell cannot make a WebGL context on this Linux setup)" >&2; exit 2; }
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/tools/pick_python.sh"
 pick_python || exit 2
@@ -22,7 +24,7 @@ npx --no-install remotion bundle src/index.ts --out-dir=build >/dev/null
 ins=()
 for f in "$@"; do
   o="out/stills/${TAG}_f$(printf %03d "$f").jpg"
-  "${PY[@]}" -I "$SCR/gpu_lock.py" -- npx --no-install remotion still build "$COMP" "$o" --frame="$f" --scale="$SCALE" --gl=angle --timeout=240000 --log=error
+  "${PY[@]}" -I "$SCR/gpu_lock.py" -- npx --no-install remotion still build "$COMP" "$o" --frame="$f" --scale="$SCALE" --browser-executable="$CHROME_BIN" --chrome-mode=chrome-for-testing --gl=angle --timeout=240000 --log=error
   ins+=(-i "$o")
 done
 if [ "$#" -gt 1 ]; then

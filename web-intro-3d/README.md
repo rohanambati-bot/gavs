@@ -53,3 +53,7 @@ Remotion version; renders use 127.0.0.1 only.
   frame of every shot), `tools/critic.py` (sync / static / caption edges / sound).
 - `render.sh`: `NAME=short_v bash render.sh <N> <COMP>` numbers a full film apart from tests; never overwrites; keeps
   `<name><N>_sub.mp4`. Send its output to a log file: `> out/renders/<name><N>_render.txt 2>&1`.
+
+
+## Browser (local change)
+`render.sh` and `tools/stills.sh` use system Chrome: set `CHROME_BIN=/path/to/chrome` (default `/usr/bin/google-chrome-stable`). The bundled headless shell cannot create a WebGL context on this laptop; system Chrome with `--gl=angle` renders on the GPU.

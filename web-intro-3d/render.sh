@@ -14,6 +14,8 @@
 # The skill's scripts (gpu_lock.py, flicker.py, analyze_pacing.py) are found in ./scripts, ../scripts or $BLOCKY_SCRIPTS.
 # env: CONC (render concurrency, default 8; use <= 3 for quick tests)
 set -euo pipefail
+CHROME_BIN="${CHROME_BIN:-/usr/bin/google-chrome-stable}"
+[ -x "$CHROME_BIN" ] || { echo "Chrome not found at $CHROME_BIN: set CHROME_BIN=/path/to/chrome (the bundled headless shell cannot make a WebGL context on this Linux setup)" >&2; exit 2; }
 N="${1:?usage: render.sh <version number> [COMP] [FRAMES a-b]}"
 COMP="${2:-BlockyTestSub}"
 FRAMES="${3:-}"
@@ -47,7 +49,7 @@ if [ -n "$FRAMES" ]; then
   RANGE=(--frames="$((a * SUB))-$((b * SUB + SUB - 1))")
   NOUT=$((b - a + 1))
 fi
-"${PY[@]}" -I "$SCR/gpu_lock.py" -- npx --no-install remotion render build "$COMP" "$SUBV" "${RANGE[@]}" --gl=angle --timeout=240000 \
+"${PY[@]}" -I "$SCR/gpu_lock.py" -- npx --no-install remotion render build "$COMP" "$SUBV" "${RANGE[@]}" --browser-executable="$CHROME_BIN" --chrome-mode=chrome-for-testing --gl=angle --timeout=240000 \
   --concurrency="$CONC" --codec=h264 --crf=10 --pixel-format=yuv420p --muted --log=error
 t1=$(date +%s)
 FRAMEARG=()

@@ -35,8 +35,8 @@ test("Fast 3G: a placeholder is visible within 2 s (real poster measured, not bl
   console.log(`real poster ready ${Date.now() - t0} ms`);
 });
 
-test("the Quick and Full toggle: Quick is the default, Full waits for its video", async ({ page }) => {
+test("the Quick and Full toggle: Quick is the default, Full is ready for English", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Quick intro" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("button", { name: "Full story" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Full story" })).toBeEnabled();
 });
