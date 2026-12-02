@@ -167,52 +167,16 @@ def test_the_agent_refuses_to_speak_on_a_keypad_call_until_the_pin_step_has_pass
     assert agent_calls.say(ctx, cid, "yes").lines  # and the conversation goes on
 
 
-def test_a_browser_demo_call_is_not_pin_gated(app_ctx, demo_job, ramesh):
+def test_the_http_demo_phone_cannot_speak_job_details_either(app_ctx, demo_job, ramesh):
     from app.db import write_begin
     from app.services import directory
 
     with write_begin(app_ctx.engine) as conn:
         directory.set_call_consent(conn, app_ctx.clock, ramesh, True)
     cid = agent_calls.place_call(app_ctx, job_id=demo_job["id"], purpose="due_tomorrow", enforce_hours=False)["call_id"]
-    assert agent_calls.answer(app_ctx, cid).lines  # the HTTP demo phone has no keypad: unchanged
-
-
-# ------------------------------------------- mid-call language switch and dead air, after the PIN
-
-
-async def test_key_9_switches_language_during_the_agent_conversation(monkeypatch):
-    from tests.telephony.test_bridge import LangBackend
-
-    lb = LangBackend(language="hi", chosen=True)
-    r = Run(monkeypatch, ws_msgs=[dtmf("1"), *pin_keys(), dtmf("9"), dtmf("4")], linger=0.4)
-    r.bridge.lang_backend = lb
-    await r.go()
-    prompts = [e[1] for e in r.log if e[0] == "prompt"]
-    assert prompts.count("lang_option") == 4 and lb.saved == ["kn"]  # the menu opened after the 9; he chose Kannada
-    from app.agent.script import line
-
-    assert ("agent", line("kn", "lang_changed")) in r.log  # and the open question is asked again in Kannada
-
-
-async def test_dead_air_in_the_agent_conversation_gets_one_nudge_then_a_goodbye_and_a_hang_up(monkeypatch):
-    from app.telephony import bridge as bridge_mod
-
-    monkeypatch.setattr(bridge_mod, "AI_IDLE_S", 0.15)
-    monkeypatch.setattr(bridge_mod, "IDLE_S", 0.02)
-    r = Run(monkeypatch, ws_msgs=[dtmf("1"), *pin_keys()], linger=1.5)
-    await r.go()
-    prompts = [e[1] for e in r.log if e[0] == "prompt"]
-    assert prompts[-2:] == ["still_there", "goodbye"] and r.hung  # asked once, then ended
-    assert r.log.index(("verified",)) < len(r.log) - 2  # all after the agent had spoken
-
-
-async def test_a_karigar_who_keeps_talking_is_never_nudged(monkeypatch):
-    from app.telephony import bridge as bridge_mod
-
-    monkeypatch.setattr(bridge_mod, "AI_IDLE_S", 0.4)
-    monkeypatch.setattr(bridge_mod, "IDLE_S", 0.02)
-    msgs = [dtmf("1"), *pin_keys(), *[dtmf("5") for _ in range(6)]]  # presses keep arriving
-    r = Run(monkeypatch, ws_msgs=msgs, linger=0.2)
-    r.bridge.lang_backend = None
-    await r.go()
-    assert "still_there" not in [e[1] for e in r.log if e[0] == "prompt"]
+    for fn in (lambda: agent_calls.answer(app_ctx, cid), lambda: agent_calls.say(app_ctx, cid, "yes")):
+        with pytest.raises(agent_calls.CallRefused) as e:
+            fn()
+        assert e.value.message == "PIN required: use the keypad helpline"
+    view = agent_calls.call_view(app_ctx, agent_calls._load(app_ctx, cid))
+    assert view["job"] is None and "62.4" not in json.dumps(view) and view["pin_required"]

@@ -44,19 +44,10 @@ test("issue → judge confirms → agent call → return → loss → two approv
   const jump = await owner.request.post("/api/demo/jump", { data: { days_before_due: 1 } });
   expect(jump.ok()).toBeTruthy();
   await judge.getByRole("button", { name: "Answer" }).click();
-  await expect(judge.getByText(/ऑटोमेटेड सहायक/)).toBeVisible();
-  await judge.getByRole("button", { name: "हाँ जी", exact: true }).click();
-  await expect(judge.getByText(/62\.4 ग्राम/)).toBeVisible();
-  await judge.getByRole("button", { name: "दो दिन और लगेंगे" }).click();
-  await expect(judge.getByText(/नई तारीख 7 दिसंबर/)).toBeVisible();
-  await judge.getByRole("button", { name: "हाँ सही है" }).click();
-  await expect(judge.getByText(/new date proposed/i)).toBeVisible();
-
-  // The owner approves the date change from Today.
-  await owner.goto("/");
-  await expect(owner.getByText("Date changes to approve")).toBeVisible();
-  await owner.getByRole("button", { name: "Approve" }).click();
-  await expect(owner.getByText("Date changes to approve")).toHaveCount(0);
+  // The agent says nothing about the job on this page: it has no keypad, so the PIN step cannot pass here.
+  await expect(judge.getByText("PIN required: use the keypad helpline")).toBeVisible();
+  await expect(judge.getByText(/62\.4 ग्राम/)).toHaveCount(0);
+  // (The agent's date proposal runs on a real call or the keypad helpline: language, name, PIN, then the job.)
 
   // 4. Return from the scale; the loss card shows the slide 6 numbers.
   await owner.goto(`${jobUrl}/return`);

@@ -181,3 +181,25 @@ def test_the_query_string_is_not_part_of_the_signed_url(web, vz_ctx):
     path = f"{URL}/hangup"  # the signature is made over the path only; ?call_id=... and ?k=... are extra
     r = web.post(f"{path}?call_id=nope&k={TOKEN}", sign=False, headers=signed_headers(vz_ctx, path))
     assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden"  # signature fine, the call is unknown
+
+
+def test_the_signature_requirement_can_be_switched_off_but_the_token_stays_required(web, vz_ctx):
+    vz_ctx.settings.vobiz_require_signature = False
+    assert web.post(f"{URL}/hangup?k={TOKEN}", sign=False).status_code == 200  # no signature, right token
+    assert web.post(f"{URL}/hangup", sign=False).status_code == 403  # no token: still refused
+    assert web.post(f"{URL}/hangup?k=wrong", sign=False).status_code == 403
+    vz_ctx.settings.vobiz_require_signature = True
+    assert web.post(f"{URL}/hangup?k={TOKEN}", sign=False).status_code == 403  # default: unsigned is refused
+
+
+def test_each_callback_logs_only_booleans_about_the_signature_headers(web, vz_ctx, caplog):
+    caplog.set_level(logging.INFO)
+    path = f"{URL}/hangup"
+    headers = signed_headers(vz_ctx, path, nonce="SECRETNONCE-1")
+    web.post(f"{path}?k={TOKEN}", sign=False, headers=headers)
+    web.post(f"{path}?k={TOKEN}", sign=False)
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("vobiz callback")]
+    assert lines[0].endswith("signature_valid=True token_ok=True") and "v3_header=True" in lines[0]
+    assert "v3_header=False v2_header=False nonce_header=False signature_valid=False" in lines[1]
+    text = "\n".join(r.getMessage() for r in caplog.records if r.name != "httpx")
+    assert headers["x-vobiz-signature-v3"] not in text and "SECRETNONCE-1" not in text and TOKEN not in text

@@ -127,10 +127,13 @@ class SarvamClient:
             raise SpeechUnavailable("text-to-speech is not configured")
         if self.meter:
             self.meter.reserve(len(text[:1500]))
-        payload: dict = {"text": text[:1500], "target_language_code": LANG_CODES.get(language, "hi-IN"),
+        # `language_code` is the documented field: it picks the pronunciation, so Hindi text is never read with
+        # an English voice. Unknown languages fall back to Hindi, never to English.
+        payload: dict = {"text": text[:1500], "language_code": LANG_CODES.get(language, "hi-IN"),
                          "model": self.s.sarvam_tts_model, "speech_sample_rate": sample_rate}
-        if self.s.sarvam_tts_speaker:
-            payload["speaker"] = self.s.sarvam_tts_speaker
+        speaker = getattr(self.s, f"sarvam_tts_speaker_{language}", None) or self.s.sarvam_tts_speaker
+        if speaker:
+            payload["speaker"] = speaker
         try:
             r = self.http.post(f"{self.s.sarvam_base_url}/text-to-speech", headers=self._headers(), json=payload)
         except httpx.HTTPError as exc:

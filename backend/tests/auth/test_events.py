@@ -103,7 +103,7 @@ def test_marked_ready_queues_one_owner_line(seeded, shop_id, ramesh):
     cmd.karigar_mark_ready(seeded, job_id=job["job_id"], karigar_id=ramesh)
     with seeded.engine.connect() as c:
         rows = c.execute(select(messages).where(messages.c.kind == "owner_ready")).mappings().all()
-    assert len(rows) == len(n0) + 1 and "ready" in rows[-1]["body"]
+    assert len(rows) == len(n0) + 1 and "तैयार" in rows[-1]["body"]  # the demo shop speaks Hindi
 
 
 def test_old_state_without_ready_marks_still_loads(seeded, shop_id, ramesh):

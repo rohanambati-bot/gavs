@@ -70,9 +70,9 @@ def test_whole_call_in_each_language_writes_a_due_date_proposal_for_the_owner(ap
         conn.execute(karigars.update().where(karigars.c.id == RAMESH).values(language=lang))
     ctx.sarvam = SimpleNamespace(transliterate=lambda text, language: text, enabled=True, meter=None)
     cid = agent_calls.place_call(ctx, job_id=job["job_id"], purpose="due_tomorrow", enforce_hours=False)["call_id"]
-    agent_calls.answer(ctx, cid)
+    agent_calls.open_verified(ctx, cid)  # his name and PIN were confirmed on the keypad (tested elsewhere)
     end = None
-    for words in said:
+    for words in said[1:]:  # the opening already asked "will it be ready?"; the identity yes is not needed
         end = agent_calls.say(ctx, cid, words).end or end
     assert end and end[0] == "new_date_proposed"
     with ctx.engine.connect() as conn:

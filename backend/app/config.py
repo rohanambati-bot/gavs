@@ -44,7 +44,11 @@ class Settings(BaseSettings):
     sarvam_stt_mode: str | None = "codemix"
     sarvam_stt_realtime_model: str = "saaras:v3-realtime"
     sarvam_tts_model: str = "bulbul:v3"
-    sarvam_tts_speaker: str | None = None
+    sarvam_tts_speaker: str | None = None  # the voice for every language unless one of the next four is set
+    sarvam_tts_speaker_hi: str | None = None  # a Hindi Bulbul voice: a v3 speaker name from the Sarvam voices page
+    sarvam_tts_speaker_en: str | None = None
+    sarvam_tts_speaker_te: str | None = None
+    sarvam_tts_speaker_kn: str | None = None
     sarvam_timeout_s: float = 20.0
     # Text-to-speech spend caps, counted in the database (characters sent, by day and in total). Past a cap
     # the app plays cached audio, then falls back to text.
@@ -95,6 +99,7 @@ class Settings(BaseSettings):
     vobiz_webhook_token: str | None = None
     # Budget guards for live calls (None = no limit): most calls Vobiz may ever connect (counted in the
     # database), and a hard cut-off, in seconds, for every call.
+    vobiz_require_signature: bool = True  # false: only the ?k= token checks a callback (if Vobiz sends no signature)
     vobiz_call_cap: int | None = None
     call_max_seconds: int | None = None
 

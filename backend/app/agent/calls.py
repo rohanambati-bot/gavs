@@ -175,7 +175,7 @@ def _facts(ctx: AppContext, call: dict[str, Any]) -> Facts:
                "wastage_percent": state["wastage_bp"] / 100, "occasion": state.get("occasion")}
     shop_name = shop["name_local"] if lang == "hi" and shop["name_local"] else shop["name"]
     who = display_name(dict(k), lang)
-    if lang in ("te", "kn"):  # names are spoken in the script of the language of the call
+    if lang in ("hi", "te", "kn"):  # names are spoken in the script of the language of the call (never Latin in Hindi)
         who = script_name(ctx, k["name"], k["name_local"], lang)
         shop_name = script_name(ctx, shop["name"], shop["name_local"], lang)
     return Facts(lang=lang, purpose="due_tomorrow" if call["purpose"] == "manual" else call["purpose"],
@@ -200,7 +200,7 @@ def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
         raise CallRefused("call_over", "this call has ended")
     st = dict(call["state"] or {})
     if needs_pin(call) and not st.get("verified"):  # the structural guard: no policy runs before the PIN is right
-        raise CallRefused("pin_required", "the karigar's PIN must be checked first")
+        raise CallRefused("pin_required", PIN_REQUIRED)
     f = _facts(ctx, call)
     tools = ToolBox(ctx, karigar_id=call["karigar_id"], call_id=call_id, job_id=call["job_id"])
     policy = _policy(ctx, st)
@@ -226,8 +226,12 @@ def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
     return reply
 
 
-# Transports with a keypad: every outbound call on them verifies the karigar's PIN before any job detail is spoken.
-PIN_GATED = ("vobiz",)
+# Every outbound call on these transports verifies the karigar's PIN before any job detail is spoken. The HTTP demo
+# phone ("browser") has no keypad, so it can never pass: it speaks nothing. Plivo has no DTMF and is not judge-facing.
+PIN_GATED = ("vobiz", "browser")
+
+
+PIN_REQUIRED = "PIN required: use the keypad helpline"
 
 
 def needs_pin(call: dict[str, Any]) -> bool:
@@ -256,7 +260,7 @@ def answer(ctx: AppContext, call_id: str) -> Reply:
     if call["status"] != "ringing":
         raise CallRefused("not_ringing", "this call is not ringing")
     if needs_pin(call):
-        raise CallRefused("pin_required", "the karigar's PIN must be checked first")
+        raise CallRefused("pin_required", PIN_REQUIRED)
     with write_begin(ctx.engine) as conn:
         conn.execute(update(calls).where(calls.c.id == call_id).values(status="in_progress",
                                                                        started_at=ctx.clock.now_iso()))
@@ -313,6 +317,11 @@ def expire_unanswered(ctx: AppContext) -> int:
 
 def call_view(ctx: AppContext, call: dict[str, Any]) -> dict[str, Any]:
     f = _facts(ctx, call)
+    locked = needs_pin(call) and not (call["state"] or {}).get("verified")
+    if locked:  # nothing about his jobs goes to a page that has not passed the PIN step
+        return {"id": call["id"], "status": call["status"], "direction": call["direction"],
+                "purpose": call["purpose"], "transcript": [], "summary": None, "outcome": None, "lang": f.lang,
+                "shop": f.shop, "karigar": f.name, "job": None, "pin_required": PIN_REQUIRED}
     return {"id": call["id"], "status": call["status"], "direction": call["direction"], "purpose": call["purpose"],
             "transcript": call["transcript"], "summary": call["summary"], "outcome": call["outcome"],
             "lang": f.lang, "shop": f.shop, "karigar": f.name, "job": f.job}

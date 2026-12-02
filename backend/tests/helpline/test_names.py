@@ -50,7 +50,7 @@ def test_if_transliteration_is_down_the_name_is_spoken_as_written(backend):
 
 def test_the_choice_is_saved_on_the_karigar_and_remembered(backend):
     info = backend.find_karigar("+91 98200 00014")
-    assert info.language_chosen is False and info.shop_language == "en"
+    assert info.language_chosen is False and info.shop_language == "hi"  # demo shop and karigars default to Hindi
     backend.set_language(RAMESH, "kn")
     assert backend.find_karigar("+91 98200 00014").language_chosen is True
     with backend.ctx.engine.connect() as c:

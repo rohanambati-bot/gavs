@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from app.agent import calls as agent_calls
 from app.domain.units import receipt_code
 
 
@@ -65,10 +66,14 @@ def test_story_end_to_end(owner, anon, demo_job, app_ctx, ramesh_portal):
     ringing = anon.get(f"/api/k/{ramesh_portal}/calls/active").json()["ringing"]
     assert ringing and ringing["purpose"] == "due_tomorrow"
     cid, ctoken = ringing["call_id"], ringing["token"]
-    a = anon.post(f"/api/calls/{cid}/answer?token={ctoken}").json()
-    assert "ऑटोमेटेड सहायक" in a["lines"][0]  # says it is automated, first sentence
-    a = anon.post(f"/api/calls/{cid}/say?token={ctoken}", json={"text": "haan ji"}).json()
-    assert "62.4" in a["lines"][0]
+    # The HTTP demo phone has no keypad, so it cannot pass the PIN step: it speaks nothing about the job.
+    r = anon.post(f"/api/calls/{cid}/answer?token={ctoken}")
+    assert r.status_code == 409 and r.json()["error"]["message"] == "PIN required: use the keypad helpline"
+    view = anon.get(f"/api/calls/{cid}/session?token={ctoken}").json()
+    assert view["job"] is None and view["transcript"] == [] and view["pin_required"]
+    assert anon.post(f"/api/calls/{cid}/say?token={ctoken}", json={"text": "haan ji"}).status_code == 409
+    a = agent_calls.open_verified(app_ctx, cid)  # what a right keypad PIN does; the HTTP page cannot do this
+    assert "62.4" in a.lines[0]
     a = anon.post(f"/api/calls/{cid}/say?token={ctoken}", json={"text": "do din aur lagenge"}).json()
     assert a["lines"][0].startswith("ठीक है, तो नई तारीख")
     a = anon.post(f"/api/calls/{cid}/say?token={ctoken}", json={"text": "haan sahi hai"}).json()

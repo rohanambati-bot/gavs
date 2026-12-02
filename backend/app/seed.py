@@ -101,7 +101,7 @@ def seed_demo(ctx: AppContext, *, passcode: str = DEMO_PASSCODE) -> dict:
     with clock_at(ctx, start - timedelta(days=1)), write_begin(ctx.engine) as conn:
         directory.create_shop(conn, ctx.clock, shop_id=DEMO_SHOP_ID, name="Sharma Jewellers",
                               name_local="शर्मा ज्वेलर्स", owner_name="Vikas Sharma", owner_phone="+91 90000 00001",
-                              language="en", passcode=passcode, loss_tolerance_mg=20)
+                              language="hi", passcode=passcode, loss_tolerance_mg=20)
         for kid, name, local, phone in (
             (RAMESH, "Ramesh Soni", "रमेश सोनी", "+91 98200 00014"),
             (SALIM, "Salim Shaikh", "सलीम शेख", "+91 98200 00021"),

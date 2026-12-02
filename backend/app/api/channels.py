@@ -279,10 +279,18 @@ def _xml(content: str) -> Response:
 
 def _check_vobiz_callback(ctx: AppContext, vz: VobizProvider, request: Request, call_id: str | None,
                           token: str | None) -> None:
-    """Two checks, both required: Vobiz's own signature on the URL, and our secret ?k= token."""
-    if not (callback_signature_ok(ctx, request.url.path, request.headers)
-            and vz.webhook_ok(ctx, call_id=call_id, token=token)):
-        raise ApiError(403, "forbidden", "not allowed")  # nothing about why, and nothing logged
+    """The ?k= token is always required. The Vobiz signature is required too unless VOBIZ_REQUIRE_SIGNATURE=false.
+    Only booleans are logged (which signature headers were present), never a value."""
+    h = {k.lower() for k in request.headers}
+    present = {"v3": bool({"x-vobiz-signature-v3", "x-vobiz-signature-ma-v3"} & h),
+               "v2": bool({"x-vobiz-signature-v2", "x-vobiz-signature-ma-v2"} & h),
+               "nonce": bool({"x-vobiz-signature-v3-nonce", "x-vobiz-signature-v2-nonce"} & h)}
+    signed = callback_signature_ok(ctx, request.url.path, request.headers)
+    token_ok = vz.webhook_ok(ctx, call_id=call_id, token=token)
+    log.info("vobiz callback %s: v3_header=%s v2_header=%s nonce_header=%s signature_valid=%s token_ok=%s",
+             request.url.path.rsplit("/", 1)[-1], present["v3"], present["v2"], present["nonce"], signed, token_ok)
+    if not (token_ok and (signed or not ctx.settings.vobiz_require_signature)):
+        raise ApiError(403, "forbidden", "not allowed")  # nothing about why
 
 
 async def _form(request: Request) -> dict:
