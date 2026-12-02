@@ -16,3 +16,4 @@ Not translated yet (these screens fall back to English for Kannada and Telugu, a
 
 ## Quick intro v4 (keypad-phone-first), Kannada and Telugu: native check needed
 See docs/INTRO_SCRIPT.md, Kannada and Telugu Quick sections. Uses ಕಾರಿಗರ್ / కారీగర్ with the gold-worker gloss on first mention (ಚಿನ್ನದ ಕೆಲಸಗಾರ / బంగారు పనివారు); never ಅಕ್ಕಸಾಲಿಗ / కంసాలి. Least sure: ಗಡುವು / గడువులు (due dates), ನಂಬಿಕೆಯ ಮೇಲೆ / నమ్మకం మీద (on trust), ಯಾವ ಫೋನ್‌ನಲ್ಲೂ / ఏ ఫోన్‌లోనైనా (on any phone), and the plain tamper wording.
+Quick v4 edits: beat 1 adds 'nothing is written down' (ಎಲ್ಲಿಯೂ ಏನೂ ಬರೆದಿಡುವುದಿಲ್ಲ / ఎక్కడా ఏమీ రాయరు); beat 3 says they can call in too (ಅವರೇ ಕರೆ ಮಾಡಬಹುದು / వారే ఫోన్ చేయవచ్చు). Please check both.

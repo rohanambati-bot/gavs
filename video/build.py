@@ -127,7 +127,7 @@ def build(lang: str) -> dict:
     sm = np.convolve(env, np.ones(k) / k, mode="same")
     duck = 1 - 0.45 * np.clip(sm * 12, 0, 1)  # music under the voice
     mix[: len(mus)] += mus * 0.5 * duck[: len(mus)]
-    sfx = [chime(start[1] + e1["chime1"], 0), chime(start[1] + e1["chime2"], 0)]
+    sfx = []
     sfx += [chime(start[2] + t, 0, .14) for t in e3]
     sfx.append(chime(start[4] + e5["verify"], 0, .26))
     for at, s in sfx:
@@ -206,19 +206,18 @@ def compose(lang, rows, start, dur, total, e1, e3, e5, caps) -> str:
     tw("#bb2", {"opacity": 0, "scale": .6, "svgOrigin": "880 340"}, {"opacity": 1, "scale": 1, "svgOrigin": "880 340"}, a + 3.6, .4, "back.out(1.5)")
     for sid, ox in (("jw-ar", J + 88), ("kr-al", K - 88)):
         T.append(f'tl.to("#{sid}", {{rotation: "+=22", svgOrigin: "{ox} {base - 190}", duration: .22, yoyo: true, repeat: 3, ease: "sine.inOut"}}, {a + 3.5:.2f});')
-    # ---- S2: both confirm
+    # ---- S2: many karigars have only a keypad phone: no app, no website
     a = start[1]
-    s2 = (art.phone("p1", 330, 470) + art.phone("p2", 750, 470) + art.slip("sa", 258, 330, 144, 170) + art.slip("sb", 678, 330, 144, 170) +
-          art.necklace("n2a", 330, 540, 40) + art.necklace("n2b", 750, 540, 40) + art.tick("t1", 372, 560, 36) + art.tick("t2", 708, 560, 36) +
-          '<path id="lnk" d="M420 700 Q540 790 660 700" stroke="#d4a437" stroke-width="12" fill="none" stroke-linecap="round" stroke-dasharray="320" stroke-dashoffset="320"/>')
+    cross = lambda cid, x, y: (f'<g id="{cid}" opacity="0"><circle cx="{x}" cy="{y}" r="46" fill="#d33a2f" filter="url(#soft-s)"/>'
+                               f'<path d="M{x - 18} {y - 18} L{x + 18} {y + 18} M{x + 18} {y - 18} L{x - 18} {y + 18}" stroke="#fff" stroke-width="11" stroke-linecap="round"/></g>')
+    s2 = (art.keypad_phone("kp2", 540, 520) +
+          '<g id="ap">' + art.phone("p1", 190, 440, 190, 330) + '<text x="190" y="450" text-anchor="middle" font-family="SubLatin" font-size="46" fill="#8e1c17" font-weight="700">App</text></g>' + cross("x1", 250, 330) +
+          '<g id="wb">' + art.block(770, 340, 270, 200, 22, "paper", f="soft-s") + '<rect x="770" y="340" width="270" height="44" rx="22" fill="#cdbfa4"/><circle cx="798" cy="362" r="7" fill="#d33a2f"/><circle cx="822" cy="362" r="7" fill="#d4a437"/><circle cx="846" cy="362" r="7" fill="#37a05a"/><text x="905" y="470" text-anchor="middle" font-family="SubLatin" font-size="42" fill="#8e1c17" font-weight="700">www</text></g>' + cross("x2", 1000, 330))
     scenes.append((1, dur[1], s2))
-    tw("#p1", {"opacity": 0, "y": 80}, {"opacity": 1, "y": 0}, a + .1, .6)
-    tw("#p2", {"opacity": 0, "y": 80}, {"opacity": 1, "y": 0}, a + .3, .6)
-    tw("#sa, #n2a", {"opacity": 0}, {"opacity": 1}, a + 1.0, .4)
-    tw("#sb, #n2b", {"opacity": 0}, {"opacity": 1}, a + 1.2, .4)
-    for tid, tt, cx, cy in (("t1", e1["chime1"], 372, 560), ("t2", e1["chime2"], 708, 560)):
-        tw(f"#{tid}", {"opacity": 0, "scale": 0, "svgOrigin": f"{cx} {cy}"}, {"opacity": 1, "scale": 1, "svgOrigin": f"{cx} {cy}"}, a + tt, .35, "back.out(2)")
-    tw("#lnk", {"strokeDashoffset": 320}, {"strokeDashoffset": 0}, a + 3.1, .8, "power1.inOut")
+    tw("#kp2", {"opacity": 0, "y": 80}, {"opacity": 1, "y": 0}, a + .1, .6)
+    tw("#ap, #wb", {"opacity": 0}, {"opacity": 1}, a + 1.0, .4)
+    tw("#x1", {"opacity": 0, "scale": 0, "svgOrigin": "250 330"}, {"opacity": 1, "scale": 1, "svgOrigin": "250 330"}, a + 2.2, .35, "back.out(2)")
+    tw("#x2", {"opacity": 0, "scale": 0, "svgOrigin": "1000 330"}, {"opacity": 1, "scale": 1, "svgOrigin": "1000 330"}, a + 3.0, .35, "back.out(2)")
     # ---- S3: the agent calls
     a = start[2]
     kx, ky = 470, 560

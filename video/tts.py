@@ -28,6 +28,9 @@ def main() -> None:
     s = Settings()
     engine = make_engine(s.database_url)
     meter = CharMeter(engine, s)
+    s.sarvam_tts_speaker = "aditya"  # the chosen narrator for every language
+    for lg in ("en", "hi", "kn", "te"):
+        setattr(s, f"sarvam_tts_speaker_{lg}", None)
     client = SarvamClient(s, meter=meter)
     before = meter.used()
     for lang in langs:

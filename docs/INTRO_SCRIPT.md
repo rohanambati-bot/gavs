@@ -76,40 +76,42 @@ Quick: about 40 s, MP4 H.264 main + AAC, yuv420p, faststart, `veryfast`, 1080x10
 
 ## English: Quick intro
 
-1. `00-04 s` Gold goes to a karigar, a gold worker, on trust.
+1. `00-04 s` Gold goes to a karigar, a gold worker, on trust. Nothing is written down.
 2. `04-09 s` Many have only a keypad phone. No app. No website.
-3. `09-17 s` So the AI calls them in their own language: their jobs, due dates, even a new date.
+3. `09-17 s` So they just call, or the AI calls them, in their own language: their jobs, due dates, even a new date.
 4. `17-21 s` The jeweller's screen updates while the call is still on.
 5. `21-25 s` Every entry joins a record nobody can quietly change.
 6. `25-28 s` Har Gram Hisab. Works on any phone.
 
-Spoken characters: **326**
+Spoken characters: **371**
+
+> **Full story v2 (English and Hindi only so far)**: leads with the keypad-phone idea, adds automatic reminder calls (works in tests; scheduler is off by default, so the video says what it does, not that it is running). The Kannada and Telugu Full sections below are still the old v3 text and are redone only after the English/Hindi script is approved and a native speaker is available.
 
 ## English: Full story
 
-1. `000-010 s` Every month, **lakhs of rupees of gold** leave a jeweller's counter… [p] on a **paper slip**.
-2. `010-024 s` Picture a karigar, a gold worker, who handles about ₹61.5 lakh of gold a month. A 1% gap is **₹61,565**: nearly **four times his monthly pay**. [p] And **nobody can prove anything.**
-3. `024-034 s` This is **Har Gram Hisab**. [p] Every gram accounted for. Every agreement remembered.
-4. `034-048 s` The jeweller just **speaks**: "Ramesh ko baasath dashamlav chaar gram, bais carat, aath percent wastage." [p] The receipt **fills itself**. He checks it before it is issued.
-5. `048-060 s` The karigar gets **his own copy** and taps confirm. [p] For the first time, **both sides hold the same record**. No new app for the karigar.
-6. `060-076 s` Then our AI agent **calls him, in his own language**. It remembers his choice. [p] No smartphone? **No problem.** He types his PIN on any keypad phone.
-7. `076-094 s` He needs two more days. He says so on the call, [p] and the owner's screen **updates while the call is still on**. The AI proposes. **The owner decides.** It never touches gold or money.
-8. `094-106 s` When the piece returns, the loss is checked **the same day**: 1.620 grams over the agreed wastage, **₹19,947**. [p] A question, **not an accusation.**
-9. `106-118 s` Every call, every change, joins a **record nobody can quietly change**. Change one old entry… [p] and Verify **points straight to it**.
-10. `118-128 s` **Har Gram Hisab.** [p] Take the tour, and try it yourself.
+1. `000-010 s` Gold goes to a karigar, a gold worker, on trust. [p] Nothing is written down, or only a **paper slip**.
+2. `010-022 s` Picture a karigar who handles about ₹61.5 lakh of gold a month. A 1% gap is **₹61,565**: nearly **four times his monthly pay**. [p] And **nobody can prove anything.**
+3. `022-030 s` This is **Har Gram Hisab**. [p] Every gram accounted for.
+4. `030-044 s` Many karigars have only a **keypad phone**. No app. No website. [p] So **they just call, or the AI calls them**, in their own language. They type a PIN, and hear their jobs and due dates.
+5. `044-058 s` The jeweller just **speaks**: "Ramesh ko baasath dashamlav chaar gram, bais carat, aath percent wastage." The receipt **fills itself**. [p] The karigar confirms, and **both sides hold the same record**. No new app for the karigar.
+6. `058-072 s` He needs two more days. He says so on the call, [p] and the owner's screen **updates while the call is still on**. The AI proposes. **The owner decides.**
+7. `072-084 s` Before a job is due, an **automatic reminder call** goes out. [p] Two missed calls become a WhatsApp message.
+8. `084-096 s` When the piece returns, the loss is checked **the same day**: 1.620 grams over the agreed wastage, **₹19,947**. [p] A question, **not an accusation.**
+9. `096-108 s` Every call, every change, joins a **record nobody can quietly change**. Change one old entry… [p] and Verify **points straight to it**.
+10. `108-118 s` **Har Gram Hisab.** [p] Works on any phone. Take the tour, and try it yourself.
 
-Spoken characters: **1137**
+Spoken characters: **1254**
 
 ## Kannada (ಕನ್ನಡ): Quick intro
 
-1. `00-04 s` ಕಾರಿಗರ್, ಅಂದರೆ ಚಿನ್ನದ ಕೆಲಸಗಾರರಿಗೆ, ಚಿನ್ನವನ್ನು ನಂಬಿಕೆಯ ಮೇಲೆ ಕೊಡಲಾಗುತ್ತದೆ.
+1. `00-04 s` ಕಾರಿಗರ್, ಅಂದರೆ ಚಿನ್ನದ ಕೆಲಸಗಾರರಿಗೆ, ಚಿನ್ನವನ್ನು ನಂಬಿಕೆಯ ಮೇಲೆ ಕೊಡಲಾಗುತ್ತದೆ. ಎಲ್ಲಿಯೂ ಏನೂ ಬರೆದಿಡುವುದಿಲ್ಲ.
 2. `04-09 s` ಹಲವರ ಬಳಿ ಕೀಪ್ಯಾಡ್ ಫೋನ್ ಮಾತ್ರ ಇರುತ್ತದೆ. ಆ್ಯಪ್ ಇಲ್ಲ, ವೆಬ್‌ಸೈಟ್ ಇಲ್ಲ.
-3. `09-17 s` ಹಾಗಾಗಿ ಎಐ ಸಹಾಯಕ ಅವರದೇ ಭಾಷೆಯಲ್ಲಿ ಕರೆ ಮಾಡುತ್ತದೆ: ಅವರ ಕೆಲಸ, ಗಡುವು, ಹೊಸ ದಿನಾಂಕವೂ.
+3. `09-17 s` ಹಾಗಾಗಿ ಅವರೇ ಕರೆ ಮಾಡಬಹುದು, ಇಲ್ಲವೇ ಎಐ ಸಹಾಯಕ ಅವರದೇ ಭಾಷೆಯಲ್ಲಿ ಕರೆ ಮಾಡುತ್ತದೆ: ಅವರ ಕೆಲಸ, ಗಡುವು, ಹೊಸ ದಿನಾಂಕವೂ.
 4. `17-21 s` ಕರೆ ನಡೆಯುತ್ತಿರುವಾಗಲೇ ಮಾಲೀಕರ ಪರದೆ ಬದಲಾಗುತ್ತದೆ.
 5. `21-25 s` ಪ್ರತಿ ನಮೂದು ಯಾರೂ ಗುಟ್ಟಾಗಿ ಬದಲಿಸಲಾಗದ ದಾಖಲೆಗೆ ಸೇರುತ್ತದೆ.
 6. `25-28 s` ಹರ್ ಗ್ರಾಮ್ ಹಿಸಾಬ್. ಯಾವ ಫೋನ್‌ನಲ್ಲೂ ಕೆಲಸ ಮಾಡುತ್ತದೆ.
 
-Spoken characters: **363**
+Spoken characters: **417**
 
 ## Kannada (ಕನ್ನಡ): Full story
 
@@ -128,40 +130,40 @@ Spoken characters: **1217**
 
 ## Hindi (हिंदी): Quick intro
 
-1. `00-04 s` कारीगर, यानी सोने के कारीगर, को सोना भरोसे पर दिया जाता है।
+1. `00-04 s` सोने का काम करने वाले कारीगर को सोना भरोसे पर दिया जाता है। कहीं कुछ लिखा नहीं जाता।
 2. `04-09 s` बहुत से कारीगरों के पास सिर्फ़ कीपैड वाला फ़ोन होता है। न ऐप, न वेबसाइट।
-3. `09-17 s` इसलिए एआई सहायक उन्हें उनकी अपनी भाषा में फ़ोन करता है: उनके काम, तारीख़ें, और नई तारीख़ भी।
+3. `09-17 s` इसलिए वे बस फ़ोन करते हैं, या एआई सहायक उन्हें फ़ोन करता है, उनकी अपनी भाषा में: उनके काम, तारीख़ें, और नई तारीख़ भी।
 4. `17-21 s` मालिक की स्क्रीन कॉल चलते-चलते ही बदल जाती है।
 5. `21-25 s` हर एंट्री ऐसे रिकॉर्ड में जुड़ती है जिसे कोई चुपके से बदल नहीं सकता।
 6. `25-28 s` हर ग्राम हिसाब। हर फ़ोन पर चलता है।
 
-Spoken characters: **372**
+Spoken characters: **422**
 
 ## Hindi (हिंदी): Full story
 
-1. `000-010 s` हर महीने **लाखों रुपये का सोना** दुकान के काउंटर से निकलता है… [p] एक **काग़ज़ की पर्ची** पर।
-2. `010-024 s` सोचिए एक कारीगर, यानी सोने का कारीगर, महीने में क़रीब ₹61.5 लाख का सोना सँभालता है। एक प्रतिशत का फ़र्क यानी **₹61,565**, उसकी महीने की कमाई का **लगभग चार गुना**। [p] और **कोई कुछ साबित नहीं कर सकता।**
-3. `024-034 s` यह है **हर ग्राम हिसाब**। [p] हर ग्राम का हिसाब। हर बात याद।
-4. `034-048 s` सुनार बस **बोलते** हैं: "रमेश को बासठ दशमलव चार ग्राम, बाईस कैरेट, आठ परसेंट वेस्टेज।" [p] रसीद **अपने आप भर जाती है**। देने से पहले वे उसे एक बार जाँच लेते हैं।
-5. `048-060 s` कारीगर को **उसकी अपनी कॉपी** मिलती है, और वह पक्का दबाता है। [p] पहली बार, **दोनों के पास एक ही रिकॉर्ड**। कारीगर के लिए कोई नया ऐप नहीं।
-6. `060-076 s` फिर हमारा एआई सहायक उसे **उसकी अपनी भाषा में फ़ोन करता है**। उसकी पसंद याद रखता है। [p] स्मार्टफ़ोन नहीं है? **कोई बात नहीं।** किसी भी कीपैड फ़ोन से वह पिन डाल सकता है।
-7. `076-094 s` उसे दो दिन और चाहिए। वह कॉल पर ही कह देता है, [p] और मालिक की स्क्रीन **कॉल चलते-चलते ही बदल जाती है**। एआई सुझाता है। **मालिक तय करते हैं।** सोना या पैसा वह कभी नहीं छूता।
-8. `094-106 s` गहना लौटता है तो **उसी दिन** कमी की जाँच: तय वेस्टेज से 1.620 ग्राम ज़्यादा, **₹19,947**। [p] यह एक सवाल है, **इलज़ाम नहीं।**
-9. `106-118 s` हर कॉल, हर बदलाव ऐसे **रिकॉर्ड में जुड़ता है जिसे कोई चुपके से नहीं बदल सकता**। कोई पुरानी एंट्री बदलकर देखिए… [p] जाँच **सीधे उसी को पकड़ लेती है**।
-10. `118-128 s` **हर ग्राम हिसाब।** [p] टूर लीजिए, और खुद आज़माइए।
+1. `000-010 s` सोने का काम करने वाले कारीगर को सोना भरोसे पर दिया जाता है। [p] कहीं कुछ लिखा नहीं जाता, या बस एक **कागज़ की पर्ची**।
+2. `010-022 s` सोचिए एक कारीगर महीने में क़रीब ₹61.5 लाख का सोना सँभालता है। एक प्रतिशत का फ़र्क यानी **₹61,565**, उसकी महीने की कमाई का **लगभग चार गुना**। [p] और **कोई कुछ साबित नहीं कर सकता।**
+3. `022-030 s` यह है **हर ग्राम हिसाब**। [p] हर ग्राम का हिसाब।
+4. `030-044 s` बहुत से कारीगरों के पास सिर्फ़ **कीपैड वाला फ़ोन** होता है। न ऐप, न वेबसाइट। [p] इसलिए **वे बस फ़ोन करते हैं, या एआई सहायक उन्हें फ़ोन करता है**, उनकी अपनी भाषा में। वे पिन डालते हैं, और अपने काम और तारीख़ें सुनते हैं।
+5. `044-058 s` जौहरी बस **बोलता है**: "रमेश को बासठ दशमलव चार ग्राम, बाईस कैरेट, आठ प्रतिशत वेस्टेज।" रसीद **अपने आप भर जाती है**। [p] कारीगर पुष्टि करता है, और **दोनों के पास एक ही रिकॉर्ड** होता है। कारीगर के लिए कोई नया ऐप नहीं।
+6. `058-072 s` उसे दो दिन और चाहिए। वह कॉल पर यही कहता है, [p] और मालिक की स्क्रीन **कॉल चलते-चलते ही बदल जाती है**। एआई सुझाता है। **मालिक तय करता है।**
+7. `072-084 s` काम की तारीख़ से पहले **अपने आप रिमाइंडर कॉल** जाती है। [p] दो कॉल छूट जाएँ, तो व्हाट्सऐप संदेश चला जाता है।
+8. `084-096 s` जब सामान लौटता है, नुक़सान **उसी दिन** जाँच लिया जाता है: तय वेस्टेज से 1.620 ग्राम ज़्यादा, **₹19,947**। [p] एक सवाल, **इल्ज़ाम नहीं।**
+9. `096-108 s` हर कॉल, हर बदलाव ऐसे **रिकॉर्ड में जुड़ता है जिसे कोई चुपके से नहीं बदल सकता**। कोई पुरानी एंट्री बदलिए… [p] और जाँच **सीधे उसी पर उँगली रखती है।**
+10. `108-118 s` **हर ग्राम हिसाब।** [p] हर फ़ोन पर चलता है। टूर लीजिए, और खुद आज़माइए।
 
-Spoken characters: **1083**
+Spoken characters: **1261**
 
 ## Telugu (తెలుగు): Quick intro
 
-1. `00-04 s` కారీగర్‌కు, అంటే బంగారు పనివారికి, బంగారం నమ్మకం మీద ఇస్తారు.
+1. `00-04 s` కారీగర్‌కు, అంటే బంగారు పనివారికి, బంగారం నమ్మకం మీద ఇస్తారు. ఎక్కడా ఏమీ రాయరు.
 2. `04-09 s` చాలామంది దగ్గర కీప్యాడ్ ఫోన్ మాత్రమే ఉంటుంది. యాప్ లేదు, వెబ్‌సైట్ లేదు.
-3. `09-17 s` అందుకే ఏఐ సహాయకుడు వారి సొంత భాషలో ఫోన్ చేస్తాడు: వారి పనులు, గడువులు, కొత్త తేదీ కూడా.
+3. `09-17 s` అందుకే వారే ఫోన్ చేయవచ్చు, లేదా ఏఐ సహాయకుడు వారి సొంత భాషలో ఫోన్ చేస్తాడు: వారి పనులు, గడువులు, కొత్త తేదీ కూడా.
 4. `17-21 s` కాల్ జరుగుతుండగానే యజమాని స్క్రీన్ మారుతుంది.
 5. `21-25 s` ప్రతి నమోదు ఎవరూ రహస్యంగా మార్చలేని రికార్డులో చేరుతుంది.
 6. `25-28 s` హర్ గ్రామ్ హిసాబ్. ఏ ఫోన్‌లోనైనా పనిచేస్తుంది.
 
-Spoken characters: **368**
+Spoken characters: **411**
 
 ## Telugu (తెలుగు): Full story
 
