@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useSWRConfig } from "swr";
 import { BrandMark } from "@/components/brand";
-import { LangToggle } from "@/components/owner/shell";
+import { HeaderTools } from "@/components/owner/shell";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { api, errorText } from "@/lib/api";
@@ -62,7 +62,7 @@ export function LoginForm() {
       </div>
 
       <div className="flex flex-col px-6 py-8 sm:px-12">
-        <div className="flex justify-end"><LangToggle /></div>
+        <div className="flex justify-end"><HeaderTools /></div>
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center">
           <div className="mb-8 lg:hidden"><BrandMark size={48} /></div>
           <h1 className="font-display text-3xl font-semibold tracking-tight">{t("login.title")}</h1>

@@ -22,7 +22,7 @@ def make_settings(tmp_path, **overrides) -> Settings:
         database_url=url, storage_dir=tmp_path / "uploads", backup_dir=tmp_path / "backups",
         scheduler_enabled=False, public_web_url="http://web.test", public_api_url="http://api.test",
         cors_origins=["http://web.test"], sarvam_api_key=None, gemini_api_key=None, lyzr_api_key=None,
-        whatsapp_provider="simulator", telephony_provider="browser",
+        whatsapp_provider="simulator", telephony_provider="browser", gemini_retry_delay_s=0,
     )
     base.update(overrides)
     return Settings(_env_file=None, **base)

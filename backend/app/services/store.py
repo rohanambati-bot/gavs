@@ -87,6 +87,16 @@ def append_event(
     return row, result
 
 
+def record_karigar_event(
+    conn: Connection, clock: Clock, *, shop_id: str, karigar_id: str, type: str, payload: dict[str, Any],
+    actor: str, channel: str,
+) -> dict[str, Any]:
+    """Append a karigar-level event (no job). It still passes the reducer's checks."""
+    row, _ = append_event(conn, clock, shop_id=shop_id, karigar_id=karigar_id, type=type, payload=payload,
+                          actor=actor, channel=channel, validate=lambda ev: apply_event(None, ev))
+    return row
+
+
 def load_job_row(conn: Connection, job_id: str, *, shop_id: str | None = None) -> Any:
     q = select(jobs).where(jobs.c.id == job_id)
     if shop_id is not None:
@@ -190,6 +200,7 @@ __all__ = [
     "next_job_no",
     "rebuild_job_state",
     "record_job_event",
+    "record_karigar_event",
     "unit_of_work",
     "verify_shop_chain",
 ]

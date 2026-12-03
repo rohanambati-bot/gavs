@@ -106,8 +106,9 @@ def job_detail(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, An
 
 
 def _call_view(c: dict) -> dict[str, Any]:
-    return {k: c[k] for k in ("id", "direction", "purpose", "transport", "status", "transcript", "summary",
-                              "outcome", "created_at", "started_at", "ended_at", "attempt_date")}
+    fields = ("id", "direction", "purpose", "transport", "status", "transcript", "summary", "outcome", "created_at",
+              "started_at", "ended_at", "attempt_date")
+    return {k: c[k] for k in fields} | {"trace": c.get("trace") or []}
 
 
 def parchi_view(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, Any]:
@@ -207,6 +208,8 @@ def karigar_summary(ctx: AppContext, conn: Connection, k: dict) -> dict[str, Any
         "calls_consent_at": k["calls_consent_at"], "erased": bool(k["erased_at"]), "created_at": k["created_at"],
         "owed_paise": dues["total_paise"], "gold_held_mg": dues["gold_held_mg"], "open_jobs": open_count,
         "portal_url": portal_url(ctx.settings, k["id"]) if not k["erased_at"] else None,
+        "pin_set": bool(k["pin_hash"]),
+        "pin_locked": bool(k["locked_until"]) and k["locked_until"] > ctx.clock.now_iso(),
     }
 
 

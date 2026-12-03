@@ -181,7 +181,7 @@ def read_back_and_agreed(new: date, agent_said: list[str], heard: str) -> bool:
     from app.agent.script import NO, YES
     from app.i18n import fmt_date
 
-    forms = {fmt_date(new, "hi"), fmt_date(new, "en"), new.isoformat()}
+    forms = {*(fmt_date(new, lang) for lang in ("hi", "en", "te", "kn")), new.isoformat()}
     day_word = re.compile(rf"(?<!\d){new.day}\s*(तारीख|tareekh|tarikh|tarik|th\b)", re.I)
     exact = re.compile("|".join(rf"(?<!\d){re.escape(f)}(?!\d)" for f in forms))
     said_it = any(exact.search(x) or day_word.search(x) for x in agent_said)

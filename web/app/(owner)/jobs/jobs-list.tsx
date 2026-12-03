@@ -6,7 +6,7 @@ import { JobRow } from "@/components/owner/job-row";
 import { ButtonLink } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { Empty, Skeleton } from "@/components/ui/primitives";
-import { itemName } from "@/lib/format";
+import { type Lang, itemName } from "@/lib/format";
 import { useJobs, useToday } from "@/lib/hooks";
 import type { Key } from "@/lib/i18n";
 import { useT } from "@/lib/i18n";
@@ -18,12 +18,12 @@ const FILTERS = [
   { id: "paid", statuses: ["paid"] },
   { id: "all", statuses: [] as string[] },
 ];
-const LABELS: Record<string, { en: string; hi: string }> = {
-  open: { en: "With karigars", hi: "कारीगरों के पास" },
-  back: { en: "Back, to settle", hi: "वापस, हिसाब बाकी" },
-  settled: { en: "Settled", hi: "हिसाब पक्का" },
-  paid: { en: "Paid", hi: "भुगतान हुआ" },
-  all: { en: "All", hi: "सब" },
+const LABELS: Record<string, Record<Lang, string>> = {
+  open: { en: "With karigars", hi: "कारीगरों के पास", kn: "ಕಾರಿಗರರ ಬಳಿ", te: "కారీగర్ల దగ్గర" },
+  back: { en: "Back, to settle", hi: "वापस, हिसाब बाकी", kn: "ವಾಪಸ್, ಲೆಕ್ಕ ಬಾಕಿ", te: "తిరిగి వచ్చింది, లెక్క మిగిలింది" },
+  settled: { en: "Settled", hi: "हिसाब पक्का", kn: "ಲೆಕ್ಕ ಮುಗಿದಿದೆ", te: "లెక్క తేలింది" },
+  paid: { en: "Paid", hi: "भुगतान हुआ", kn: "ಪಾವತಿಸಲಾಗಿದೆ", te: "చెల్లించారు" },
+  all: { en: "All", hi: "सब", kn: "ಎಲ್ಲಾ", te: "అన్నీ" },
 };
 
 export function JobsScreen() {

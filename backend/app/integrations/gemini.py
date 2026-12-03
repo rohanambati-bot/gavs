@@ -8,12 +8,18 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import threading
+import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
+from sqlalchemy import text
 
 from app.config import Settings
+from app.db import make_engine, write_begin
 
 log = logging.getLogger(__name__)
 
@@ -35,35 +41,113 @@ class ModelTurn:
     raw_parts: list[dict] = field(default_factory=list)
 
 
+class GeminiRetryable(LLMUnavailable):
+    """A moment of trouble worth one more try (429, 5xx, timeout): `code` says which, and is all that is logged."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+class RequestMeter:
+    """Gemini requests per local day. Free-tier use only: past the cap nothing is sent.
+
+    Gemini is called from inside write transactions (the loss note), and SQLite allows one writer at a time, so
+    counting in the same file would wait for the very transaction that is waiting for us. On SQLite the count
+    lives in a small sidecar file next to the database (`<db>.requests`); on Postgres it is a table in the database."""
+
+    def __init__(self, engine, settings: Settings):
+        self.s = settings
+        db = engine.url.database if engine.dialect.name == "sqlite" else None
+        self.engine = make_engine(f"sqlite:///{db}.requests") if db and db != ":memory:" else engine
+        with self.engine.begin() as conn:
+            conn.execute(text("CREATE TABLE IF NOT EXISTS request_counts "
+                              "(key VARCHAR(60) PRIMARY KEY, n INTEGER NOT NULL)"))
+
+    def _key(self) -> str:
+        return f"gemini:{datetime.now(ZoneInfo(self.s.timezone)).date().isoformat()}"
+
+    def used(self) -> int:
+        with self.engine.connect() as conn:
+            row = conn.execute(text("SELECT n FROM request_counts WHERE key = :k"), {"k": self._key()}).first()
+        return int(row[0]) if row else 0
+
+    def reserve(self) -> None:
+        with write_begin(self.engine) as conn:  # one writer at a time
+            row = conn.execute(text("SELECT n FROM request_counts WHERE key = :k"), {"k": self._key()}).first()
+            n = int(row[0]) if row else 0
+            if n >= self.s.gemini_daily_cap:
+                raise LLMUnavailable("Gemini daily request cap reached")
+            conn.execute(text("INSERT INTO request_counts (key, n) VALUES (:k, 1) "
+                              "ON CONFLICT (key) DO UPDATE SET n = request_counts.n + 1"), {"k": self._key()})
+
+
 class GeminiClient:
-    def __init__(self, settings: Settings, http: httpx.Client | None = None):
+    def __init__(self, settings: Settings, http: httpx.Client | None = None, meter: RequestMeter | None = None):
         self.s = settings
         self.http = http or httpx.Client(timeout=settings.gemini_timeout_s)
+        self.meter = meter  # None = uncapped (tests that build the client directly)
+        self._tl = threading.local()  # which model answered, per thread (a call turn runs in one thread)
+
+    def reset_paths(self) -> None:
+        self._tl.paths = []
+
+    def paths(self) -> list[str]:
+        """Since reset_paths(): "primary", "retry" or "fallback_model" for each request that got an answer."""
+        return list(getattr(self._tl, "paths", []))
 
     @property
     def enabled(self) -> bool:
         return bool(self.s.gemini_api_key)
 
     def _post(self, model: str, body: dict) -> dict:
+        """One model call that survives a bad moment: on a 429, a 5xx or a timeout it waits ~800 ms and tries the same
+        model once more, then tries the fallback model once (a different model has its own capacity). Only a reason
+        code per turn is logged. The daily cap and a 4xx are final."""
         if not self.enabled:
             raise LLMUnavailable("Gemini is not configured")
+        other = self.s.gemini_fallback_model or self.s.gemini_model
+        attempts = [model, model] + ([other] if other != model else [])
+        code = "error"
+        for n, m in enumerate(attempts):
+            if n == 1:
+                time.sleep(self.s.gemini_retry_delay_s)
+            try:
+                out = self._post_once(m, body)
+                getattr(self._tl, "paths", []).append(("primary", "retry", "fallback_model")[n])
+                if n:
+                    log.info("gemini turn recovered: after=%s via=%s", code, "retry" if n == 1 else "fallback_model")
+                return out
+            except GeminiRetryable as exc:
+                code = exc.code
+        log.info("gemini turn failed: reason=%s", code)
+        raise LLMUnavailable(f"Gemini unavailable ({code})")
+
+    def _post_once(self, model: str, body: dict) -> dict:
         keys = [k for k in (self.s.gemini_api_key, self.s.gemini_api_key_secondary) if k]
-        last_error = "no key"
-        for key in keys:
+        last = GeminiRetryable("error")
+        for key in keys:  # a second key is tried straight away when the first is out of quota
+            if self.meter:
+                self.meter.reserve()  # every request counts toward the daily cap, retries included
             try:
                 r = self.http.post(f"{self.s.gemini_base_url}/models/{model}:generateContent",
                                    headers={"x-goog-api-key": key}, json=body)
-            except httpx.HTTPError as exc:
-                last_error = f"network: {exc.__class__.__name__}"
+            except httpx.TimeoutException:
+                last = GeminiRetryable("timeout")
+                continue
+            except httpx.HTTPError:
+                last = GeminiRetryable("network")
                 continue
             if r.status_code == 429:
-                last_error = "quota"
+                last = GeminiRetryable("quota_429")
                 continue
+            if r.status_code >= 500:
+                raise GeminiRetryable(f"overloaded_{r.status_code}")
             if r.status_code >= 400:
-                log.warning("gemini %s: %s", r.status_code, r.text[:300])
+                log.warning("gemini request refused: status=%s", r.status_code)
                 raise LLMUnavailable(f"Gemini error {r.status_code}")
             return r.json()
-        raise LLMUnavailable(f"Gemini unavailable ({last_error})")
+        raise last
 
     @staticmethod
     def _parts(resp: dict) -> list[dict]:

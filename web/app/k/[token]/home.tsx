@@ -35,6 +35,14 @@ const W = {
     recordHint: "Show it to a new jeweller or a lender. It shows totals only — no shop names or amounts. Links last 7 days.",
     share: "Create a record link", off: "Switch all links off", active: "active links", call: "Call the ledger line",
     callHint: "Ask: how much is owed to me?" },
+  kn: { hello: "ನಮಸ್ಕಾರ", owed: "ನಿಮಗೆ ಬರಬೇಕಾದ ಬಾಕಿ", holds: "ನಿಮ್ಮ ಬಳಿ ಇರುವ ಚಿನ್ನ", jobs: "ನಿಮ್ಮ ಕೆಲಸಗಳು", record: "ನಿಮ್ಮ ಕೆಲಸದ ದಾಖಲೆ",
+    recordHint: "ಹೊಸ ಜ್ಯುವೆಲರ್ ಅಥವಾ ಸಾಲ ನೀಡುವವರಿಗೆ ತೋರಿಸಿ. ಒಟ್ಟು ಅಂಕಿಗಳು ಮಾತ್ರ ಕಾಣುತ್ತವೆ — ಅಂಗಡಿಯ ಹೆಸರು ಅಥವಾ ಮೊತ್ತ ಇಲ್ಲ. ಲಿಂಕ್ 7 ದಿನ ಇರುತ್ತದೆ.",
+    share: "ದಾಖಲೆಯ ಲಿಂಕ್ ಮಾಡಿ", off: "ಎಲ್ಲಾ ಲಿಂಕ್‌ಗಳನ್ನು ಆಫ್ ಮಾಡಿ", active: "ಚಾಲ್ತಿಯಲ್ಲಿರುವ ಲಿಂಕ್‌ಗಳು", call: "ಲೆಕ್ಕದ ಲೈನ್‌ಗೆ ಕರೆ ಮಾಡಿ",
+    callHint: "ಕೇಳಿ: ನನಗೆ ಎಷ್ಟು ಬಾಕಿ ಇದೆ?" },
+  te: { hello: "నమస్కారం", owed: "మీకు రావలసిన బాకీ", holds: "మీ దగ్గర ఉన్న బంగారం", jobs: "మీ పనులు", record: "మీ పని రికార్డు",
+    recordHint: "కొత్త జ్యువెలర్‌కు లేదా అప్పు ఇచ్చేవారికి చూపించండి. మొత్తం అంకెలు మాత్రమే కనిపిస్తాయి — దుకాణం పేరు, మొత్తం ఉండవు. లింక్ 7 రోజులు ఉంటుంది.",
+    share: "రికార్డు లింక్ చేయండి", off: "అన్ని లింక్‌లు ఆపండి", active: "పనిచేస్తున్న లింక్‌లు", call: "లెక్కల లైన్‌కు ఫోన్ చేయండి",
+    callHint: "అడగండి: నాకు ఎంత బాకీ ఉంది?" },
 };
 
 export function KarigarHome() {
@@ -81,7 +89,7 @@ export function KarigarHome() {
     <div className="min-h-dvh pb-16" lang={lang}>
       <PublicHeader title={shop} sub="Har Gram Hisab" />
       <main className="mx-auto max-w-2xl space-y-5 px-4 pt-6">
-        {data.demo && <DemoRibbon label={lang === "hi" ? "डेमो · नकली डेटा" : "Demo · simulated data"} />}
+        {data.demo && <DemoRibbon label={{ en: "Demo · simulated data", hi: "डेमो · नकली डेटा", kn: "ಡೆಮೊ · ನಕಲಿ ಡೇಟಾ", te: "డెమో · నకిలీ డేటా" }[lang]} />}
         <h1 className="font-display text-3xl font-semibold">{w.hello}, {name} {lang === "hi" ? "जी" : ""} 🙏</h1>
         {problem && <p role="alert" className="rounded-xl bg-bad-soft px-3 py-2 text-sm text-bad">{problem}</p>}
 
@@ -119,7 +127,7 @@ export function KarigarHome() {
           {link && (
             <div className="flex flex-col items-center gap-3 rounded-2xl bg-paper-deep/50 p-4">
               <QR value={link} size={170} label={w.record} />
-              <CopyButton text={link} label={lang === "hi" ? "लिंक कॉपी करें" : "Copy link"} done={lang === "hi" ? "कॉपी हो गया" : "Copied"} />
+              <CopyButton text={link} label={{ en: "Copy link", hi: "लिंक कॉपी करें", kn: "ಲಿಂಕ್ ಕಾಪಿ ಮಾಡಿ", te: "లింక్ కాపీ చేయండి" }[lang]} done={{ en: "Copied", hi: "कॉपी हो गया", kn: "ಕಾಪಿ ಆಯಿತು", te: "కాపీ అయింది" }[lang]} />
             </div>
           )}
           <div className="flex flex-wrap gap-2">

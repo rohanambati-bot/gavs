@@ -47,6 +47,11 @@ class EventType(StrEnum):
     SETTLEMENT_DISPUTED = "settlement_disputed"
     PAYMENT_RECORDED = "payment_recorded"
     PAYMENT_DISPUTED = "payment_disputed"
+    HELPLINE_SIGNIN = "helpline_signin"
+    HELPLINE_LOCKOUT = "helpline_lockout"
+    HELPLINE_PIN_SET = "helpline_pin_set"
+    HELPLINE_PIN_RESET = "helpline_pin_reset"
+    KARIGAR_MARKED_READY = "karigar_marked_ready"
 
 
 class Actor(StrEnum):
@@ -79,7 +84,22 @@ ALLOWED_ACTORS: dict[EventType, frozenset[Actor]] = {
     EventType.SETTLEMENT_DISPUTED: frozenset({Actor.KARIGAR}),
     EventType.PAYMENT_RECORDED: frozenset({Actor.OWNER}),
     EventType.PAYMENT_DISPUTED: frozenset({Actor.KARIGAR}),
+    EventType.HELPLINE_SIGNIN: frozenset({Actor.KARIGAR}),
+    EventType.HELPLINE_LOCKOUT: frozenset({Actor.SYSTEM}),
+    EventType.HELPLINE_PIN_SET: frozenset({Actor.KARIGAR}),
+    EventType.HELPLINE_PIN_RESET: frozenset({Actor.OWNER}),
+    EventType.KARIGAR_MARKED_READY: frozenset({Actor.KARIGAR}),
 }
+
+# Karigar-level events belong to no job: they sit in the hash chain but change no job state.
+# Payload keys are a fixed allow-list, so a PIN, code, name or number cannot be smuggled in.
+KARIGAR_LEVEL_PAYLOAD_KEYS: dict[EventType, frozenset[str]] = {
+    EventType.HELPLINE_SIGNIN: frozenset({"call_ref", "first_time"}),
+    EventType.HELPLINE_LOCKOUT: frozenset({"call_ref", "until"}),
+    EventType.HELPLINE_PIN_SET: frozenset({"call_ref"}),
+    EventType.HELPLINE_PIN_RESET: frozenset(),
+}
+READY_PAYLOAD_KEYS = frozenset({"call_ref", "version_seq"})
 
 SETTLEMENT_OPTIONS = ("absorb", "gold_back", "adjust_pay")
 PAYMENT_METHODS = ("cash", "upi", "bank", "other")
@@ -223,6 +243,12 @@ def apply_event(state: dict | None, ev: Event) -> dict:
         raise TransitionError("bad_actor", f"unknown actor {ev.actor!r}") from exc
     _require(actor in ALLOWED_ACTORS[etype], "not_allowed", f"{actor.value} cannot write {etype.value}")
 
+    if etype in KARIGAR_LEVEL_PAYLOAD_KEYS:
+        _require(ev.job_id is None, "not_karigar_level", f"{etype.value} belongs to a karigar, not a job")
+        stray = set(ev.payload) - KARIGAR_LEVEL_PAYLOAD_KEYS[etype]
+        _require(not stray, "bad_payload", f"{etype.value} cannot carry {sorted(stray)}")
+        return state  # type: ignore[return-value]  # may be None: no job state is involved
+
     s = copy.deepcopy(state) if state is not None else new_state()
     p = ev.payload
     started = s["status"] is not None
@@ -283,6 +309,14 @@ def _apply_followup(s: dict, etype: EventType, ev: Event, p: dict) -> None:
                                    "channel": ev.channel, "message_id": p.get("message_id")})
         s["status"] = Status.CONFIRMED
         s["confirmed_at"] = ev.created_at
+
+    elif etype is EventType.KARIGAR_MARKED_READY:
+        stray = set(p) - READY_PAYLOAD_KEYS
+        _require(not stray, "bad_payload", f"karigar_marked_ready cannot carry {sorted(stray)}")
+        _require(not closed, "job_closed", "the job is already closed")
+        _require(status == Status.CONFIRMED, "not_confirmed", "confirm the parchi before marking the job ready")
+        s.setdefault("ready_marks", []).append({"seq": ev.seq, "at": ev.created_at, "channel": ev.channel,
+                                                "version_seq": p.get("version_seq")})
 
     elif etype is EventType.KARIGAR_DISPUTED:
         _require(not closed, "job_closed", "the job is already closed")

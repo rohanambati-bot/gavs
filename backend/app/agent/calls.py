@@ -15,13 +15,17 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from time import monotonic
 from typing import Any
 
 from sqlalchemy import and_, func, insert, select, update
 
-from app.agent.policy import Facts, GeminiPolicy, LyzrPolicy, Reply, ScriptedPolicy
+from app.agent.brain import BrainPolicy
+from app.agent.policy import Facts, LyzrPolicy, Reply, ScriptedPolicy
 from app.agent.script import line, spoken_weight
 from app.agent.tools import OUTCOMES, ToolBox
+from app.agent.trace import append as append_trace
+from app.agent.trace import make_step
 from app.context import AppContext
 from app.core.clock import parse_iso
 from app.core.realtime import call_topic, karigar_topic, shop_topic
@@ -31,6 +35,7 @@ from app.domain.job import EventType, issued_gross_mg
 from app.i18n import fmt_date, item_name
 from app.services import jobs as cmd
 from app.services.directory import display_name
+from app.services.names import script_name
 
 log = logging.getLogger(__name__)
 
@@ -93,9 +98,16 @@ def place_call(ctx: AppContext, *, job_id: str, purpose: str, enforce_hours: boo
     if busy:
         raise CallRefused("line_busy", "a call with this karigar is already in progress")
 
+    transport = ctx.settings.telephony_provider
+    if transport == "vobiz":  # refuse before a call row exists: nothing to clean up, nothing counted
+        from app.telephony.vobiz import DialRefused, refuse_dial
+
+        try:
+            refuse_dial(ctx.settings, k["phone"])
+        except DialRefused as exc:
+            raise CallRefused("not_allowed", "this number is not on the dial allowlist") from exc
     call_id = new_id("call")
     token = call_token(ctx, call_id)
-    transport = ctx.settings.telephony_provider
     with write_begin(ctx.engine) as conn:
         conn.execute(insert(calls).values(
             id=call_id, shop_id=job["shop_id"], job_id=job_id, karigar_id=k["id"], direction="outbound",
@@ -103,11 +115,9 @@ def place_call(ctx: AppContext, *, job_id: str, purpose: str, enforce_hours: boo
             attempt_date=ctx.clock.today().isoformat(), transcript=[], state={}, created_at=ctx.clock.now_iso(),
         ))
     ring = {"kind": "call_ringing", "call_id": call_id, "token": token, "purpose": purpose, "job_id": job_id}
-    if transport == "plivo":
-        from app.agent.plivo import start_outbound
-
+    if ctx.telephony is not None:
         try:
-            provider_id = start_outbound(ctx, call_id=call_id, to_phone=k["phone"])
+            provider_id = ctx.telephony.place_call(ctx, call_id=call_id, to_phone=k["phone"])
         except Exception as exc:
             _finish(ctx, call_id, "failed", None, f"Could not place the call: {exc.__class__.__name__}")
             raise CallRefused("provider_failed", "the phone provider refused the call") from exc
@@ -134,8 +144,8 @@ def start_inbound(ctx: AppContext, *, from_phone: str, transport: str = "browser
         conn.execute(insert(calls).values(
             id=call_id, shop_id=k["shop_id"], job_id=None, karigar_id=k["id"], direction="inbound",
             purpose="inbound", transport=transport, status="in_progress", token_hash=token_hash(token),
-            attempt_date=ctx.clock.today().isoformat(), transcript=[], state={}, created_at=ctx.clock.now_iso(),
-            started_at=ctx.clock.now_iso(),
+            attempt_date=ctx.clock.today().isoformat(), transcript=[], state={"verified": True},  # PIN checked first
+            created_at=ctx.clock.now_iso(), started_at=ctx.clock.now_iso(),
         ))
     reply = _run(ctx, call_id, None)
     return {"call_id": call_id, "token": token, "unknown": False, "lines": reply.lines, "ended": reply.end is not None}
@@ -167,7 +177,7 @@ def _facts(ctx: AppContext, call: dict[str, Any]) -> Facts:
         shop = conn.execute(select(shops).where(shops.c.id == call["shop_id"])).mappings().one()
         state = conn.execute(select(jobs.c.state).where(jobs.c.id == call["job_id"])).scalar() \
             if call["job_id"] else None
-    lang = k["language"] if k["language"] in ("hi", "en") else "hi"
+    lang = k["language"] if k["language"] in ("hi", "en", "te", "kn") else "hi"
     job = None
     if state:
         job = {"job_no": state["job_no"], "item": item_name(state["item"], lang).split(" (")[0],
@@ -175,19 +185,30 @@ def _facts(ctx: AppContext, call: dict[str, Any]) -> Facts:
                "due_words": fmt_date(state["due_date"], lang), "karat": state["karat"],
                "wastage_percent": state["wastage_bp"] / 100, "occasion": state.get("occasion")}
     shop_name = shop["name_local"] if lang == "hi" and shop["name_local"] else shop["name"]
+    who = display_name(dict(k), lang)
+    if lang in ("hi", "te", "kn"):  # names are spoken in the script of the language of the call (never Latin in Hindi)
+        who = script_name(ctx, k["name"], k["name_local"], lang)
+        shop_name = script_name(ctx, shop["name"], shop["name_local"], lang)
     return Facts(lang=lang, purpose="due_tomorrow" if call["purpose"] == "manual" else call["purpose"],
-                 name=display_name(dict(k), lang), shop=shop_name, today=ctx.clock.today(), job=job)
+                 name=who, shop=shop_name, today=ctx.clock.today(), job=job)
 
 
 def _policy(ctx: AppContext, st: dict[str, Any]):
-    """Chosen once per call and kept: Lyzr, else Gemini, else the script."""
-    if st.get("policy") == "lyzr" or (not st.get("policy") and ctx.lyzr.ready("call")):
-        st["policy"] = "lyzr"
+    """Chosen once per call and kept. CALL_BRAIN=gemini: Gemini, whose failed turns go to Lyzr, then to the script;
+    =lyzr: Lyzr, then the script; =script: the script. Language, identity and PIN are never up to the model."""
+    if not st.get("policy"):
+        mode = ctx.settings.call_brain
+        if mode == "gemini" and ctx.gemini.enabled:
+            st["policy"] = "brain"
+        elif mode in ("gemini", "lyzr") and ctx.lyzr.ready("call"):
+            st["policy"] = "lyzr"
+        else:
+            st["policy"] = "scripted"
+    if st["policy"] == "brain":
+        nxt = LyzrPolicy(ctx.lyzr) if ctx.lyzr.ready("call") else ScriptedPolicy()
+        return BrainPolicy(ctx.gemini, fallback=nxt, model=ctx.settings.gemini_fast_model)
+    if st["policy"] == "lyzr":
         return LyzrPolicy(ctx.lyzr)
-    if st.get("policy") == "llm" or (not st.get("policy") and ctx.gemini.enabled):
-        st["policy"] = "llm"
-        return GeminiPolicy(ctx.gemini)
-    st["policy"] = "scripted"
     return ScriptedPolicy()
 
 
@@ -196,13 +217,17 @@ def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
     if call["status"] not in ("ringing", "in_progress"):
         raise CallRefused("call_over", "this call has ended")
     st = dict(call["state"] or {})
+    if needs_pin(call) and not st.get("verified"):  # the structural guard: no policy runs before the PIN is right
+        raise CallRefused("pin_required", PIN_REQUIRED)
     f = _facts(ctx, call)
     tools = ToolBox(ctx, karigar_id=call["karigar_id"], call_id=call_id, job_id=call["job_id"])
     policy = _policy(ctx, st)
     transcript = list(call["transcript"] or [])
     now = ctx.clock.now_iso()
+    started = monotonic()
     if said is None:
         reply = policy.opening(st, f, tools)
+        st["turn_info"] = {"via": "opening", "ms": 0, "errors": []}  # the first line is written by code, not by a model
     else:
         said = said.strip()[:500]
         tools.heard = said
@@ -211,8 +236,12 @@ def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
         reply = policy.respond(st, f, said, tools)
     transcript += [{"role": "agent", "text": ln, "at": ctx.clock.now_iso()} for ln in reply.lines]
     st["actions"] = st.get("actions", []) + tools.actions
+    info = st.pop("turn_info", None) or {"via": "lyzr" if st.get("policy") == "lyzr" else "script",
+                                          "ms": int((monotonic() - started) * 1000), "errors": []}
+    steps = [x for x in (make_step(ctx.clock.now_iso(), "brain", **info),) if x]
     with write_begin(ctx.engine) as conn:
         conn.execute(update(calls).where(calls.c.id == call_id).values(transcript=transcript, state=st))
+        append_trace(conn, call_id, steps)
     ctx.hub.publish(call_topic(call_id), {"kind": "turn", "call_id": call_id})
     ctx.hub.publish(shop_topic(call["shop_id"]), {"kind": "call", "call_id": call_id, "status": "in_progress",
                                                   "job_id": call["job_id"]})
@@ -221,10 +250,41 @@ def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
     return reply
 
 
+# Every outbound call on these transports verifies the karigar's PIN before any job detail is spoken. The HTTP demo
+# phone ("browser") has no keypad, so it can never pass: it speaks nothing. Plivo has no DTMF and is not judge-facing.
+PIN_GATED = ("vobiz", "browser")
+
+
+PIN_REQUIRED = "PIN required: use the keypad helpline"
+
+
+def needs_pin(call: dict[str, Any]) -> bool:
+    return call["direction"] == "outbound" and call["transport"] in PIN_GATED
+
+
+def mark_answered(ctx: AppContext, call_id: str) -> None:
+    """He picked up. Nothing is said about his jobs yet (the PIN comes first)."""
+    with write_begin(ctx.engine) as conn:
+        conn.execute(update(calls).where(and_(calls.c.id == call_id, calls.c.status == "ringing"))
+                     .values(status="in_progress", started_at=ctx.clock.now_iso()))
+
+
+def open_verified(ctx: AppContext, call_id: str) -> Reply:
+    """His PIN was right: from here the agent may speak job details. Starts with the job, not with "who is this"."""
+    mark_answered(ctx, call_id)
+    call = _load(ctx, call_id)
+    with write_begin(ctx.engine) as conn:
+        state = {**(call["state"] or {}), "verified": True}
+        conn.execute(update(calls).where(calls.c.id == call_id).values(state=state))
+    return _run(ctx, call_id, None)
+
+
 def answer(ctx: AppContext, call_id: str) -> Reply:
     call = _load(ctx, call_id)
     if call["status"] != "ringing":
         raise CallRefused("not_ringing", "this call is not ringing")
+    if needs_pin(call):
+        raise CallRefused("pin_required", PIN_REQUIRED)
     with write_begin(ctx.engine) as conn:
         conn.execute(update(calls).where(calls.c.id == call_id).values(status="in_progress",
                                                                        started_at=ctx.clock.now_iso()))
@@ -252,6 +312,8 @@ def _finish(ctx: AppContext, call_id: str, status: str, outcome: str | None, sum
         if row["status"] in ("completed", "no_answer", "failed"):
             return
         st = row["state"] or {}
+        append_trace(conn, call_id, [x for x in (make_step(ctx.clock.now_iso(), "outcome", outcome=outcome or status),)
+                                     if x])
         conn.execute(update(calls).where(calls.c.id == call_id).values(
             status=status, ended_at=ctx.clock.now_iso(), summary=summary,
             outcome={"outcome": outcome, "actions": st.get("actions", []), "policy": st.get("policy"),
@@ -281,9 +343,15 @@ def expire_unanswered(ctx: AppContext) -> int:
 
 def call_view(ctx: AppContext, call: dict[str, Any]) -> dict[str, Any]:
     f = _facts(ctx, call)
+    locked = needs_pin(call) and not (call["state"] or {}).get("verified")
+    if locked:  # nothing about his jobs goes to a page that has not passed the PIN step
+        return {"id": call["id"], "status": call["status"], "direction": call["direction"],
+                "purpose": call["purpose"], "transcript": [], "summary": None, "outcome": None, "lang": f.lang,
+                "shop": f.shop, "karigar": f.name, "job": None, "pin_required": PIN_REQUIRED,
+                "trace": call.get("trace") or []}  # steps name no job, weight, date or digit
     return {"id": call["id"], "status": call["status"], "direction": call["direction"], "purpose": call["purpose"],
             "transcript": call["transcript"], "summary": call["summary"], "outcome": call["outcome"],
-            "lang": f.lang, "shop": f.shop, "karigar": f.name, "job": f.job}
+            "lang": f.lang, "shop": f.shop, "karigar": f.name, "job": f.job, "trace": call.get("trace") or []}
 
 
 __all__ = ["CallRefused", "Turn", "answer", "call_by_token", "call_view", "date", "datetime", "expire_unanswered",

@@ -143,7 +143,7 @@ export function PaymentsPanel({ job, today }: { job: JobDetail; today: string })
   }
 
   return (
-    <Card className="p-5">
+    <Card data-tour="payments" className="p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">{t("job.detail.payments")}</p>

@@ -42,7 +42,7 @@ test("karigar pages fit a small phone and start in his language", async ({ brows
   await page.getByRole("link", { name: /#\d+/ }).first().click();
   await expect(page.getByText("डिजिटल पर्ची").first()).toBeVisible();
   await expectNoHorizontalScroll(page);
-  await page.getByRole("button", { name: "English" }).click();
+  await page.getByRole("combobox", { name: "भाषा" }).selectOption("en");
   await expect(page.getByText("Digital parchi").first()).toBeVisible();
 });
 

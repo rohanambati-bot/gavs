@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -22,6 +23,21 @@ from app.services.scheduler import Scheduler
 
 log = logging.getLogger("hgh")
 
+_SECRET_IN_PATH = re.compile(r"([?&]k=)[^&\s\"]*|(/telephony/vobiz/stream/)[^\s\"?]*")
+
+
+class _RedactAccessLog(logging.Filter):
+    """The Vobiz webhook token travels as ?k=... and the stream ref in the path; neither may reach the logs."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(_SECRET_IN_PATH.sub(lambda m: (m[1] or m[2]) + "***", a) if isinstance(a, str) else a
+                                for a in record.args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(_RedactAccessLog())
+
 
 def create_app(settings: Settings | None = None, *, ctx: AppContext | None = None) -> FastAPI:
     settings = settings or get_settings()
@@ -33,6 +49,8 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
         sched = Scheduler(app.state.ctx)
         if settings.scheduler_enabled:
             sched.start()
+        for warning in settings.gemini_ladder_warnings():
+            log.warning(warning)
         _maybe_seed(app.state.ctx)
         log.info("Har Gram Hisab ready: whatsapp=%s telephony=%s speech=%s llm=%s demo=%s",
                  app.state.ctx.whatsapp.name, settings.telephony_provider, app.state.ctx.sarvam.enabled,

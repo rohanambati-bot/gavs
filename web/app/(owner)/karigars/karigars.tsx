@@ -10,6 +10,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError, errorText } from "@/lib/api";
 import { useKarigars } from "@/lib/hooks";
+import { LANG_NAMES, LANGS, type Lang } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import type { KarigarSummary } from "@/lib/types";
 
@@ -60,7 +61,7 @@ function KarigarCard({ k }: { k: KarigarSummary }) {
 
 function AddKarigar({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: () => void }) {
   const { t } = useT();
-  const [f, setF] = useState({ name: "", name_local: "", phone: "", language: "hi" as "hi" | "en", calls_consent: true, data_consent: false });
+  const [f, setF] = useState({ name: "", name_local: "", phone: "", language: "hi" as Lang, calls_consent: true, data_consent: false });
   const [error, setError] = useState<{ field?: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -95,7 +96,7 @@ function AddKarigar({ open, onClose, onAdded }: { open: boolean; onClose: () => 
         </Field>
         <Field label={t("karigar.language")}>
           <Segmented label={t("karigar.language")} value={f.language} onChange={(v) => setF({ ...f, language: v })}
-            options={[{ value: "hi", label: "हिन्दी" }, { value: "en", label: "English" }]} />
+            options={LANGS.map((l) => ({ value: l, label: LANG_NAMES[l] }))} />
         </Field>
         <Checkbox checked={f.data_consent} onChange={(v) => setF({ ...f, data_consent: v })}>{t("karigar.data_consent")}</Checkbox>
         <Checkbox checked={f.calls_consent} onChange={(v) => setF({ ...f, calls_consent: v })}>{t("karigar.calls_consent")}</Checkbox>

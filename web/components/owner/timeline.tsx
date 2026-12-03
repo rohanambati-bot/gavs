@@ -6,13 +6,13 @@ import { fmtDate, fmtDateTime, formatMg, formatPaise } from "@/lib/format";
 import type { Lang } from "@/lib/format";
 import type { TimelineEvent } from "@/lib/types";
 
-const CHANNEL: Record<string, { en: string; hi: string }> = {
-  app: { en: "in the app", hi: "ऐप में" },
-  voice: { en: "by voice", hi: "बोलकर" },
-  whatsapp: { en: "on WhatsApp", hi: "WhatsApp पर" },
-  parchi_link: { en: "on the parchi link", hi: "पर्ची लिंक पर" },
-  phone: { en: "on the phone", hi: "फ़ोन पर" },
-  scheduler: { en: "automatically", hi: "अपने आप" },
+const CHANNEL: Record<string, Record<Lang, string>> = {
+  app: { en: "in the app", hi: "ऐप में", kn: "ಆ್ಯಪ್‌ನಲ್ಲಿ", te: "యాప్‌లో" },
+  voice: { en: "by voice", hi: "बोलकर", kn: "ಮಾತಿನ ಮೂಲಕ", te: "మాటల ద్వారా" },
+  whatsapp: { en: "on WhatsApp", hi: "WhatsApp पर", kn: "WhatsApp ನಲ್ಲಿ", te: "WhatsApp లో" },
+  parchi_link: { en: "on the parchi link", hi: "पर्ची लिंक पर", kn: "ಪರ್ಚಿ ಲಿಂಕ್‌ನಲ್ಲಿ", te: "పర్చీ లింక్‌లో" },
+  phone: { en: "on the phone", hi: "फ़ोन पर", kn: "ಫೋನ್‌ನಲ್ಲಿ", te: "ఫోన్‌లో" },
+  scheduler: { en: "automatically", hi: "अपने आप", kn: "ತಾನಾಗಿಯೇ", te: "ఆటోమేటిక్‌గా" },
 };
 
 const OPTION: Record<string, string> = { absorb: "shop absorbs it", gold_back: "gold back", adjust_pay: "adjust against pay" };

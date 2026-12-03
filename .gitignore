@@ -24,3 +24,4 @@ web/.env
 
 # Local Claude Code preview config (machine-specific paths)
 .claude/
+video/build/

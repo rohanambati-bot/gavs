@@ -72,3 +72,12 @@ describe("dates", () => {
     expect(itemName("unknown")).toBe("unknown");
   });
 });
+
+describe("numbers and dates stay Latin in Kannada and Telugu", () => {
+  it("dates use Latin digits with a native month, money groups as en-IN, grams keep 3 decimals", () => {
+    expect(fmtDate("2026-12-05", "kn")).toMatch(/^5 \S+$/);
+    expect(fmtDate("2026-12-05", "te")).toMatch(/^5 \S+$/);
+    expect(formatPaise(1994700)).toBe("₹19,947");
+    expect(formatMg(1620)).toContain("1.620");
+  });
+});

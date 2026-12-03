@@ -23,6 +23,7 @@ DEMO_PASSCODE = "2026"
 RAMESH = "kar_ramesh0014"
 SALIM = "kar_salim00021"
 BAPI = "kar_bapi000033"
+DILIP = "kar_dilip000047"
 
 
 @contextlib.contextmanager
@@ -54,7 +55,10 @@ def wipe(ctx: AppContext) -> None:
         else:
             conn.execute(text("ALTER TABLE events DISABLE TRIGGER USER"))
         for table in reversed(metadata.sorted_tables):
-            conn.execute(table.delete())
+            # spend counters (Sarvam characters, Vobiz calls) survive a demo reset, or it would refill the budget
+            keep = table.name == "app_settings"
+            conn.execute(table.delete().where(~(table.c.key.like("sarvam_chars:%") | table.c.key.like("vobiz_call%")))
+                         if keep else table.delete())
         if conn.dialect.name != "sqlite":
             conn.execute(text("ALTER TABLE events ENABLE TRIGGER USER"))
     install_append_only(ctx.engine)
@@ -103,22 +107,52 @@ def _mg(g: str) -> int:
 
 
 def seed_demo(ctx: AppContext, *, passcode: str = DEMO_PASSCODE) -> dict:
-    today = ctx.clock.today()
-    start = datetime.combine(today - timedelta(days=130), datetime.min.time()).replace(hour=11)
+    """Ramesh's four earlier jobs sit on fixed dates and the ids are counter-made while seeding, so their receipt codes
+    are the same on every fresh demo database (a judge can type one into /check)."""
+    import hashlib
+    import secrets
+
+    today = ctx.clock.today()  # the real current date, read before the clock is frozen
+    n = iter(range(10**9))
+    real_hex, real_url = secrets.token_hex, secrets.token_urlsafe
+    secrets.token_hex = lambda k=16: hashlib.sha256(f"seed-id-{next(n)}".encode()).hexdigest()[: 2 * k]
+    secrets.token_urlsafe = lambda k=16: hashlib.sha256(f"seed-tok-{next(n)}".encode()).hexdigest()[: k * 4 // 3]
+    # The clock only moves by a counter while seeding, so created_at (part of every hash) is the same on every run.
+    from datetime import UTC
+
+    frozen, tick = datetime(2026, 1, 1, tzinfo=UTC), iter(range(10**9))
+    clock = ctx.clock
+    clock.now = lambda: frozen + clock._offset + timedelta(microseconds=next(tick))  # type: ignore[method-assign]
+    clock.offset_to_reach = lambda t: (  # type: ignore[method-assign]
+        (t if t.tzinfo else t.replace(tzinfo=clock.tz)).astimezone(UTC) - frozen).total_seconds()
+    real_offset = clock.offset_s
+    try:
+        return _seed_demo(ctx, passcode=passcode, today=today)
+    finally:
+        del clock.now, clock.offset_to_reach
+        clock.set_offset(real_offset)
+        secrets.token_hex, secrets.token_urlsafe = real_hex, real_url
+
+
+def _seed_demo(ctx: AppContext, *, passcode: str, today: date) -> dict:
+    start = datetime(2026, 7, 25, 11, 0)  # fixed: the earlier jobs keep the same hashes whatever day the demo is seeded
     with clock_at(ctx, start - timedelta(days=1)), write_begin(ctx.engine) as conn:
         directory.create_shop(conn, ctx.clock, shop_id=DEMO_SHOP_ID, name="Sharma Jewellers",
-                              name_local="शर्मा ज्वेलर्स", owner_name="Vikas Sharma", owner_phone="+91 90000 00001",
-                              language="en", passcode=passcode, loss_tolerance_mg=20)
+                              name_local="शर्मा ज्वेलर्स", owner_name="Vikas Sharma", owner_phone="+999 00000 001",
+                              language="hi", passcode=passcode, loss_tolerance_mg=20)
+        # Demo numbers are in +999, a country code that does not exist: they can never be dialled, so no real person
+        # is rung by a demo call, a scheduler tick or a test. Real numbers are added by the owner in the app.
         for kid, name, local, phone in (
-            (RAMESH, "Ramesh Soni", "रमेश सोनी", "+91 98200 00014"),
-            (SALIM, "Salim Shaikh", "सलीम शेख", "+91 98200 00021"),
-            (BAPI, "Bapi Karmakar", "बापी कर्मकार", "+91 98200 00033"),
+            (RAMESH, "Ramesh Soni", "रमेश सोनी", "+999 00000 014"),
+            (SALIM, "Salim Shaikh", "सलीम शेख", "+999 00000 021"),
+            (BAPI, "Bapi Karmakar", "बापी कर्मकार", "+999 00000 033"),
+            (DILIP, "Dilip Pawar", "दिलीप पवार", "+999 00000 047"),
         ):
             directory.create_karigar(conn, ctx.clock, ctx.settings, shop_id=DEMO_SHOP_ID, karigar_id=kid, name=name,
                                      name_local=local, phone=phone, language="hi", calls_consent=True)
         # Historical rates are simulated; the 17 Nov 2026 IBJA rates match the deck (slide 6).
-        for days_ago, r22 in ((131, "11650"), (100, "11820"), (70, "11990"), (40, "12150")):
-            day = (today - timedelta(days=days_ago)).isoformat()
+        for days_after, r22 in ((-1, "11650"), (30, "11820"), (60, "11990"), (90, "12150")):  # from the fixed start
+            day = (start.date() + timedelta(days=days_after)).isoformat()
             directory.set_rate(conn, ctx.clock, shop_id=DEMO_SHOP_ID, day=day, karat=22,
                                paise_per_g=rupees_to_paise(r22), source="Simulated")
         directory.set_rate(conn, ctx.clock, shop_id=DEMO_SHOP_ID, day="2026-11-17", karat=22,
@@ -148,6 +182,14 @@ def seed_demo(ctx: AppContext, *, passcode: str = DEMO_PASSCODE) -> dict:
     with clock_at(ctx, datetime.combine(today, datetime.min.time()).replace(hour=9, minute=40)):
         jobs.issue_job(ctx, shop_id=DEMO_SHOP_ID, karigar_id=BAPI, item="chain", karat=22, gross_mg=_mg("18.250"),
                        wastage_bp=600, labour_paise=rupees_to_paise("5200"), due_date=today + timedelta(days=10))
+    # So the owner's Today screen shows every state to a judge, whatever day it is opened: one job due today and one
+    # overdue by two days (both Dilip's, confirmed), next to the two upcoming ones.
+    for days_ago, item, gross, due_in in ((6, "chain", "22.400", 0), (9, "kangan", "30.000", -2)):
+        with clock_at(ctx, datetime.combine(today - timedelta(days=days_ago), datetime.min.time()).replace(hour=15)):
+            o = jobs.issue_job(ctx, shop_id=DEMO_SHOP_ID, karigar_id=DILIP, item=item, karat=22, gross_mg=_mg(gross),
+                               wastage_bp=700, labour_paise=rupees_to_paise("7000"),
+                               due_date=today + timedelta(days=due_in))
+            jobs.karigar_confirm(ctx, job_id=o.job["job_id"], version_seq=None, channel="whatsapp")
     return {"shop_id": DEMO_SHOP_ID, "passcode": passcode}
 
 

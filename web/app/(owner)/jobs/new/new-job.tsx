@@ -174,7 +174,7 @@ export function NewJobScreen() {
             )}
           </Card>
 
-          <form id="new-job" onSubmit={issue} noValidate className="space-y-5">
+          <form id="new-job" data-tour="new-job" onSubmit={issue} noValidate className="space-y-5">
             <div className={glow("karigar_id")}>
               <Field label={t("job.new.karigar")} htmlFor="karigar" error={errors.karigar_id}>
                 <Select id="karigar" value={form.karigar_id} onChange={(e) => set("karigar_id", e.target.value)}

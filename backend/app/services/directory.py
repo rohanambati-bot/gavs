@@ -8,12 +8,12 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from sqlalchemy import Connection, and_, insert, select, update
+from sqlalchemy import Connection, and_, delete, insert, select, update
 
 from app.config import Settings
 from app.core.clock import Clock
 from app.core.security import hash_passcode, new_id
-from app.db import gold_rates, jobs, karigars, share_links, shops
+from app.db import gold_rates, jobs, karigars, pin_setup_codes, share_links, shops
 from app.domain.loss import Rate
 from app.domain.units import FINENESS_KARAT, KARAT_FINENESS
 from app.services.links import portal_token, token_hash
@@ -157,7 +157,9 @@ def erase_karigar(conn: Connection, clock: Clock, karigar_id: str, *, shop_id: s
     get_karigar(conn, karigar_id, shop_id=shop_id)
     now = clock.now_iso()
     conn.execute(update(karigars).where(karigars.c.id == karigar_id).values(
-        name=None, name_local=None, phone=None, calls_consent_at=None, portal_token_hash=None, erased_at=now))
+        name=None, name_local=None, phone=None, calls_consent_at=None, portal_token_hash=None, erased_at=now,
+        pin_hash=None, pin_salt=None, pin_set_at=None, failed_pin_attempts=0, locked_until=None))
+    conn.execute(delete(pin_setup_codes).where(pin_setup_codes.c.karigar_id == karigar_id))
     conn.execute(update(share_links).where(and_(share_links.c.karigar_id == karigar_id,
                                                 share_links.c.revoked_at.is_(None))).values(revoked_at=now))
 

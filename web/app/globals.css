@@ -32,8 +32,8 @@
   --color-info: #2c5a7a;
   --color-info-soft: #e3edf3;
 
-  --font-sans: var(--font-ui), var(--font-deva), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-serif), var(--font-deva), ui-serif, Georgia, serif;
+  --font-sans: var(--font-ui), var(--font-deva), var(--font-kannada), var(--font-telugu), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-serif), var(--font-deva), var(--font-kannada), var(--font-telugu), ui-serif, Georgia, serif;
   --font-mono: var(--font-code), ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --radius-card: 1.125rem;

@@ -1,5 +1,5 @@
 """Channels: the WhatsApp webhook, the WhatsApp simulator for the demo phone, live updates (SSE),
-and the Plivo telephony callbacks."""
+and the Plivo and Vobiz telephony callbacks."""
 
 from __future__ import annotations
 
@@ -7,22 +7,35 @@ import asyncio
 import json
 import logging
 import secrets
+import time
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, WebSocket
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 from sqlalchemy import and_, or_, select
 
 from app.agent import plivo
+from app.agent.calls import _load as _load_call
 from app.api.deps import ApiError, get_ctx, limit, owner_shop
 from app.api.schemas import SimSendIn
 from app.context import AppContext
 from app.core.realtime import job_topic, karigar_topic, shop_topic
-from app.core.security import verify_meta_signature
+from app.core.security import new_id, verify_meta_signature
 from app.db import messages
+from app.helpline.ports import HelplineDisabled
 from app.integrations.whatsapp import InboundMessage, parse_meta_webhook
 from app.services import directory, notify
 from app.services import jobs as cmd
 from app.services.inbound import handle_inbound
+from app.telephony.bridge import Bridge
+from app.telephony.browser import BrowserProvider
+from app.telephony.vobiz import (
+    VobizError,
+    VobizProvider,
+    callback_signature_ok,
+    parse_ref,
+    record_hangup,
+    reserve_call,
+)
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -230,6 +243,197 @@ async def plivo_stream(websocket: WebSocket, call_id: str, sig: str = Query(""))
         return
     await websocket.accept()
     await plivo.PlivoBridge(ctx, websocket, call_id).run()
+
+
+# ---------------------------------------------------------------------- Vobiz
+
+# Inbound calls answered but whose stream has not connected yet: CallUUID -> (helpline session, time).
+# shortcut: in-process memory, so one API worker per deployment; use a shared store if that changes.
+_pending: dict[str, tuple[object, float]] = {}
+PENDING_TTL_S = 120
+
+
+def _vobiz(ctx: AppContext) -> VobizProvider:
+    if not isinstance(ctx.telephony, VobizProvider):
+        raise ApiError(404, "not_found", "Vobiz is not the configured phone provider")
+    return ctx.telephony
+
+
+def _new_session(ctx: AppContext, from_phone: str, call_ref: str):
+    """The helpline session for one inbound call (Track B's service). Raises HelplineDisabled."""
+    from app.helpline import service
+
+    return service.make_session(ctx, from_phone=from_phone, call_ref=call_ref, now=ctx.clock.local_now)
+
+
+def _helpline_hooks(ctx: AppContext):
+    from app.helpline import service
+
+    return (lambda key, vars_, lang: service.prompt_audio(ctx, key, vars_, lang),
+            lambda key, vars_, lang: service.prompt_text(ctx, key, vars_, lang))
+
+
+def _xml(content: str) -> Response:
+    return Response(content=content, media_type="application/xml")
+
+
+def _check_vobiz_callback(ctx: AppContext, vz: VobizProvider, request: Request, call_id: str | None,
+                          token: str | None) -> None:
+    """The ?k= token is always required. The Vobiz signature is required too unless VOBIZ_REQUIRE_SIGNATURE=false.
+    Only booleans are logged (which signature headers were present), never a value."""
+    h = {k.lower() for k in request.headers}
+    present = {"v3": bool({"x-vobiz-signature-v3", "x-vobiz-signature-ma-v3"} & h),
+               "v2": bool({"x-vobiz-signature-v2", "x-vobiz-signature-ma-v2"} & h),
+               "nonce": bool({"x-vobiz-signature-v3-nonce", "x-vobiz-signature-v2-nonce"} & h)}
+    signed = callback_signature_ok(ctx, request.url.path, request.headers)
+    token_ok = vz.webhook_ok(ctx, call_id=call_id, token=token)
+    log.info("vobiz callback %s: v3_header=%s v2_header=%s nonce_header=%s signature_valid=%s token_ok=%s",
+             request.url.path.rsplit("/", 1)[-1], present["v3"], present["v2"], present["nonce"], signed, token_ok)
+    if not (token_ok and (signed or not ctx.settings.vobiz_require_signature)):
+        raise ApiError(403, "forbidden", "not allowed")  # nothing about why
+
+
+async def _form(request: Request) -> dict:
+    try:
+        data = await request.json() if "json" in request.headers.get("content-type", "") else await request.form()
+    except Exception:
+        return {}
+    return dict(data) if hasattr(data, "items") else {}
+
+
+@router.post("/telephony/vobiz/answer")
+async def vobiz_answer(request: Request, call_id: str | None = Query(None), k: str | None = Query(None),
+                       ctx: AppContext = Depends(get_ctx)):
+    vz = _vobiz(ctx)
+    _check_vobiz_callback(ctx, vz, request, call_id, k)
+    form = await _form(request)
+    if str(form.get("Direction", "")).lower() != "inbound":
+        try:
+            await asyncio.to_thread(_load_call, ctx, call_id or "")
+        except ValueError:
+            raise ApiError(403, "forbidden", "not allowed") from None
+        if not ctx.settings.pin_pepper:  # no PIN check possible: no job detail may be spoken, so do not connect
+            log.error("outbound call refused: PIN_PEPPER is not set")
+            return _xml(vz.hangup_xml())
+        return _xml(vz.answer_xml(ctx, call_id=call_id, inbound=False))
+    call_uuid, caller = str(form.get("CallUUID") or ""), str(form.get("From") or "")
+    if not ctx.settings.pin_pepper or not call_uuid:
+        if not ctx.settings.pin_pepper:
+            log.error("keypad helpline is off: PIN_PEPPER is not set; answering with a hang-up")
+        return _xml(vz.hangup_xml())
+    try:
+        await asyncio.to_thread(reserve_call, ctx, call_uuid)
+    except VobizError:
+        log.error("vobiz call cap reached; answering with a hang-up")
+        return _xml(vz.hangup_xml())
+    try:
+        session = await asyncio.to_thread(_new_session, ctx, caller, call_uuid)
+    except HelplineDisabled:
+        log.error("keypad helpline is off (HelplineDisabled); answering with a hang-up")
+        return _xml(vz.hangup_xml())
+    now = time.monotonic()
+    for key in [c for c, (_, t) in _pending.items() if now - t > PENDING_TTL_S]:
+        del _pending[key]
+    _pending[call_uuid] = (session, now)
+    return _xml(vz.answer_xml(ctx, call_id=None, inbound=True, call_ref=call_uuid))
+
+
+@router.post("/telephony/vobiz/hangup")
+async def vobiz_hangup(request: Request, call_id: str | None = Query(None), k: str | None = Query(None),
+                       ctx: AppContext = Depends(get_ctx)):
+    vz = _vobiz(ctx)
+    _check_vobiz_callback(ctx, vz, request, call_id, k)
+    await asyncio.to_thread(record_hangup, ctx, await _form(request))
+    if call_id:  # inbound keypad calls have no row of their own; the socket closing ends those
+        from app.agent.calls import hang_up
+
+        try:
+            await asyncio.to_thread(hang_up, ctx, call_id)
+        except ValueError:
+            raise ApiError(403, "forbidden", "not allowed") from None
+    return {"ok": True}
+
+
+@router.websocket("/telephony/vobiz/stream/{ref}")
+async def vobiz_stream(websocket: WebSocket, ref: str):
+    ctx: AppContext = websocket.app.state.ctx
+    parsed = parse_ref(ctx, ref) if isinstance(ctx.telephony, VobizProvider) else None
+    if parsed is None:
+        await websocket.close(code=4403)
+        return
+    kind, ident = parsed
+    if kind == "o":
+        audio, text = _helpline_hooks(ctx)
+        from app.helpline import service
+
+        try:  # language menu, name check and PIN come first; the agent speaks job details only after them
+            session = await asyncio.to_thread(service.make_outbound_session, ctx, ident, now=ctx.clock.local_now)
+        except HelplineDisabled:
+            await websocket.close(code=4503)
+            return
+        bridge = Bridge(ctx, websocket, ctx.telephony, call_id=ident, session=session, prompt_audio=audio,
+                        prompt_text=text, lang_backend=service.language_backend(ctx))
+    else:
+        entry = _pending.pop(ident, None)
+        if entry is None:
+            await websocket.close(code=4403)
+            return
+        audio, text = _helpline_hooks(ctx)
+        bridge = Bridge(ctx, websocket, ctx.telephony, session=entry[0], prompt_audio=audio, prompt_text=text)
+    await websocket.accept()
+    await bridge.run()
+
+
+# ----------------------------------------------------- browser keypad helpline (TELEPHONY_PROVIDER=browser)
+
+
+def _helpline_callers(ctx: AppContext, token: str) -> dict:
+    me = _karigar_by_token(ctx, token)
+    if not ctx.settings.demo_mode:
+        return {"demo": False, "callers": [], "me": me["id"]}
+    with ctx.engine.connect() as conn:
+        others = directory.list_karigars(conn, me["shop_id"])
+    return {"demo": True, "me": me["id"], "callers": [
+        {"id": k["id"], "name": directory.display_name(k), "language": k["language"]} for k in others
+        if not k["erased_at"]]}
+
+
+@router.get("/k/{token}/helpline/callers", dependencies=[Depends(limit("sim", 60))])
+def helpline_callers(token: str, ctx: AppContext = Depends(get_ctx)):
+    """Demo only: whom the browser phone may call the helpline as (the picker). Empty outside demo mode."""
+    return _helpline_callers(ctx, token)
+
+
+@router.websocket("/telephony/browser/helpline")
+async def browser_helpline(websocket: WebSocket, token: str = Query(""), as_: str | None = Query(None, alias="as")):
+    ctx: AppContext = websocket.app.state.ctx
+    if ctx.settings.telephony_provider != "browser":
+        await websocket.close(code=4403)
+        return
+    try:
+        who = await asyncio.to_thread(_karigar_by_token, ctx, token)
+        if as_ and as_ != who["id"]:  # "call as another karigar" exists in demo mode only, within the same shop
+            allowed = {c["id"] for c in (await asyncio.to_thread(_helpline_callers, ctx, token))["callers"]}
+            if as_ not in allowed:
+                raise ApiError(403, "forbidden", "not allowed")
+            who = await asyncio.to_thread(lambda: _karigar_row(ctx, as_))
+    except ApiError:
+        await websocket.close(code=4403)
+        return
+    try:
+        session = await asyncio.to_thread(_new_session, ctx, who["phone"] or "", new_id("browser"))
+    except HelplineDisabled:
+        log.error("keypad helpline is off: PIN_PEPPER is not set")
+        await websocket.close(code=4503)
+        return
+    audio, text = _helpline_hooks(ctx)
+    await websocket.accept()
+    await Bridge(ctx, websocket, BrowserProvider(), session=session, prompt_audio=audio, prompt_text=text).run()
+
+
+def _karigar_row(ctx: AppContext, karigar_id: str) -> dict:
+    with ctx.engine.connect() as conn:
+        return directory.get_karigar(conn, karigar_id)
 
 
 __all__ = ["notify"]

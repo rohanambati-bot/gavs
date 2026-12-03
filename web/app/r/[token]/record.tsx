@@ -25,6 +25,14 @@ const W = {
     jobs: "पूरे किए काम", ontime: "समय पर", wastage: "तय वेस्टेज के मुकाबले", months: "महीनों से काम", since: "से",
     codes: "इनमें से कोई भी रसीद कोड बही से मिलाइए", fp: "बही फ़िंगरप्रिंट", asof: "तारीख",
     wastageNote: "100% का मतलब ठीक उतनी ही वेस्टेज जितनी दोनों ने तय की।" },
+  kn: { title: "ಪರಿಶೀಲಿತ ಕೆಲಸದ ದಾಖಲೆ", sub: "ಇಬ್ಬರೂ ದೃಢಪಡಿಸಿದ ಕೆಲಸಗಳು ಮಾತ್ರ. ಒಟ್ಟು ಅಂಕಿಗಳು ಮಾತ್ರ — ಅಂಗಡಿಯ ಹೆಸರು, ಚಿನ್ನದ ಬೆಲೆ ಅಥವಾ ಮೊತ್ತ ಇಲ್ಲ.",
+    jobs: "ಪೂರ್ಣಗೊಂಡ ಕೆಲಸಗಳು", ontime: "ಸಮಯಕ್ಕೆ", wastage: "ಒಪ್ಪಿದ ವೇಸ್ಟೇಜ್‌ಗೆ ಹೋಲಿಸಿದರೆ", months: "ಕೆಲಸ ಮಾಡಿದ ತಿಂಗಳುಗಳು", since: "ರಿಂದ",
+    codes: "ಈ ಯಾವುದೇ ರಸೀದಿ ಕೋಡ್ ಅನ್ನು ದಾಖಲೆಯೊಂದಿಗೆ ಹೋಲಿಸಿ ನೋಡಿ", fp: "ದಾಖಲೆಯ ಫಿಂಗರ್‌ಪ್ರಿಂಟ್", asof: "ದಿನಾಂಕ",
+    wastageNote: "100% ಎಂದರೆ ಇಬ್ಬರೂ ಒಪ್ಪಿದಷ್ಟೇ ವೇಸ್ಟೇಜ್." },
+  te: { title: "ధృవీకరించిన పని రికార్డు", sub: "ఇద్దరూ ధృవీకరించిన పనులు మాత్రమే. మొత్తం అంకెలు మాత్రమే — దుకాణం పేరు, బంగారం విలువ, మొత్తాలు ఉండవు.",
+    jobs: "పూర్తయిన పనులు", ontime: "సమయానికి", wastage: "అంగీకరించిన వేస్టేజ్‌తో పోలిస్తే", months: "పని చేసిన నెలలు", since: "నుండి",
+    codes: "ఈ రసీదు కోడ్‌లలో ఏదైనా లాగ్‌తో సరిపోల్చి చూడండి", fp: "లాగ్ ఫింగర్‌ప్రింట్", asof: "తేదీ",
+    wastageNote: "100% అంటే ఇద్దరూ అంగీకరించినంత వేస్టేజ్ మాత్రమే." },
 };
 
 export function RecordScreen() {
@@ -39,7 +47,7 @@ export function RecordScreen() {
       <main className="mx-auto max-w-2xl space-y-5 px-4 pt-6">
         {error ? <Card className="p-8 text-center text-muted">{errorText(error)}</Card> : !data ? <Skeleton className="h-80" /> : (
           <>
-            {data.demo && <DemoRibbon label={lang === "hi" ? "डेमो · नकली डेटा" : "Demo · simulated data"} />}
+            {data.demo && <DemoRibbon label={{ en: "Demo · simulated data", hi: "डेमो · नकली डेटा", kn: "ಡೆಮೊ · ನಕಲಿ ಡೇಟಾ", te: "డెమో · నకిలీ డేటా" }[lang]} />}
             <div className="flex items-center gap-3">
               <BadgeCheck className="size-10 text-ok" aria-hidden />
               <div>

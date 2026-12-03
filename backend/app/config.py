@@ -44,8 +44,16 @@ class Settings(BaseSettings):
     sarvam_stt_mode: str | None = "codemix"
     sarvam_stt_realtime_model: str = "saaras:v3-realtime"
     sarvam_tts_model: str = "bulbul:v3"
-    sarvam_tts_speaker: str | None = None
+    sarvam_tts_speaker: str | None = None  # the voice for every language unless one of the next four is set
+    sarvam_tts_speaker_hi: str | None = None  # a Hindi Bulbul voice: a v3 speaker name from the Sarvam voices page
+    sarvam_tts_speaker_en: str | None = None
+    sarvam_tts_speaker_te: str | None = None
+    sarvam_tts_speaker_kn: str | None = None
     sarvam_timeout_s: float = 20.0
+    # Text-to-speech spend caps, counted in the database (characters sent, by day and in total). Past a cap
+    # the app plays cached audio, then falls back to text.
+    sarvam_daily_char_cap: int = 20000
+    sarvam_total_char_cap: int = 25000
 
     # Gemini (reasoning, extraction, vision). A second key is a quota fallback.
     gemini_api_key: str | None = None
@@ -54,6 +62,22 @@ class Settings(BaseSettings):
     gemini_fast_model: str = "gemini-flash-lite-latest"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     gemini_timeout_s: float = 20.0
+    # On a 429, a 5xx or a timeout: one retry after this long, then this model (default GEMINI_MODEL when it differs
+    # from the one asked for; set a lighter one here), then the next policy (Lyzr, then the owner).
+    gemini_retry_delay_s: float = 0.8
+    # A different, lighter model has its own capacity: a pinned GA free-tier model, not another "-latest" alias.
+    gemini_fallback_model: str | None = "gemini-3.5-flash-lite"
+
+    def gemini_ladder_warnings(self) -> list[str]:
+        """Models the brain asks for (fast, then main) that the fallback would not help: same model, or none set."""
+        if not self.gemini_api_key:
+            return []
+        if not self.gemini_fallback_model:
+            return ["GEMINI_FALLBACK_MODEL is empty: a busy Gemini has no backup model"]
+        return [f"GEMINI_FALLBACK_MODEL equals {name}: when it is busy the backup is equally busy"
+                for name, model in (("GEMINI_FAST_MODEL", self.gemini_fast_model), ("GEMINI_MODEL", self.gemini_model))
+                if model == self.gemini_fallback_model]
+    gemini_daily_cap: int = 500  # requests a day, counted in the DB; past it a call falls back to Lyzr, then script
 
     # Lyzr Agent Studio (primary AI when a key is set; Gemini, then rules/script, are the fallbacks).
     # Agent ids come from `python -m app.cli lyzr-setup` (saved in the database); these override them.
@@ -79,11 +103,29 @@ class Settings(BaseSettings):
     meta_wa_template_name: str | None = None  # used outside the 24-hour window
     meta_wa_template_lang: str = "hi"
 
-    # Phone calls: "browser" rings the demo phone page; "plivo" places a real call.
-    telephony_provider: Literal["browser", "plivo"] = "browser"
+    # Phone calls: "browser" rings the demo phone page; "plivo" or "vobiz" places a real call.
+    telephony_provider: Literal["browser", "plivo", "vobiz"] = "browser"
     plivo_auth_id: str | None = None
     plivo_auth_token: str | None = None
     plivo_number: str | None = None
+    vobiz_auth_id: str | None = None
+    vobiz_auth_token: str | None = None
+    vobiz_number: str | None = None
+    # Secret in the ?k= of the Vobiz answer/hangup URLs (Vobiz signs nothing). Its own random value, 32+ chars.
+    vobiz_webhook_token: str | None = None
+    # Budget guards for live calls (None = no limit): most calls Vobiz may ever connect (counted in the
+    # database), and a hard cut-off, in seconds, for every call.
+    # Which model runs the agent's conversation on a call. Greeting, language, name check, PIN and lockout are always
+    # code. "gemini" falls back to Lyzr, then to the script, on a timeout, an error or an unusable answer.
+    call_brain: Literal["gemini", "lyzr", "script"] = "gemini"
+    vobiz_require_signature: bool = True  # false: only the ?k= token checks a callback (if Vobiz sends no signature)
+    vobiz_call_cap: int | None = None
+    vobiz_dial_allowlist: str = ""  # comma separated; only these numbers are ever rung (empty = nobody)
+    call_max_seconds: int | None = None
+
+    # Keypad helpline: the PIN pepper is mixed into every PIN hash. Unset = the helpline will not start.
+    # Losing it means every karigar must be reset through the owner flow.
+    pin_pepper: str | None = None
 
     # Agent guardrails
     call_hours_start: int = 9
@@ -92,7 +134,7 @@ class Settings(BaseSettings):
     unconfirmed_reminder_hours: int = 2
     unpaid_nudge_days: int = 3
     scheduler_interval_s: int = 60
-    scheduler_enabled: bool = True
+    scheduler_enabled: bool = False  # the agent rings people by itself when on: set SCHEDULER_ENABLED=true deliberately
 
     rate_limit_per_minute: int = 30
     login_rate_limit_per_minute: int = 10
@@ -134,6 +176,13 @@ class Settings(BaseSettings):
             missing = [k for k in ("plivo_auth_id", "plivo_auth_token", "plivo_number") if not getattr(self, k)]
             if missing:
                 raise ValueError(f"TELEPHONY_PROVIDER=plivo needs {', '.join(m.upper() for m in missing)}")
+        if self.telephony_provider == "vobiz":
+            missing = [k for k in ("vobiz_auth_id", "vobiz_auth_token", "vobiz_number", "vobiz_webhook_token")
+                       if not getattr(self, k)]
+            if missing:
+                raise ValueError(f"TELEPHONY_PROVIDER=vobiz needs {', '.join(m.upper() for m in missing)}")
+            if len(self.vobiz_webhook_token or "") < 32:
+                raise ValueError("VOBIZ_WEBHOOK_TOKEN must be 32+ random characters")
         return self
 
     @property

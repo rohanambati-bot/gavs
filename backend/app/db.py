@@ -28,6 +28,7 @@ from sqlalchemy import (
     UniqueConstraint,
     create_engine,
     event,
+    inspect,
     text,
 )
 
@@ -60,7 +61,21 @@ karigars = Table(
     Column("last_inbound_at", String(32)),
     Column("created_at", String(32), nullable=False),
     Column("erased_at", String(32)),
+    # Keypad helpline PIN. Hash and salt are hex; never exposed by any endpoint.
+    Column("pin_hash", String(64)),
+    Column("pin_salt", String(32)),
+    Column("pin_set_at", String(32)),
+    Column("failed_pin_attempts", Integer, nullable=False, default=0, server_default="0"),
+    Column("locked_until", String(32)),
     UniqueConstraint("shop_id", "phone", name="uq_karigar_phone"),
+)
+
+pin_setup_codes = Table(
+    "pin_setup_codes", metadata,
+    Column("code_hash", String(64), primary_key=True),
+    Column("karigar_id", String(40), ForeignKey("karigars.id"), nullable=False),
+    Column("expires_at", String(32), nullable=False),
+    Column("used_at", String(32)),
 )
 
 jobs = Table(
@@ -127,6 +142,7 @@ calls = Table(
     Column("attempt_date", String(10), nullable=False),
     Column("transcript", JSON, nullable=False, default=list),
     Column("state", JSON),  # dialogue state, so any transport can resume the call
+    Column("trace", JSON),  # ordered steps with timestamps (app/agent/trace.py): never a digit, PIN or code
     Column("summary", Text),
     Column("outcome", JSON),
     Column("audio_url", String(300)),
@@ -267,8 +283,25 @@ def install_append_only(engine: Engine) -> None:
             conn.execute(text(stmt))
 
 
+def _add_missing_columns(engine: Engine, table: Table, names: tuple[str, ...]) -> None:
+    """Additive only: create_all never adds columns to a table that already exists."""
+    have = {c["name"] for c in inspect(engine).get_columns(table.name)}
+    missing = [table.c[n] for n in names if n not in have]
+    if not missing:
+        return
+    with engine.begin() as conn:
+        for col in missing:
+            ddl = f"ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(engine.dialect)}"
+            if not col.nullable:
+                ddl += f" NOT NULL DEFAULT {col.server_default.arg}"
+            conn.execute(text(ddl))
+
+
 def init_db(engine: Engine) -> None:
     metadata.create_all(engine)
+    _add_missing_columns(engine, karigars, ("pin_hash", "pin_salt", "pin_set_at", "failed_pin_attempts",
+                                            "locked_until"))
+    _add_missing_columns(engine, calls, ("trace",))
     install_append_only(engine)
 
 

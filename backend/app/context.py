@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import Engine, select
 
@@ -11,11 +12,12 @@ from app.core.clock import Clock
 from app.core.realtime import Hub
 from app.db import app_settings, init_db, make_engine, write_begin
 from app.integrations.ai import AI
-from app.integrations.gemini import GeminiClient
+from app.integrations.gemini import GeminiClient, RequestMeter
 from app.integrations.lyzr import LyzrClient
-from app.integrations.sarvam import SarvamClient
+from app.integrations.sarvam import CharMeter, SarvamClient
 from app.integrations.storage import LocalStorage
 from app.integrations.whatsapp import WhatsAppProvider, make_whatsapp
+from app.telephony import make_telephony
 
 
 @dataclass
@@ -30,6 +32,7 @@ class AppContext:
     storage: LocalStorage
     lyzr: LyzrClient
     ai: AI
+    telephony: Any = None  # a TelephonyProvider, or None for the browser phone
 
     def setting(self, key: str, default=None):
         with self.engine.connect() as conn:
@@ -47,7 +50,7 @@ class AppContext:
 def build_context(settings: Settings, *, engine: Engine | None = None) -> AppContext:
     engine = engine or make_engine(settings.database_url)
     init_db(engine)
-    gemini = GeminiClient(settings)
+    gemini = GeminiClient(settings, meter=RequestMeter(engine, settings))
     lyzr = LyzrClient(settings)
     ctx = AppContext(
         settings=settings,
@@ -55,11 +58,12 @@ def build_context(settings: Settings, *, engine: Engine | None = None) -> AppCon
         clock=Clock(settings.timezone),
         hub=Hub(),
         whatsapp=make_whatsapp(settings),
-        sarvam=SarvamClient(settings),
+        sarvam=SarvamClient(settings, meter=CharMeter(engine, settings)),
         gemini=gemini,
         storage=LocalStorage(settings.storage_dir, settings.max_upload_bytes),
         lyzr=lyzr,
         ai=AI(lyzr, gemini),
+        telephony=make_telephony(settings),
     )
     lyzr.set_saved_agents(ctx.setting("lyzr_agents", {}))
     offset = ctx.setting("clock_offset_s", 0) if settings.demo_mode else 0

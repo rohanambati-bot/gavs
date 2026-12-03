@@ -26,7 +26,7 @@ from app.services.inbound import handle_inbound
 from tests.conftest import karigar_messages, make_settings
 from tests.unit.test_agent import FakeTools, facts
 
-RAMESH_PHONE = "+919820000014"
+RAMESH_PHONE = "+99900000014"
 
 # ------------------------------------------------------------------ client
 
@@ -363,7 +363,7 @@ def test_real_call_on_lyzr_saves_a_date_only_after_read_back(demo_job, app_ctx):
     ])
     app_ctx.lyzr = fake  # LyzrPolicy only needs chat_json; _policy checks ready()
     placed = calls.place_call(app_ctx, job_id=demo_job["id"], purpose="due_tomorrow", enforce_hours=False)
-    calls.answer(app_ctx, placed["call_id"])
+    calls.open_verified(app_ctx, placed["call_id"])  # what a right keypad PIN does
     calls.say(app_ctx, placed["call_id"], "haan ji main hi bol raha hoon")  # identity -> refused tool -> read back
     refused = json.loads(fake.sent[1].split("INPUT:\n", 1)[1])["tool_results"][0]["result"]
     assert refused["saved"] is False and "read" in refused["reason"]

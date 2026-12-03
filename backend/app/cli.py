@@ -9,7 +9,9 @@
   backup <shop>    export a shop's events to the backup folder
   lyzr-setup       create the Lyzr agents in your account (needs LYZR_API_KEY); --force makes new ones
   lyzr-check       send one small test to each Lyzr agent and print the answer and time (uses 4 runs)
+  brain-eval [lang|--failing] 20 scripted conversations per language vs Gemini, Lyzr, the script -> docs/EVALS.md
   lyzr-eval [part] live accuracy check on a throwaway copy of the demo shop (extract|calls|chat; ~70 runs)
+  helpline-prompts pre-generate the static helpline prompt audio with Sarvam (uses TTS credits)
 """
 
 from __future__ import annotations
@@ -68,10 +70,26 @@ def main(argv: list[str]) -> int:
         from app.services.ledger import run_backup
 
         print(json.dumps(run_backup(ctx, args[0])))
+    elif cmd == "helpline-prompts":
+        from app.helpline.prompts import PROMPTS, get_audio, static_keys
+
+        before = ctx.sarvam.meter.used()
+        todo = [(k, lang) for lang in PROMPTS for k in static_keys(lang)]
+        ready = sum(get_audio(ctx, k, None, lang) is not None for k, lang in todo)
+        after, (day_left, total_left) = ctx.sarvam.meter.used(), ctx.sarvam.meter.left()
+        print(f"{ready}/{len(todo)} static prompts ready; {after[1] - before[1]} characters sent to Sarvam this run "
+              f"({after[1]} in total); left under the caps: {day_left} today, {total_left} in total")
     elif cmd == "lyzr-setup":
         return _lyzr_setup(ctx, force="--force" in args)
     elif cmd == "lyzr-check":
         return _lyzr_check(ctx)
+    elif cmd == "brain-eval":
+        from app.evals_brain import rerun_failing
+        from app.evals_brain import run as brain_eval
+
+        if args and args[0] == "--failing":  # only what failed in the last full run (free-tier friendly)
+            return rerun_failing(ctx)
+        return brain_eval(ctx, args[0] if args else None)
     elif cmd == "lyzr-eval":
         from app.evals import run
 

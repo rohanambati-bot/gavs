@@ -2,7 +2,13 @@ import { type APIRequestContext, type Page, expect } from "@playwright/test";
 
 export const PASSCODE = "2026";
 
+/** Every visitor sees the welcome overlay once; these tests are about the screens behind it. */
+export async function skipWelcome(page: Page) {
+  await page.addInitScript(() => window.localStorage.setItem("hgh-welcome-seen", "1"));
+}
+
 export async function login(page: Page) {
+  await skipWelcome(page);
   await page.goto("/login");
   await page.getByLabel("Passcode").fill(PASSCODE);
   await page.getByRole("button", { name: "Open" }).click();

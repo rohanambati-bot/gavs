@@ -113,7 +113,7 @@ export function DemoScreen() {
         </div>
 
         <aside className="space-y-4">
-          <Card className="space-y-3 p-4 text-center">
+          <Card data-tour="helpline" className="space-y-3 p-4 text-center">
             <p className="font-semibold">Ramesh’s phone</p>
             <p className="text-sm text-muted">Open on the team phone: WhatsApp and the agent’s calls land here.</p>
             {phoneUrl && <div className="flex justify-center"><QR value={phoneUrl} size={180} label="Ramesh’s demo phone" /></div>}

@@ -80,7 +80,7 @@ export function ReturnScreen() {
       <h1 className="font-display text-[2rem] font-semibold tracking-tight">{t("return.title")}</h1>
       <p className="mt-1 text-muted">{itemName(job.item, lang)} · {job.karat}K · issued <Weight mg={job.issued_mg} size="sm" /> · {job.wastage_bp / 100}% wastage</p>
 
-      <form onSubmit={submit} className="mt-6 grid gap-6 lg:grid-cols-[1fr_360px]">
+      <form data-tour="return-form" onSubmit={submit} className="mt-6 grid gap-6 lg:grid-cols-[1fr_360px]">
         <Card className="space-y-5 p-5 sm:p-6">
           {row("piece_g", t("return.piece"), "Gross weight of the finished piece, with any stones in it.")}
           {row("stones_g", t("return.stones"), stonesTooHeavy ? "Stones can't weigh more than the piece." : "Weighed separately and taken off the piece.")}

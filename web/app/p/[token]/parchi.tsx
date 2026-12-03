@@ -39,6 +39,26 @@ const W = {
     notReceived: "Not received", disputedPay: "Disputed", print: "Print", decision: { absorb: "The shop absorbs the difference", gold_back: "You return the gold", adjust_pay: "Adjusted against your labour" },
     piece: "Piece", scrap: "Scrap", dust: "Dust", stones: "Stones", stale: "This parchi changed — see the latest.",
   },
+  kn: {
+    title: "ಡಿಜಿಟಲ್ ಪರ್ಚಿ", confirm: "ಸರಿಯಾಗಿದೆ", wrong: "ಏನೋ ತಪ್ಪಾಗಿದೆ", confirmHint: "ಚಿನ್ನ ಮತ್ತು ಷರತ್ತುಗಳು ಸರಿಯಾಗಿದ್ದರೆ ದೃಢಪಡಿಸಿ.",
+    done: "ದೃಢಪಟ್ಟಿದೆ", doneSub: "ಇದು ಈಗ ನಿಮ್ಮ ಮತ್ತು ಅಂಗಡಿಯ ದಾಖಲೆಯಲ್ಲಿದೆ.", already: "ಈ ಪರ್ಚಿ ಈಗಾಗಲೇ ದೃಢಪಟ್ಟಿದೆ",
+    disputeTitle: "ಏನು ತಪ್ಪಾಗಿದೆ?", disputeHint: "ಮಾತನಾಡಿ ಅಥವಾ ಬರೆಯಿರಿ. ನಿಮ್ಮ ಮಾತು ಹೇಳಿದಂತೆಯೇ ದಾಖಲೆಯಲ್ಲಿ ಉಳಿಯುತ್ತದೆ.",
+    send: "ಕಳುಹಿಸಿ", speak: "ಮಾತನಾಡಿ ಹೇಳಿ", stop: "ನಿಲ್ಲಿಸಿ", disputed: "ನಿಮ್ಮ ಆಕ್ಷೇಪ ದಾಖಲಾಗಿದೆ. ಮಾಲೀಕರು ಪರ್ಚಿಯನ್ನು ಸರಿಪಡಿಸುತ್ತಾರೆ.",
+    returns: "ವಾಪಸಿ", settlement: "ಲೆಕ್ಕ ಇತ್ಯರ್ಥ", approve: "ಒಪ್ಪುತ್ತೇನೆ", disagree: "ಒಪ್ಪುವುದಿಲ್ಲ", settled: "ಲೆಕ್ಕ ಇತ್ಯರ್ಥವಾಯಿತು",
+    waitingOwner: "ಅಂಗಡಿಯ ಒಪ್ಪಿಗೆಗೆ ಕಾಯುತ್ತಿದೆ", youGet: "ನಿಮಗೆ ಸಿಗುವುದು", owed: "ನಿಮಗೆ ಬರಬೇಕಾದ ಒಟ್ಟು ಬಾಕಿ", payments: "ಪಾವತಿಗಳು",
+    notReceived: "ಸಿಕ್ಕಿಲ್ಲ", disputedPay: "ಆಕ್ಷೇಪ", print: "ಪ್ರಿಂಟ್", decision: { absorb: "ವ್ಯತ್ಯಾಸವನ್ನು ಅಂಗಡಿ ಭರಿಸುತ್ತದೆ", gold_back: "ನೀವು ಚಿನ್ನ ಹಿಂತಿರುಗಿಸುತ್ತೀರಿ", adjust_pay: "ನಿಮ್ಮ ಕೂಲಿಯಲ್ಲಿ ಹೊಂದಿಸಲಾಗುತ್ತದೆ" },
+    piece: "ಆಭರಣ", scrap: "ಉಳಿದ ಚಿನ್ನ", dust: "ಧೂಳು", stones: "ಹರಳುಗಳು", stale: "ಈ ಪರ್ಚಿ ಬದಲಾಗಿದೆ — ಹೊಸದನ್ನು ನೋಡಿ.",
+  },
+  te: {
+    title: "డిజిటల్ పర్చీ", confirm: "సరిగ్గా ఉంది", wrong: "ఏదో తప్పుంది", confirmHint: "బంగారం, షరతులు సరిగ్గా ఉంటే ధృవీకరించండి.",
+    done: "ధృవీకరించబడింది", doneSub: "ఇది ఇప్పుడు మీ రికార్డులో, దుకాణం రికార్డులో ఉంది.", already: "ఈ పర్చీ ఇప్పటికే ధృవీకరించబడింది",
+    disputeTitle: "ఏమి తప్పు?", disputeHint: "మాట్లాడి లేదా రాసి చెప్పండి. మీ మాట చెప్పినట్లే రికార్డులో ఉంటుంది.",
+    send: "పంపండి", speak: "మాట్లాడి చెప్పండి", stop: "ఆపండి", disputed: "మీ అభ్యంతరం నమోదైంది. యజమాని పర్చీని సరిచేస్తారు.",
+    returns: "తిరిగి ఇవ్వడం", settlement: "లెక్క తేల్చడం", approve: "అంగీకారం", disagree: "అంగీకరించను", settled: "లెక్క తేలింది",
+    waitingOwner: "దుకాణం అంగీకారం కోసం ఎదురుచూస్తోంది", youGet: "మీకు రావలసినది", owed: "మీకు రావలసిన మొత్తం బాకీ", payments: "చెల్లింపులు",
+    notReceived: "అందలేదు", disputedPay: "అభ్యంతరం", print: "ప్రింట్", decision: { absorb: "తేడాను దుకాణం భరిస్తుంది", gold_back: "మీరు బంగారం తిరిగి ఇస్తారు", adjust_pay: "మీ కూలీలో సర్దుబాటు చేస్తారు" },
+    piece: "నగ", scrap: "మిగిలిన బంగారం", dust: "ధూళి", stones: "రాళ్లు", stale: "ఈ పర్చీ మారింది — కొత్తది చూడండి.",
+  },
 };
 
 export function ParchiScreen() {
@@ -86,7 +106,7 @@ export function ParchiScreen() {
     <div className="min-h-dvh pb-16" lang={lang}>
       <PublicHeader title={shop} sub={`${w.title} · #${data.job.job_no}`} />
       <main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
-        {data.demo && <div className="flex justify-center"><DemoRibbon label={lang === "hi" ? "डेमो · नकली डेटा" : "Demo · simulated data"} /></div>}
+        {data.demo && <div className="flex justify-center"><DemoRibbon label={{ en: "Demo · simulated data", hi: "डेमो · नकली डेटा", kn: "ಡೆಮೊ · ನಕಲಿ ಡೇಟಾ", te: "డెమో · నకిలీ డేటా" }[lang]} /></div>}
 
         {flash && (
           <div role="status" className="flex items-center gap-3 rounded-2xl bg-ok px-4 py-3 text-white shadow-lift animate-rise">
@@ -253,7 +273,7 @@ function DisputeSheet({ open, onClose, onSend, title, hint, sendLabel, speakLabe
       footer={<Button full size="lg" loading={busy} disabled={!text.trim() && !audioId} onClick={() => onSend(text.trim(), audioId)}>{sendLabel}</Button>}>
       <div className="space-y-3 pt-2">
         <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={500} aria-label={title}
-          placeholder={lang === "hi" ? "जैसे: 62 ग्राम ही मिला, 62.4 नहीं" : "e.g. I got 62 grams, not 62.4"} />
+          placeholder={{ en: "e.g. I got 62 grams, not 62.4", hi: "जैसे: 62 ग्राम ही मिला, 62.4 नहीं", kn: "ಉದಾ: ನನಗೆ 62 ಗ್ರಾಂ ಮಾತ್ರ ಸಿಕ್ಕಿದೆ, 62.4 ಅಲ್ಲ", te: "ఉదా: నాకు 62 గ్రాములే వచ్చాయి, 62.4 కాదు" }[lang as "en" | "hi" | "kn" | "te"]} />
         <Button type="button" variant={rec ? "ok" : "secondary"} full onClick={toggle}
           icon={rec ? <Square className="size-4 fill-current" /> : <Mic className="size-5" />}>
           {rec ? stopLabel : speakLabel}
