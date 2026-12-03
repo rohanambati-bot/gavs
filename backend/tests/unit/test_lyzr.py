@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, timedelta
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -461,3 +462,45 @@ def test_demo_reset_keeps_the_lyzr_agent_ids(seeded):
     seed_demo(seeded)
     assert seeded.setting("lyzr_agents") == {"call": "ag_1"}
     assert seeded.setting("clock_offset_s") is None  # demo state still resets
+
+
+# ------------------------------------------------------------------ Lyzr runs the calls by default
+
+
+def test_the_call_brain_is_lyzr_first_by_default(tmp_path):
+    from app.agent.calls import _policy
+
+    s = make_settings(tmp_path)
+    assert s.call_brain == "lyzr"
+    ctx = SimpleNamespace(settings=s, lyzr=FakeLyzr(ready=True), gemini=FakeGemini(enabled=True))
+    st: dict = {}
+    assert isinstance(_policy(ctx, st), LyzrPolicy) and st["policy"] == "lyzr"
+    ctx.lyzr = FakeLyzr(ready=False)  # Lyzr not set up: Gemini's brain takes the call
+    st = {}
+    _policy(ctx, st)
+    assert st["policy"] == "brain"
+    ctx.gemini = FakeGemini(enabled=False)  # neither: the script
+    st = {}
+    _policy(ctx, st)
+    assert st["policy"] == "scripted"
+
+
+def test_a_lyzr_failure_past_the_first_turn_hands_the_call_to_the_owner():
+    lz = FakeLyzr([{"say": "क्या कल तक हो जाएगा?", "tool": None, "end": None}, LLMUnavailable("timed out")])
+    p, st, tools, f = LyzrPolicy(lz), {}, FakeTools(), facts()
+    p.opening(st, f, tools)
+    p.respond(st, f, "haan ji", tools)
+    r = p.respond(st, f, "nahi, do din aur", tools)
+    assert r.end and r.end[0] == "callback_requested" and ("callback",) in tools.done
+    assert st["turn_info"]["via"] == "owner"
+
+
+def test_demo_karigars_get_the_tour_pin_when_the_demo_is_seeded(tmp_path):
+    from app.context import build_context
+    from app.seed import DEMO_PIN, RAMESH, seed_demo
+    from app.services import pin
+
+    ctx = build_context(make_settings(tmp_path, pin_pepper="p" * 32))
+    seed_demo(ctx)
+    assert pin.pin_state(ctx, RAMESH) == "set"
+    assert pin.check_pin(ctx, RAMESH, DEMO_PIN, call_ref="t") == "ok"

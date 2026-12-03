@@ -26,9 +26,9 @@ The judge never needs an app, WhatsApp or a login.
 | Time | Do | Say |
 | --- | --- | --- |
 | 0:00 | Slide 1 | ₹61 lakh of gold a month on a paper slip; a 1% gap is ₹61,565 (5 g × ₹12,313). |
-| 0:20 | **New job** → mic → "Ramesh ko 62.4 gram 22 carat diya, 8% wastage, 5 tareekh tak". Form fills; tap **Read it back**; add labour ₹25,000, tick the wedding; **Issue and send parchi**. | "He speaks the way he already talks at the counter." |
+| 0:20 | **New job** → mic → "Ramesh ko 62.4 gram 22 carat haar diya, 8% wastage, 5 tareekh tak". Form fills; tap **Read it back**; add labour ₹25,000, tick the wedding; **Issue and send parchi**. | "He speaks the way he already talks at the counter." |
 | 0:45 | Job page: QR on screen. Judge scans, taps **सही है**. The owner's seal row turns green live. Team phone shows the parchi on WhatsApp with its receipt code. | "You are Ramesh now. Two copies, and both sides agreed." |
-| 1:10 | **Demo → Jump to 1 day before due**. Team phone rings → **Answer**. Ramesh: "हाँ जी" → "दो दिन और लगेंगे" → "हाँ सही है". Owner's Today shows the date change with the wedding-risk flag → **Approve**. | "The agent does the chasing; the owner only approves." |
+| 1:10 | **Demo → Jump to 1 day before due**. Team phone rings → **Answer** → keypad: **2** (Hindi), **1** (it is him), PIN **2468#**. Ramesh: "हाँ जी" → "दो दिन और लगेंगे" → "हाँ सही है". Owner's Today shows the date change with the wedding-risk flag → **Approve**. | "The agent does the chasing; the owner only approves." |
 | 1:55 | **Log return**: piece 52.310 (scale photo if Gemini is on), scrap 2.940, dust 0.538 → **Check the loss**: 1.620 g, ₹19,947, a polite question. **Approve and send**; judge taps **मंज़ूर है** on the parchi; **Record payment**. | "Found the same day, not at month-end. A question, not an accusation." |
 | 2:25 | **Demo → Try to edit from the app** (refused) → **Insider edit** → **Ledger → Verify**: "Entry N (return_logged…) was changed… the karigar's receipt code was XXXX-XXXX." | "Nobody can quietly rewrite the record, not even us." |
 | 2:45 | Closing slide; Ramesh's page → **Create a record link** QR | "Every gram accounted for. Every agreement remembered." |

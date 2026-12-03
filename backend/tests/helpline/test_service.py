@@ -17,7 +17,7 @@ SALIM_PHONE, BAPI_PHONE, OWNER_PHONE = "+999 00000 021", "+999 00000 033", "+999
 @pytest.fixture
 def backend(tmp_path):
     ctx = build_context(make_settings(tmp_path, pin_pepper="x" * 32))
-    seed_demo(ctx)
+    seed_demo(ctx, demo_pins=False, second_shop=False)
     return service.build_backend(ctx)
 
 

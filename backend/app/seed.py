@@ -24,6 +24,9 @@ RAMESH = "kar_ramesh0014"
 SALIM = "kar_salim00021"
 BAPI = "kar_bapi000033"
 DILIP = "kar_dilip000047"
+DEMO_PIN = "2468"
+SECOND_SHOP_ID = "shop_rao"  # a second demo jeweller Ramesh also works for
+RAMESH_AT_RAO = "kar_ramesh0rao"  # the demo karigars' helpline PIN (simulated data only; the same one the tour shows)
 
 
 @contextlib.contextmanager
@@ -55,10 +58,9 @@ def wipe(ctx: AppContext) -> None:
         else:
             conn.execute(text("ALTER TABLE events DISABLE TRIGGER USER"))
         for table in reversed(metadata.sorted_tables):
-            # spend counters (Sarvam characters, Vobiz calls) survive a demo reset, or it would refill the budget
+            # spend counters (Sarvam characters) survive a demo reset, or it would refill the budget
             keep = table.name == "app_settings"
-            conn.execute(table.delete().where(~(table.c.key.like("sarvam_chars:%") | table.c.key.like("vobiz_call%")))
-                         if keep else table.delete())
+            conn.execute(table.delete().where(~table.c.key.like("sarvam_chars:%")) if keep else table.delete())
         if conn.dialect.name != "sqlite":
             conn.execute(text("ALTER TABLE events ENABLE TRIGGER USER"))
     install_append_only(ctx.engine)
@@ -68,18 +70,18 @@ def wipe(ctx: AppContext) -> None:
 
 def _past_job(ctx: AppContext, *, karigar_id: str, issued: datetime, item: str, gross_g: str, wastage: int,
               labour: str, due_days: int, back_days: int, piece_g: str, scrap_g: str, dust_g: str,
-              option: str = "absorb", paid: bool = True) -> str:
+              option: str = "absorb", paid: bool = True, shop_id: str = DEMO_SHOP_ID) -> str:
     with clock_at(ctx, issued):
-        out = jobs.issue_job(ctx, shop_id=DEMO_SHOP_ID, karigar_id=karigar_id, item=item, karat=22,
+        out = jobs.issue_job(ctx, shop_id=shop_id, karigar_id=karigar_id, item=item, karat=22,
                              gross_mg=_mg(gross_g), wastage_bp=wastage * 100, labour_paise=rupees_to_paise(labour),
                              due_date=(issued + timedelta(days=due_days)).date())
     job_id = out.job["job_id"]
     with clock_at(ctx, issued + timedelta(minutes=12)):
         jobs.karigar_confirm(ctx, job_id=job_id, version_seq=None, channel="whatsapp")
     with clock_at(ctx, issued + timedelta(days=back_days, hours=2)):
-        jobs.log_return(ctx, shop_id=DEMO_SHOP_ID, job_id=job_id, piece_mg=_mg(piece_g), stones_mg=0,
+        jobs.log_return(ctx, shop_id=shop_id, job_id=job_id, piece_mg=_mg(piece_g), stones_mg=0,
                         scrap_mg=_mg(scrap_g), dust_mg=_mg(dust_g), karat=None, final=True)
-        jobs.propose_settlement(ctx, shop_id=DEMO_SHOP_ID, job_id=job_id, option=option)
+        jobs.propose_settlement(ctx, shop_id=shop_id, job_id=job_id, option=option)
     with clock_at(ctx, issued + timedelta(days=back_days, hours=3)):
         jobs.karigar_settlement(ctx, job_id=job_id, approve=True, proposal_seq=None, channel="whatsapp")
     if paid:
@@ -89,7 +91,7 @@ def _past_job(ctx: AppContext, *, karigar_id: str, issued: datetime, item: str, 
 
             owed = owed_paise(j["state"]) or 0
             if owed:
-                jobs.record_payment(ctx, shop_id=DEMO_SHOP_ID, job_id=job_id, amount_paise=owed,
+                jobs.record_payment(ctx, shop_id=shop_id, job_id=job_id, amount_paise=owed,
                                     on=(issued + timedelta(days=back_days + 2)).date(), method="upi")
     return job_id
 
@@ -106,7 +108,8 @@ def _mg(g: str) -> int:
     return grams_to_mg(g)
 
 
-def seed_demo(ctx: AppContext, *, passcode: str = DEMO_PASSCODE) -> dict:
+def seed_demo(ctx: AppContext, *, passcode: str = DEMO_PASSCODE, demo_pins: bool = True,
+              second_shop: bool = True) -> dict:
     """Ramesh's four earlier jobs sit on fixed dates and the ids are counter-made while seeding, so their receipt codes
     are the same on every fresh demo database (a judge can type one into /check)."""
     import hashlib
@@ -127,14 +130,15 @@ def seed_demo(ctx: AppContext, *, passcode: str = DEMO_PASSCODE) -> dict:
         (t if t.tzinfo else t.replace(tzinfo=clock.tz)).astimezone(UTC) - frozen).total_seconds()
     real_offset = clock.offset_s
     try:
-        return _seed_demo(ctx, passcode=passcode, today=today)
+        return _seed_demo(ctx, passcode=passcode, today=today, demo_pins=demo_pins, second_shop=second_shop)
     finally:
         del clock.now, clock.offset_to_reach
         clock.set_offset(real_offset)
         secrets.token_hex, secrets.token_urlsafe = real_hex, real_url
 
 
-def _seed_demo(ctx: AppContext, *, passcode: str, today: date) -> dict:
+def _seed_demo(ctx: AppContext, *, passcode: str, today: date, demo_pins: bool = True,
+               second_shop: bool = True) -> dict:
     start = datetime(2026, 7, 25, 11, 0)  # fixed: the earlier jobs keep the same hashes whatever day the demo is seeded
     with clock_at(ctx, start - timedelta(days=1)), write_begin(ctx.engine) as conn:
         directory.create_shop(conn, ctx.clock, shop_id=DEMO_SHOP_ID, name="Sharma Jewellers",
@@ -190,7 +194,43 @@ def _seed_demo(ctx: AppContext, *, passcode: str, today: date) -> dict:
                                wastage_bp=700, labour_paise=rupees_to_paise("7000"),
                                due_date=today + timedelta(days=due_in))
             jobs.karigar_confirm(ctx, job_id=o.job["job_id"], version_seq=None, channel="whatsapp")
+    # The phone line asks for the karigar's PIN before the agent says anything about a job. Every demo karigar gets
+    # the throwaway PIN the tour shows; a real karigar chooses his own with a one-time setup code. Added last, so the
+    # receipt codes of the earlier entries (the ones in the intro videos) do not change.
+    if demo_pins and ctx.settings.demo_mode and ctx.settings.pin_pepper:
+        from app.services import pin
+
+        for kid in (RAMESH, SALIM, BAPI, DILIP):
+            pin.set_pin(ctx, kid, DEMO_PIN, call_ref="demo-seed")
+    if second_shop:
+        _seed_second_shop(ctx, passcode=passcode, start=start, today=today)
     return {"shop_id": DEMO_SHOP_ID, "passcode": passcode}
+
+
+def _seed_second_shop(ctx: AppContext, *, passcode: str, start: datetime, today: date) -> None:
+    """A second jeweller Ramesh also works for (karigars work for several jewellers at once). His own page and his
+    work record show both shops together; each shop still sees only its own jobs. Added after everything else, so the
+    receipt codes of the first shop's earlier entries do not change."""
+    with clock_at(ctx, start + timedelta(days=9)), write_begin(ctx.engine) as conn:
+        directory.create_shop(conn, ctx.clock, shop_id=SECOND_SHOP_ID, name="Rao Jewellers", name_local="राव ज्वेलर्स",
+                              owner_name="Suresh Rao", owner_phone="+999 00000 002", language="hi",
+                              passcode=passcode, loss_tolerance_mg=20)
+        directory.create_karigar(conn, ctx.clock, ctx.settings, shop_id=SECOND_SHOP_ID, karigar_id=RAMESH_AT_RAO,
+                                 name="Ramesh Soni", name_local="रमेश सोनी", phone="+999 00000 014", language="hi",
+                                 calls_consent=True)
+        for days_after, r22 in ((-1, "11650"), (60, "11990")):
+            directory.set_rate(conn, ctx.clock, shop_id=SECOND_SHOP_ID, karat=22, paise_per_g=rupees_to_paise(r22),
+                               day=(start.date() + timedelta(days=days_after)).isoformat(), source="Simulated")
+        directory.set_rate(conn, ctx.clock, shop_id=SECOND_SHOP_ID, day="2026-11-17", karat=22,
+                           paise_per_g=rupees_to_paise("12313"), source="IBJA")
+    _past_job(ctx, shop_id=SECOND_SHOP_ID, karigar_id=RAMESH_AT_RAO, issued=start + timedelta(days=45), item="tops",
+              gross_g="12.800", wastage=7, labour="4200", due_days=7, back_days=6, piece_g="11.790", scrap_g="0.060",
+              dust_g="0.030")
+    with clock_at(ctx, datetime.combine(today - timedelta(days=3), datetime.min.time()).replace(hour=11)):
+        o = jobs.issue_job(ctx, shop_id=SECOND_SHOP_ID, karigar_id=RAMESH_AT_RAO, item="bracelet", karat=22,
+                           gross_mg=_mg("21.500"), wastage_bp=700, labour_paise=rupees_to_paise("6500"),
+                           due_date=today + timedelta(days=9))
+        jobs.karigar_confirm(ctx, job_id=o.job["job_id"], version_seq=None, channel="whatsapp")
 
 
 def demo_job_defaults(today: date) -> dict:

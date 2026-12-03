@@ -45,7 +45,7 @@ def ctx(settings) -> AppContext:
 
 @pytest.fixture
 def seeded(ctx) -> AppContext:
-    seed_demo(ctx)
+    seed_demo(ctx, demo_pins=False, second_shop=False)  # first-time PIN setup is what most tests walk
     return ctx
 
 
@@ -81,7 +81,7 @@ def karigar_messages(ctx: AppContext, karigar_id: str) -> list[dict]:
 # ------------------------------------------------------------ HTTP clients
 @pytest.fixture
 def app_ctx(ctx):
-    seed_demo(ctx)
+    seed_demo(ctx, demo_pins=False, second_shop=False)  # first-time PIN setup is what most tests walk
     return ctx
 
 

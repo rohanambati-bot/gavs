@@ -9,7 +9,7 @@ Machine-made (by Claude), not yet read by a native speaker. Do not show them to 
 | Telugu (te) | the same files as Kannada | The same. |
 | Intro video lines (Quick 6 lines, Full 10 beats, each in kn, hi, te) | `docs/INTRO_SCRIPT.md` | Spoken register, not formal. The karigar is ಕಾರಿಗರ್ / కారీగర్ (the app's word) with "gold worker" (ಚಿನ್ನದ ಕೆಲಸಗಾರ / బంగారు పనివారు) on first mention: confirm both read naturally. The numbers are read out in words ("aravattereḍu point nālku"); check they sound natural. Hindi: "सुनार", "कारीगर". Words for tamper-evident (ಸರಪಳಿಯ ದಾಖಲೆ, जुड़ी कड़ी, గొలుసు రికార్డు) are the least sure. |
 
-Still English-only for Kannada and Telugu: short inline strings inside `new-job.tsx`, `job.tsx`, `today.tsx`, `karigars.tsx`, `job-panels.tsx` and the whole `/demo` screen (owner side). The karigar's own pages are now translated (see the section below).
+~~Still English-only for Kannada and Telugu: short inline strings inside `new-job.tsx`, `job.tsx`, `today.tsx`, `karigars.tsx`, `job-panels.tsx` and the whole `/demo` screen.~~ Done on 3 and 4 Dec: see the next section.
 
 
 ## Quick intro v4 (keypad-phone-first), Kannada and Telugu: native check needed
@@ -22,3 +22,28 @@ Files: `web/app/k/[token]/home.tsx`, `web/app/p/[token]/parchi.tsx`, `web/app/r/
 Please check, in this order: (1) parchi screen: confirm / wrong buttons (ಸರಿಯಾಗಿದೆ / ಏನೋ ತಪ್ಪಾಗಿದೆ; సరిగ్గా ఉంది / ఏదో తప్పుంది), the dispute prompt, settlement words (ಲೆಕ್ಕ ಇತ್ಯರ್ಥ / లెక్క తేల్చడం); (2) home: "Owed to you" (ನಿಮಗೆ ಬರಬೇಕಾದ ಬಾಕಿ / మీకు రావలసిన బాకీ) and the ledger-line call button; (3) record page: wastage wording (ವೇಸ್ಟೇಜ್ / వేస్టేజ్ kept as the trade word); (4) receipt-code checker sentences ("the record was rewritten": ದಾಖಲೆಯನ್ನು ಬದಲಾಯಿಸಲಾಗಿದೆ / రికార్డు మార్చబడింది).
 Glossary used: karigar = ಕಾರಿಗರ್ / కారీగర్ (plural ಕಾರಿಗರರು / కారీగర్లు in menus), parchi = ಪರ್ಚಿ / పర్చీ, wastage = ವೇಸ್ಟೇಜ್ / వేస్టేజ్. Never ಅಕ್ಕಸಾಲಿಗ / కంసాలి (a unit test fails if either appears).
 Changed: `welcome.sub` now glosses the karigar on first use: ಕಾರಿಗರರಿಗೆ (ಚಿನ್ನದ ಕೆಲಸಗಾರರಿಗೆ) / కారీగర్‌కు (బంగారు పనివారికి).
+
+
+## Owner screens, agent desk, UPI, refiner, café, offline, GST, questions (new, 3 and 4 Dec): native check needed
+All machine-made by Claude, in Hindi, Kannada and Telugu.
+- `web/lib/i18n-more.ts`: about 400 lines per language. The owner screens' leftover English (job page, panels,
+  timeline, return form, new job, karigars, settings, ledger, Demo page), plus the agent desk, UPI pay, the
+  refiner panel, the café card and its consent text, the offline banner, GST papers and "Ask your book".
+- `web/app/f/[token]/refiner.tsx` (`W` table): the refiner's page.
+- `web/app/k/[token]/home.tsx` and `web/app/r/[token]/record.tsx` (`W` tables): "your work with other jewellers",
+  the credit line, and the lender's view.
+- `backend/app/services/ask.py` (`T` table): the answers to the owner's questions.
+
+Check first, in this order:
+1. **Café consent (`cafe.consent`)**: it is read aloud to a karigar who then agrees by voice. It must be plain and
+   complete: the shop keeps a record of gold taken and returned, may call about due dates, uses the number only for
+   this, and he can stop the calls any time.
+2. **The helpline slip (`cafe.slip_steps`, `cafe.expires`)**: printed and taken home; the steps must match the
+   keypad (language, 1, the code and #, then his own 4-digit PIN).
+3. **Money and pay words**: `pay.upi_button`, `pay.upi_hint` ("the app never moves money"), `pay.waiting_days`,
+   `wait.pay`, `settle.he_gets`.
+4. **Agent desk lines** (`plan.*`, `wait.*`, `done.*`, `rec.*`): short, and natural when the karigar's name is put in.
+5. **GST words** (`gst.*`, `challan.*`): the owner's CA will read these; "chalan" (ಚಲನ್ / చలాన్), "ITC-04", "HSN" stay as is.
+
+Glossary kept: karigar ಕಾರಿಗರ್ / కారీగర్, parchi ಪರ್ಚಿ / పర్చీ, wastage ವೇಸ್ಟೇಜ್ / వేస్టేజ్, bahi ಬಹಿ / బహి;
+refiner kept as ರಿಫೈನರ್ / రిఫైనర్ / रिफ़ाइनर (please say if the market uses another word); Latin digits only.

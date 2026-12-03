@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { fetcher, isAuthError } from "./api";
 import { useLive } from "./live";
-import type { JobCard, JobDetail, KarigarSummary, Me, TodayView } from "./types";
+import type { AgentDesk, JobCard, JobDetail, KarigarSummary, Me, TodayView } from "./types";
 
 const opts = { revalidateOnFocus: true, shouldRetryOnError: (e: unknown) => !isAuthError(e) };
 
@@ -23,6 +23,10 @@ export function useJobs(status?: string) {
 
 export function useJob(id: string | undefined) {
   return useSWR<JobDetail>(id ? `/api/jobs/${id}` : null, fetcher, opts);
+}
+
+export function useDesk(jobId?: string) {
+  return useSWR<AgentDesk>(jobId ? `/api/agent/desk?job_id=${jobId}` : "/api/agent/desk", fetcher, opts);
 }
 
 export function useKarigars() {
@@ -47,7 +51,7 @@ export function useOwnerLive(enabled: boolean) {
   const { mutate } = useSWRConfig();
   return useLive(enabled ? "/api/stream" : null, (m) => {
     mutate((key) => typeof key === "string" && (
-      key === "/api/today" || key.startsWith("/api/jobs") || key.startsWith("/api/karigars") ||
+      key === "/api/today" || key.startsWith("/api/agent/desk") || key.startsWith("/api/jobs") || key.startsWith("/api/karigars") ||
       key === "/api/sim/owner" || (m.job_id ? key.includes(m.job_id) : false) ||
       (key.startsWith("/api/calls/") && m.kind === "call")
     ));

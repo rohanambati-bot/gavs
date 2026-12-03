@@ -23,7 +23,7 @@ export function DateChangeCard({ jobId, jobNo, karigar, proposal }: {
     setBusy(approve ? "yes" : "no");
     try {
       await api(`/api/jobs/${jobId}/due-date/decision`, { body: { proposal_id: proposal.proposal_id, approve } });
-      toast(approve ? `New date ${fmtDate(proposal.new_date, lang)} sent to ${karigar}` : "Kept the old date");
+      toast(approve ? t("date.sent", { date: fmtDate(proposal.new_date, lang), name: karigar }) : t("date.kept"));
       mutate((k) => typeof k === "string" && (k === "/api/today" || k.includes(jobId)));
     } catch (e) {
       toast(errorText(e), "bad");
@@ -50,14 +50,14 @@ export function DateChangeCard({ jobId, jobNo, karigar, proposal }: {
           </p>
           {proposal.reason && (
             <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-soft">
-              {proposal.by === "agent" && <Phone className="size-3.5 text-muted" aria-label="said on the agent call" />}
+              {proposal.by === "agent" && <Phone className="size-3.5 text-muted" aria-label={t("date.on_call")} />}
               “{proposal.reason}”
             </p>
           )}
           {proposal.risk && (
             <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-bad">
               <AlertTriangle className="size-4" aria-hidden />
-              {proposal.risk.kind === "wedding" ? "Wedding order" : proposal.risk.kind} on {fmtDate(proposal.risk.date, lang)} — this leaves no buffer.
+              {t("date.risk", { occasion: proposal.risk.kind === "wedding" ? t("date.wedding") : proposal.risk.kind, date: fmtDate(proposal.risk.date, lang) })}
             </p>
           )}
           <div className="mt-3 flex flex-wrap gap-2">

@@ -12,16 +12,18 @@ import { Card, CopyButton, DemoRibbon, Money, Skeleton, Weight } from "@/compone
 import { QR } from "@/components/ui/qr";
 import { StatusPill } from "@/components/ui/status";
 import { api, errorText, fetcher } from "@/lib/api";
-import { fmtDate, fmtDateTime, itemName } from "@/lib/format";
+import { fmtDate, fmtDateTime, itemName, type Lang } from "@/lib/format";
 import { usePreferLang, useT } from "@/lib/i18n";
 import { useLive } from "@/lib/live";
 import type { CallTurns, Dues, JobCard } from "@/lib/types";
 
 type Home = {
-  karigar: { name: string; name_local: string | null; language: "hi" | "en"; calls_consent: boolean };
+  karigar: { name: string; name_local: string | null; language: Lang; calls_consent: boolean };
   shop: { name: string; name_local: string | null };
   jobs: (JobCard & { parchi_token: string })[];
   dues: Dues;
+  /** His work with other jewellers, linked by his verified number. Each shop still sees only its own jobs. */
+  other_shops?: { shop: { name: string; name_local: string | null }; jobs: (JobCard & { parchi_token: string })[]; dues: Dues }[];
   shares: { id: string; created_at: string; expires_at: string; active: boolean }[];
   demo: boolean;
 };
@@ -30,19 +32,23 @@ const W = {
   hi: { hello: "नमस्ते", owed: "आपका बाकी पैसा", holds: "आपके पास सोना", jobs: "आपके काम", record: "आपका काम का रिकॉर्ड",
     recordHint: "किसी नए जौहरी या लोन देने वाले को दिखाइए। सिर्फ़ कुल आँकड़े दिखते हैं — दुकान का नाम या रकम नहीं। लिंक 7 दिन चलता है।",
     share: "रिकॉर्ड का लिंक बनाएँ", off: "सारे लिंक बंद करें", active: "चालू लिंक", call: "हिसाब लाइन पर फ़ोन करें",
-    callHint: "पूछिए: मेरा कितना पैसा बाकी है?" },
+    callHint: "पूछिए: मेरा कितना पैसा बाकी है?", credit: "कर्ज़ के लिए आवेदन करते समय यह रिकॉर्ड दिखाएँ।",
+    other: "दूसरे जौहरियों के साथ आपका काम", owedThere: "बाकी" },
   en: { hello: "Namaste", owed: "Owed to you", holds: "Gold with you", jobs: "Your jobs", record: "Your work record",
     recordHint: "Show it to a new jeweller or a lender. It shows totals only — no shop names or amounts. Links last 7 days.",
     share: "Create a record link", off: "Switch all links off", active: "active links", call: "Call the ledger line",
-    callHint: "Ask: how much is owed to me?" },
+    callHint: "Ask: how much is owed to me?", credit: "Use this record when you apply for credit.",
+    other: "Your work with other jewellers", owedThere: "Owed" },
   kn: { hello: "ನಮಸ್ಕಾರ", owed: "ನಿಮಗೆ ಬರಬೇಕಾದ ಬಾಕಿ", holds: "ನಿಮ್ಮ ಬಳಿ ಇರುವ ಚಿನ್ನ", jobs: "ನಿಮ್ಮ ಕೆಲಸಗಳು", record: "ನಿಮ್ಮ ಕೆಲಸದ ದಾಖಲೆ",
     recordHint: "ಹೊಸ ಜ್ಯುವೆಲರ್ ಅಥವಾ ಸಾಲ ನೀಡುವವರಿಗೆ ತೋರಿಸಿ. ಒಟ್ಟು ಅಂಕಿಗಳು ಮಾತ್ರ ಕಾಣುತ್ತವೆ — ಅಂಗಡಿಯ ಹೆಸರು ಅಥವಾ ಮೊತ್ತ ಇಲ್ಲ. ಲಿಂಕ್ 7 ದಿನ ಇರುತ್ತದೆ.",
     share: "ದಾಖಲೆಯ ಲಿಂಕ್ ಮಾಡಿ", off: "ಎಲ್ಲಾ ಲಿಂಕ್‌ಗಳನ್ನು ಆಫ್ ಮಾಡಿ", active: "ಚಾಲ್ತಿಯಲ್ಲಿರುವ ಲಿಂಕ್‌ಗಳು", call: "ಲೆಕ್ಕದ ಲೈನ್‌ಗೆ ಕರೆ ಮಾಡಿ",
-    callHint: "ಕೇಳಿ: ನನಗೆ ಎಷ್ಟು ಬಾಕಿ ಇದೆ?" },
+    callHint: "ಕೇಳಿ: ನನಗೆ ಎಷ್ಟು ಬಾಕಿ ಇದೆ?", credit: "ಸಾಲಕ್ಕೆ ಅರ್ಜಿ ಹಾಕುವಾಗ ಈ ದಾಖಲೆಯನ್ನು ಬಳಸಿ.",
+    other: "ಬೇರೆ ಆಭರಣ ವ್ಯಾಪಾರಿಗಳೊಂದಿಗೆ ನಿಮ್ಮ ಕೆಲಸ", owedThere: "ಬಾಕಿ" },
   te: { hello: "నమస్కారం", owed: "మీకు రావలసిన బాకీ", holds: "మీ దగ్గర ఉన్న బంగారం", jobs: "మీ పనులు", record: "మీ పని రికార్డు",
     recordHint: "కొత్త జ్యువెలర్‌కు లేదా అప్పు ఇచ్చేవారికి చూపించండి. మొత్తం అంకెలు మాత్రమే కనిపిస్తాయి — దుకాణం పేరు, మొత్తం ఉండవు. లింక్ 7 రోజులు ఉంటుంది.",
     share: "రికార్డు లింక్ చేయండి", off: "అన్ని లింక్‌లు ఆపండి", active: "పనిచేస్తున్న లింక్‌లు", call: "లెక్కల లైన్‌కు ఫోన్ చేయండి",
-    callHint: "అడగండి: నాకు ఎంత బాకీ ఉంది?" },
+    callHint: "అడగండి: నాకు ఎంత బాకీ ఉంది?", credit: "అప్పుకు దరఖాస్తు చేసేటప్పుడు ఈ రికార్డు వాడండి.",
+    other: "ఇతర నగల వ్యాపారులతో మీ పని", owedThere: "బాకీ" },
 };
 
 export function KarigarHome() {
@@ -94,7 +100,7 @@ export function KarigarHome() {
         {problem && <p role="alert" className="rounded-xl bg-bad-soft px-3 py-2 text-sm text-bad">{problem}</p>}
 
         <div className="grid grid-cols-2 gap-3">
-          <Card className="p-4"><p className="text-sm text-muted">{w.owed}</p><Money paise={data.dues.total_paise} className="text-3xl text-bahi" /></Card>
+          <Card className="p-4"><p className="text-sm text-muted">{w.owed}</p><Money paise={data.dues.total_paise} className={`text-3xl ${data.dues.total_paise > 0 ? "text-bahi" : "text-muted"}`} /></Card>
           <Card className="p-4"><p className="text-sm text-muted">{w.holds}</p><Weight mg={data.dues.gold_held_mg} size="lg" /></Card>
         </div>
 
@@ -106,24 +112,33 @@ export function KarigarHome() {
         )}
 
         <section>
-          <h2 className="mb-2 font-display text-xl font-semibold">{w.jobs}</h2>
-          <div className="space-y-2">
-            {data.jobs.map((j) => (
-              <Link key={j.id} href={`/p/${j.parchi_token}`} className="flex items-center gap-3 rounded-2xl border border-line bg-card px-4 py-3 hover:border-line-strong">
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">#{j.job_no} · {itemName(j.item, lang)}</p>
-                  <p className="text-sm text-muted">{fmtDate(j.due_date, lang)} · <Weight mg={j.issued_mg} size="sm" /></p>
-                </div>
-                <StatusPill status={j.status} size="sm" />
-                <ChevronRight className="size-4 text-faint" aria-hidden />
-              </Link>
-            ))}
-          </div>
+          <h2 className="mb-2 font-display text-xl font-semibold">{w.jobs}{data.other_shops?.length ? ` · ${shop}` : ""}</h2>
+          <JobLinks jobs={data.jobs} lang={lang} />
         </section>
+
+        {data.other_shops && data.other_shops.length > 0 && (
+          <section className="space-y-3" data-tour="other-shops">
+            <h2 className="font-display text-xl font-semibold">{w.other}</h2>
+            {data.other_shops.map((o) => {
+              const name = lang === "hi" && o.shop.name_local ? o.shop.name_local : o.shop.name;
+              return (
+                <Card key={o.shop.name} className="space-y-3 p-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="font-semibold">{name}</h3>
+                    <p className="text-sm"><span className="text-muted">{w.owedThere} </span>
+                      <Money paise={o.dues.total_paise} className={o.dues.total_paise > 0 ? "text-bahi" : "text-muted"} /></p>
+                  </div>
+                  <JobLinks jobs={o.jobs} lang={lang} />
+                </Card>
+              );
+            })}
+          </section>
+        )}
 
         <Card className="space-y-3 p-5">
           <h2 className="font-display text-xl font-semibold">{w.record}</h2>
           <p className="text-sm text-muted">{w.recordHint}</p>
+          <p className="text-sm font-semibold text-ink-soft">{w.credit}</p>
           {link && (
             <div className="flex flex-col items-center gap-3 rounded-2xl bg-paper-deep/50 p-4">
               <QR value={link} size={170} label={w.record} />
@@ -144,6 +159,23 @@ export function KarigarHome() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function JobLinks({ jobs, lang }: { jobs: (JobCard & { parchi_token: string })[]; lang: Lang }) {
+  return (
+    <div className="space-y-2">
+      {jobs.map((j) => (
+        <Link key={j.id} href={`/p/${j.parchi_token}`} className="flex items-center gap-3 rounded-2xl border border-line bg-card px-4 py-3 hover:border-line-strong">
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">#{j.job_no} · {itemName(j.item, lang)}</p>
+            <p className="text-sm text-muted">{fmtDate(j.due_date, lang)} · <Weight mg={j.issued_mg} size="sm" /></p>
+          </div>
+          <StatusPill status={j.status} size="sm" />
+          <ChevronRight className="size-4 text-muted" aria-hidden />
+        </Link>
+      ))}
     </div>
   );
 }

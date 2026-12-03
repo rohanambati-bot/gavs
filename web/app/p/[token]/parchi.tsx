@@ -106,6 +106,7 @@ export function ParchiScreen() {
     <div className="min-h-dvh pb-16" lang={lang}>
       <PublicHeader title={shop} sub={`${w.title} · #${data.job.job_no}`} />
       <main className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
+        <h1 className="sr-only">{w.title} · #{data.job.job_no} · {shop}</h1>
         {data.demo && <div className="flex justify-center"><DemoRibbon label={{ en: "Demo · simulated data", hi: "डेमो · नकली डेटा", kn: "ಡೆಮೊ · ನಕಲಿ ಡೇಟಾ", te: "డెమో · నకిలీ డేటా" }[lang]} /></div>}
 
         {flash && (

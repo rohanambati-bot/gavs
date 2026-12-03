@@ -1,1 +1,1 @@
-"""Keypad helpline for feature phones (see PLAN.md section 2)."""
+"""Keypad helpline for feature phones (see docs/team/PLAN.md section 2)."""

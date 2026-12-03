@@ -27,7 +27,8 @@ test("keypad helpline in the browser: set a PIN, wrong PIN, then jobs, dues, con
   const state = await (await owner.get("/api/demo/state")).json();
   const jobNo = String(state.demo_job.job_no);
   const phoneUrl = state.ramesh_phone_url.replace(/^https?:\/\/[^/]+/, "");
-  const code = (await (await owner.post(`/api/karigars/${RAMESH}/pin-setup-code`, { data: {} })).json()).code as string;
+  // The demo karigars start with the tour PIN; a reset clears it and gives a fresh one-time setup code.
+  const code = (await (await owner.post(`/api/karigars/${RAMESH}/pin-reset`, { data: {} })).json()).code as string;
   expect(code).toMatch(/^\d{6}$/);
 
   const phone = await browser.newPage({ viewport: { width: 390, height: 800 } });

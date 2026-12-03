@@ -65,6 +65,7 @@ class Bridge:
         self.fresh_prompt = False  # a prompt was queued; the silence timer starts when it has played
         self._steps: list[dict] = []  # the call trace, written to the call row once there is one
         self._phase: str | None = None
+        self.handed_to_http = False  # the browser's call screen continues this call: do not hang it up here
 
     # ------------------------------------------------------------------ call trace (never a digit)
 
@@ -280,10 +281,36 @@ class Bridge:
                 await self._hangup()
             elif isinstance(out, HandOff):
                 self.keypad, self.call_id = False, out.call_id
+                if getattr(self.provider, "http_handoff", False):
+                    await self._to_call_screen(handed_off=True)
+                    return
                 await self._ai_open(handed_off=True)
             elif isinstance(out, Verified):
                 self.keypad = False
+                if getattr(self.provider, "http_handoff", False):
+                    await self._to_call_screen(handed_off=False)
+                    return
                 await self._ai_open(handed_off=False, verified=True)
+
+    async def _to_call_screen(self, *, handed_off: bool) -> None:
+        """Browser phone: the keypad part is done, so the page's call screen continues this call over HTTP with the
+        browser's own speech recognition (no audio stream or Sarvam key needed). The call stays open."""
+        from app.agent.calls import call_token
+
+        self._phase_now("agent")
+        if handed_off:  # key 9 on the helpline: the opening line was written when the call row was created
+            call = await asyncio.to_thread(agent_calls._load, self.ctx, self.call_id)
+            lines, ended, outcome = [t["text"] for t in call["transcript"] or [] if t["role"] == "agent"], False, None
+        else:  # the PIN was right: from here the agent may speak the job details
+            reply = await asyncio.to_thread(agent_calls.open_verified, self.ctx, self.call_id)
+            call = await asyncio.to_thread(agent_calls._load, self.ctx, self.call_id)
+            lines, ended, outcome = reply.lines, reply.end is not None, (reply.end or (None, None))[0]
+        lang = agent_calls._facts(self.ctx, call).lang
+        speech = bool(getattr(getattr(self.ctx, "sarvam", None), "enabled", False))
+        await self.ws.send_text(self.provider.ai_frame(
+            call_id=self.call_id, token=call_token(self.ctx, self.call_id), lines=lines, lang=lang, ended=ended,
+            outcome=outcome, purpose=call["purpose"], speech=speech))
+        self.handed_to_http, self.closing = True, True
 
     async def _barge_in(self) -> None:
         """A key press cuts off the prompt still playing, so answers never talk over each other."""
@@ -412,5 +439,5 @@ class Bridge:
             if self.session is not None and self.keypad:
                 await asyncio.to_thread(self.session.on_hangup)
             await asyncio.to_thread(self._flush)
-            if self.call_id:
+            if self.call_id and not self.handed_to_http:
                 await asyncio.to_thread(agent_calls.hang_up, self.ctx, self.call_id)

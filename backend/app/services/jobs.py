@@ -343,7 +343,8 @@ def agent_record(ctx: AppContext, *, job_id: str, etype: EventType, payload: dic
 
 
 def log_return(ctx: AppContext, *, shop_id: str, job_id: str, piece_mg: int, stones_mg: int, scrap_mg: int,
-               dust_mg: int, karat: int | None, final: bool, photo_ids: dict[str, str] | None = None) -> Outcome:
+               dust_mg: int, karat: int | None, final: bool, photo_ids: dict[str, str] | None = None,
+               huid: str | None = None) -> Outcome:
     for v, label in ((piece_mg, "piece"), (stones_mg, "stones"), (scrap_mg, "scrap"), (dust_mg, "dust")):
         if not 0 <= v <= MAX_GROSS_MG:
             raise CommandError("bad_weight", f"{label} weight looks wrong")
@@ -358,6 +359,8 @@ def log_return(ctx: AppContext, *, shop_id: str, job_id: str, piece_mg: int, sto
             raise CommandError("bad_karat", "choose a supported karat")
         payload = {"piece_mg": piece_mg, "stones_mg": stones_mg, "scrap_mg": scrap_mg, "dust_mg": dust_mg,
                    "fineness": fineness, "photo_ids": photo_ids or {}}
+        if huid:  # only when given, so earlier entries (and their receipt codes) are unchanged
+            payload["huid"] = huid
         event, state = _record(uow, ctx, job_id, EventType.RETURN_LOGGED, payload, Actor.OWNER, "app")
         if final:
             event, state = _record(uow, ctx, job_id, EventType.JOB_CLOSED, {}, Actor.OWNER, "app")

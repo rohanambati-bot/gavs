@@ -2,19 +2,31 @@
 
 One shared, confirmed record of every gram of gold that moves between a jeweller and a karigar,
 plus an AI agent that chases deadlines and dues. The karigar gets his own copy, both sides
-confirm, and he can use it by voice in his language. *Every gram accounted for. Every agreement
-remembered.*
+confirm, and he can use it by voice or keypad in his language. *Every gram accounted for. Every
+agreement remembered.*
 
-All demo names, weights and money are **simulated** and labelled so on every screen.
+Built for Tech4Bharat 2026, brief **2.2: "Gold given to karigars for job-work is tracked on trust,
+and disputes follow"** (Agentic AI). All demo names, weights and money are **simulated** and
+labelled so on every screen.
+
+## Try it
+
+| | |
+| --- | --- |
+| Owner login | shop **`shop_sharma`**, passcode **`2026`** (a second jeweller: `shop_rao`, `2026`) |
+| Demo karigars' phone PIN | **`2468`** (Ramesh, Salim, Bapi, Dilip) |
+| The 3-minute story | **Demo** in the sidebar, or [docs/DEMO.md](docs/DEMO.md) |
+| Public link | see [deploy/README.md](deploy/README.md); it resets every night at 3 am |
 
 ## What is in the box
 
 | | |
 | --- | --- |
-| **Jeweller app** (Next.js 16) | Today, New job by voice, Job detail with the digital parchi and QR, Return & loss check, two-sided settlement, payments, Karigars, Tamper-evident ledger with Verify, Settings, Demo controls. Hindi / English, phone-first. |
-| **Karigar side** (no app, no login) | Digital parchi link (Confirm / Something's wrong, settlement, payments), his own page (jobs, dues, work record sharing, the phone line), a shareable work record, a public receipt-code checker. |
-| **Backend** (FastAPI) | Append-only, hash-chained event log; loss engine in milligrams and paise; job state machine; WhatsApp (Cloud API or simulator); the call agent (Lyzr, Gemini or scripted, with tools and guardrails); WhatsApp answers to free-text questions; scheduler; live updates over SSE. |
-| **Demo phone** | Ramesh's phone in a browser tab: simulated WhatsApp with working buttons, and incoming agent calls you can answer and talk to. |
+| **Jeweller app** (Next.js 16) | Today with the **agent desk** and **Ask your book**, New job by voice, the job page (digital parchi and QR, the next step first, UPI pay, the refiner's report, a GST job-work challan when printed), Return and loss check (with hallmark HUID), two-sided settlement, payments, Karigars (UPI ID, JanAI Café assisted sign-up), the tamper-evident ledger with Verify, Settings (rates, GSTIN, ITC-04 draft), Demo controls. English, हिन्दी, ಕನ್ನಡ, తెలుగు. Installable; issue and return keep working offline. |
+| **Karigar side** (no app, no login) | WhatsApp parchi with Confirm / Something's wrong, his own page with his work at **every jeweller**, a work record with a **lender's view**, the receipt-code checker, and a phone line: keypad PIN, then the agent. |
+| **Refiner** | A no-login link to report the fine gold recovered from dust, with the assay slip; the owner applies it and the loss check re-runs. |
+| **Backend** (FastAPI) | Append-only, hash-chained event log; loss engine in milligrams and paise; job state machine; the call agent (**Lyzr first**, then Gemini, then a fixed script, with tools and code-enforced guardrails); the keypad helpline state machine; scheduler; live updates over SSE; idempotent writes for offline queues. |
+| **Demo phone** | Ramesh's phone in a browser tab: simulated WhatsApp with working buttons, and calls you answer on a keypad (language, "is it you", PIN) before the agent speaks. |
 
 Every feature is explained one by one, with how it works inside, in [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -30,15 +42,10 @@ cd backend && uv sync && uv run uvicorn app.main:create_app --factory --port 800
 cd web && npm install && npm run dev
 ```
 
-Open <http://localhost:3000> and log in with shop **`shop_sharma`**, passcode **`2026`**.
-The first start seeds the simulated shop (three karigars, four months of Ramesh's history, the
-17 Nov 2026 IBJA rate). The AI runs on **Lyzr Agent Studio** when `LYZR_API_KEY` is set (one-time
-`uv run python -m app.cli lyzr-setup`). Everything works with **no API keys**: speech falls back to the browser's
-own Hindi voice and recognition, extraction to a rule-based Hinglish parser, the call agent to a
-fixed script, and WhatsApp to the simulator. Add keys in `backend/.env` to switch each one on
-(see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)).
-
-Run the 3-minute story from **Demo** in the sidebar; the full runbook is in [docs/DEMO.md](docs/DEMO.md).
+Open <http://localhost:3000>. The first start seeds the simulated shops. The AI runs on **Lyzr Agent Studio** when
+`LYZR_API_KEY` is set (one-time `uv run python -m app.cli lyzr-setup`). Everything works with **no API keys**:
+speech falls back to the browser's own voice, extraction to a rule-based Hinglish parser, the call agent to a fixed
+script, and WhatsApp to the simulator. Keys go in `backend/.env` only (see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)).
 
 ## The numbers (slide 6, checked in code)
 
@@ -51,29 +58,31 @@ float ever reaches the record. See `backend/tests/unit/test_loss.py`.
 
 | Suite | Command | What it covers |
 | --- | --- | --- |
-| Backend, 218 tests | `cd backend && uv run pytest` | Units and rounding; loss engine and the 7 weight rules; hash chain (edit, delete, reorder, full rewrite vs receipt codes); job state machine and who-may-do-what; Hinglish parser; call agent script, LLM grounding rule and fallback; audio codec; full lifecycle on a real database; scheduler guardrails; HTTP API; security (auth, origin checks, link scoping, webhook signatures, rate limits, PII never in events, erasure keeps the chain valid, uploads, demo routes off in prod); Lyzr client, fallbacks and the AI checks (invented numbers dropped, voice conflicts left blank, dates saved only after read-back). |
-| Frontend unit, 17 tests | `cd web && npm test` | Formatting parity with the backend, translation completeness (every key in Hindi, placeholders match), parchi slip, loss card, weight input. |
-| End to end, 12 tests | `cd web && npm run test:e2e` | Production build + fresh backend: the whole demo story with two browsers (owner and a judge on a phone), live updates, the agent call, loss, two approvals, payment, tamper caught; every owner screen at phone, tablet and laptop width with no horizontal scroll and every control named; karigar pages; security headers; login redirects. Uses your installed Chrome. |
+| Backend, 534 tests | `cd backend && uv run pytest` | Units and rounding; loss engine and the weight rules; hash chain (edit, delete, reorder, rewrite vs receipt codes); job state machine; Hinglish parser; call agent, grounding rule and fallbacks; keypad helpline, PINs and the browser call hand-over; several jewellers per karigar; agent desk; UPI; refiner; idempotent offline writes; owner questions; GST challan and ITC-04 draft; HUID; nightly reset; HTTP API; security. |
+| Frontend unit, 29 tests | `cd web && npm test` | Formatting parity with the backend, translations (every key in four languages, placeholders, scripts, glossary), parchi slip, loss card, language switcher, UPI link, offline outbox. |
+| End to end, 34 tests | `cd web && npm run test:e2e` | Production build + fresh backend: the whole demo story with two browsers and the keypad call, the helpline, the agent desk, UPI pay, the refiner's link, a karigar across two jewellers, the lender's view, the café slip, an issue made offline and sent once, every owner screen at phone, tablet and laptop width in four languages, security headers, the welcome tour and intro videos on phones. Uses your installed Chrome. |
 
 Also: `npm run lint`, `npm run typecheck`, `uv run ruff check app tests`.
 
 ## Layout
 
 ```
-backend/   FastAPI app: app/domain (pure rules), app/services, app/agent, app/integrations, app/api; tests/
-web/       Next.js app: app/(owner) jeweller screens, app/p|k|r|phone|check karigar & public pages; components/; lib/; tests/
-docs/      ARCHITECTURE.md · DEMO.md · INTEGRATIONS.md
+backend/   FastAPI app: app/domain (pure rules), app/services, app/agent, app/helpline, app/telephony, app/api; tests/
+web/       Next.js app: app/(owner) jeweller screens; app/p|k|r|f|phone|check karigar, refiner and public pages; components/; lib/; tests/
+deploy/    One-server deploy: setup.sh, Caddyfile, systemd units, env template (names only)
+docs/      FEATURES · ARCHITECTURE · INTEGRATIONS · DEMO · EVALS; team/ holds the team's plans, hand-offs and checklists
 ```
 
 ## Status, honestly
 
-- **Verified end to end:** everything above, with the simulator WhatsApp and the browser phone,
-  with no API keys.
-- **Lyzr:** written to Lyzr's documented chat and agent APIs and tested with a fake server; run
-  `lyzr-setup`, `lyzr-check` and `lyzr-eval` with a real key before the demo (see INTEGRATIONS.md).
-- **Written to documented APIs but not yet run against live accounts:** Sarvam speech, Gemini,
-  WhatsApp Cloud API, and the Plivo phone bridge (`backend/app/agent/plivo.py`). Each has a
-  tested fallback, and turning one on is a `.env` change. Try each with real keys before the demo.
-- **Post-hackathon (not built):** offline mode, one karigar record across several jewellers,
-  staff logins with permissions.
-- Check every Hindi line with a native speaker before a pilot.
+- **Verified end to end:** everything above, with the simulator WhatsApp and the browser phone, with no API keys.
+- **Lyzr:** live-tested with a real key (`lyzr-check`, `lyzr-eval`, the browser walkthrough, `brain-eval` in
+  Kannada; see [docs/EVALS_LYZR_KN.md](docs/EVALS_LYZR_KN.md)).
+- **Written to documented APIs but not run live here:** Sarvam speech, Gemini, WhatsApp Cloud API, Plivo. Each has a
+  tested fallback, and turning one on is a `.env` change. Vobiz was removed on 4 Dec 2026; calls run on the browser
+  phone.
+- **Machine translations:** Hindi, Kannada and Telugu were written by Claude and must be checked by a native speaker
+  before any real karigar sees them ([docs/team/REVIEW_TRANSLATIONS.md](docs/team/REVIEW_TRANSLATIONS.md)).
+- **GST papers are drafts** for the shop's CA; the app files nothing. **UPI** opens the owner's own UPI app; the
+  app never moves money.
+- **Not built:** staff logins with permissions.

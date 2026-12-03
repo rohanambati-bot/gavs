@@ -1,15 +1,17 @@
 "use client";
 
-import { CheckCircle2, Coins, Hourglass, ShieldAlert } from "lucide-react";
+import { CheckCircle2, Coins, Hourglass, ShieldAlert, Smartphone } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { useSWRConfig } from "swr";
 import { Button } from "@/components/ui/button";
 import { Field, GramsInput, Input, RupeesInput, Segmented, Select, Textarea } from "@/components/ui/field";
 import { Card, KeyValue, Money } from "@/components/ui/primitives";
+import { QR } from "@/components/ui/qr";
 import { Sheet } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { api, errorText } from "@/lib/api";
-import { formatMg, formatPaise } from "@/lib/format";
+import { daysBetween, formatMg, formatPaise, istDate } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import type { JobDetail } from "@/lib/types";
 
@@ -47,8 +49,8 @@ export function SettlementPanel({ job }: { job: JobDetail }) {
           </div>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
-          <Approval who="Shop" done={Boolean(st.approvals.owner)} />
-          <Approval who="Karigar" done={Boolean(st.approvals.karigar)} />
+          <Approval who={t("settle.shop")} done={Boolean(st.approvals.owner)} />
+          <Approval who={t("settle.karigar")} done={Boolean(st.approvals.karigar)} />
         </div>
       </Card>
     );
@@ -58,7 +60,7 @@ export function SettlementPanel({ job }: { job: JobDetail }) {
     setBusy(true);
     try {
       await api(`/api/jobs/${job.id}/settlement`, { body: { option } });
-      toast("Settlement approved and sent to the karigar for his approval");
+      toast(t("settle.approved_toast"));
       refresh();
     } catch (e) {
       toast(errorText(e), "bad");
@@ -68,7 +70,7 @@ export function SettlementPanel({ job }: { job: JobDetail }) {
   }
 
   const options = [
-    ...(excess > 0 ? [{ value: "adjust_pay" as const, label: t("settle.adjust_pay"), hint: `${formatPaise(cap)} ${cap < value ? "(capped at labour)" : ""}` }] : []),
+    ...(excess > 0 ? [{ value: "adjust_pay" as const, label: t("settle.adjust_pay"), hint: `${formatPaise(cap)} ${cap < value ? t("settle.capped") : ""}` }] : []),
     ...(excess > 0 ? [{ value: "gold_back" as const, label: t("settle.gold_back"), hint: formatMg(excess) }] : []),
     { value: "absorb" as const, label: t("settle.absorb"), hint: excess > 0 ? formatPaise(0) : "" },
   ];
@@ -98,7 +100,7 @@ export function SettlementPanel({ job }: { job: JobDetail }) {
       <dl className="mt-4 border-t border-line pt-3">
         <KeyValue label={t("job.detail.labour")}><Money paise={job.labour_paise} /></KeyValue>
         {option === "adjust_pay" && <KeyValue label={t("job.detail.adjustment")}><span className="num font-semibold text-bad">−{formatPaise(cap)}</span></KeyValue>}
-        <KeyValue label="He will be paid" strong><Money paise={job.labour_paise - (option === "adjust_pay" ? cap : 0)} className="text-lg" /></KeyValue>
+        <KeyValue label={t("settle.he_gets")} strong><Money paise={job.labour_paise - (option === "adjust_pay" ? cap : 0)} className="text-lg" /></KeyValue>
       </dl>
       <Button className="mt-4" full size="lg" loading={busy} onClick={approve}>{t("settle.approve")}</Button>
     </Card>
@@ -132,7 +134,7 @@ export function PaymentsPanel({ job, today }: { job: JobDetail; today: string })
     setError(null);
     try {
       await api(`/api/jobs/${job.id}/payments`, { body: { amount_rupees: amount, date, method, reference: reference || null } });
-      toast(`Recorded ${formatPaise(Math.round(Number(amount) * 100))}. A receipt went to the karigar.`);
+      toast(t("pay.recorded", { amount: formatPaise(Math.round(Number(amount) * 100)) }));
       setOpen(false);
       refresh();
     } catch (e) {
@@ -162,6 +164,12 @@ export function PaymentsPanel({ job, today }: { job: JobDetail; today: string })
           </Button>
         )}
       </div>
+      <PayWait job={job} today={today} />
+      {owed !== null && owed > 0 && (
+        <UpiPay job={job} owed={owed} onRecord={() => {
+          setMethod("upi"); setAmount((owed / 100).toFixed(2).replace(/\.00$/, "")); setDate(today); setError(null); setOpen(true);
+        }} />
+      )}
       <dl className="mt-3 border-t border-line pt-2">
         <KeyValue label={t("job.detail.labour")}><Money paise={job.labour_paise} /></KeyValue>
         {st && st.adjust_paise !== 0 && <KeyValue label={t("job.detail.adjustment")}><span className="num font-semibold text-bad">{formatPaise(st.adjust_paise)}</span></KeyValue>}
@@ -173,7 +181,7 @@ export function PaymentsPanel({ job, today }: { job: JobDetail; today: string })
             <li key={p.seq} className="flex items-center justify-between rounded-lg bg-paper-deep/50 px-3 py-2 text-sm">
               <span>#{p.payment_no} · {p.method.toUpperCase()} · {p.date}</span>
               <span className="flex items-center gap-2">
-                {p.dispute && <span className="rounded bg-bad-soft px-1.5 py-0.5 text-xs font-bold text-bad">Disputed</span>}
+                {p.dispute && <span className="rounded bg-bad-soft px-1.5 py-0.5 text-xs font-bold text-bad">{t("pay.disputed")}</span>}
                 <Money paise={p.amount_paise} />
               </span>
             </li>
@@ -184,7 +192,7 @@ export function PaymentsPanel({ job, today }: { job: JobDetail; today: string })
         description={`#${job.job_no} · ${job.karigar.name}`}
         footer={<Button full size="lg" loading={busy} onClick={pay} disabled={!amount || !date}>{t("common.save")}</Button>}>
         <div className="space-y-4 pt-2">
-          <Field label={t("pay.amount")} htmlFor="amt" error={error} hint={owed ? `Owed: ${formatPaise(owed, { exact: true })}` : undefined}>
+          <Field label={t("pay.amount")} htmlFor="amt" error={error} hint={owed ? t("pay.owed_hint", { amount: formatPaise(owed, { exact: true }) }) : undefined}>
             <RupeesInput id="amt" value={amount} onChange={setAmount} />
           </Field>
           <Field label={t("pay.method")}>
@@ -194,13 +202,65 @@ export function PaymentsPanel({ job, today }: { job: JobDetail; today: string })
           <div className="grid grid-cols-2 gap-3">
             <Field label={t("pay.date")} htmlFor="pdate"><Input id="pdate" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
             <Field label={t("pay.reference")} htmlFor="pref" optional={t("common.optional")}>
-              <Input id="pref" value={reference} maxLength={60} onChange={(e) => setReference(e.target.value)} placeholder="UPI ref" />
+              <Input id="pref" value={reference} maxLength={60} onChange={(e) => setReference(e.target.value)} placeholder={t("pay.ref_placeholder")} />
             </Field>
           </div>
         </div>
       </Sheet>
     </Card>
   );
+}
+
+/** A upi:// link opens the owner's own UPI app with the karigar's ID and the amount filled in. The app never moves money. */
+export function upiLink(vpa: string, name: string, paise: number, jobNo: number): string {
+  return `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent(name)}&am=${(paise / 100).toFixed(2)}&cu=INR` +
+    `&tn=${encodeURIComponent(`Job ${jobNo} labour`)}`;
+}
+
+function UpiPay({ job, owed, onRecord }: { job: JobDetail; owed: number; onRecord: () => void }) {
+  const { t } = useT();
+  const vpa = job.karigar.upi_id;
+  if (!vpa) {
+    return (
+      <p className="mt-3 rounded-xl bg-paper-deep/50 px-3 py-2 text-sm">
+        <Link href={`/karigars/${job.karigar.id}`} className="font-semibold text-bahi hover:underline">{t("pay.upi_missing", { name: job.karigar.name })}</Link>
+      </p>
+    );
+  }
+  const href = upiLink(vpa, job.karigar.name, owed, job.job_no);
+  return (
+    <div className="mt-4 rounded-xl border border-gold/40 bg-gold-soft/50 p-3.5" data-tour="upi">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1 space-y-2">
+          <a href={href} className="inline-flex h-11 items-center gap-2 rounded-xl bg-bahi px-4 text-[15px] font-semibold text-white shadow-[inset_0_-2px_0_rgb(0_0_0/0.18)] hover:bg-bahi-deep">
+            <Smartphone className="size-4" aria-hidden /> {t("pay.upi_button", { amount: formatPaise(owed, { exact: owed % 100 !== 0 }) })}
+          </a>
+          <p className="text-xs text-muted">{t("pay.upi_hint")}</p>
+          <p className="break-all text-xs font-semibold text-ink-soft">{vpa}</p>
+          <Button size="sm" variant="secondary" onClick={onRecord}>{t("pay.upi_record")}</Button>
+        </div>
+        <div className="hidden flex-col items-center gap-1 sm:flex">
+          <QR value={href} size={120} label={t("pay.upi_scan")} />
+          <p className="max-w-[9rem] text-center text-[11px] leading-tight text-muted">{t("pay.upi_scan")}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** How long the karigar has waited for his labour since both sides settled, or how long it took. */
+function PayWait({ job, today }: { job: JobDetail; today: string }) {
+  const { t } = useT();
+  const s = job.state;
+  if (!s.settled_at || !today) return null;
+  const settled = istDate(s.settled_at);
+  if (s.status === "paid" && s.paid_at) {
+    const n = Math.max(daysBetween(settled, istDate(s.paid_at)), 0);
+    return <p className="mt-2 text-sm text-muted">{n === 0 ? t("pay.paid_same_day") : t("pay.paid_in", { n })}</p>;
+  }
+  const n = Math.max(daysBetween(settled, today), 0);
+  if ((job.owed_paise ?? 0) <= 0 || n < 1) return null;
+  return <p className={`mt-2 text-sm font-semibold ${n >= 3 ? "text-bad" : "text-warn"}`}>{t("pay.waiting_days", { n })}</p>;
 }
 
 export function TopUpSheet({ job, open, onClose }: { job: JobDetail; open: boolean; onClose: () => void }) {
@@ -214,7 +274,7 @@ export function TopUpSheet({ job, open, onClose }: { job: JobDetail; open: boole
     setError(null);
     try {
       await api(`/api/jobs/${job.id}/top-up`, { body: { weight_g: weight } });
-      toast("More gold issued. A new parchi went to the karigar to confirm.");
+      toast(t("topup.done"));
       onClose();
       refresh();
     } catch (e) {
@@ -224,7 +284,7 @@ export function TopUpSheet({ job, open, onClose }: { job: JobDetail; open: boole
     }
   }
   return (
-    <Sheet open={open} onClose={onClose} title={t("job.detail.top_up")} description="He confirms this handover on WhatsApp too."
+    <Sheet open={open} onClose={onClose} title={t("job.detail.top_up")} description={t("topup.desc")}
       footer={<Button full size="lg" loading={busy} disabled={!weight} onClick={submit}>{t("job.detail.top_up")}</Button>}>
       <Field label={t("job.new.weight")} htmlFor="tw" error={error}><GramsInput id="tw" value={weight} onChange={setWeight} /></Field>
     </Sheet>
@@ -236,8 +296,8 @@ export function CorrectionSheet({ job, open, onClose }: { job: JobDetail; open: 
   const { t } = useT();
   const refresh = useRefresh(job.id);
   const targets = [
-    ...(job.state.closed_seq === null ? job.state.issues.map((i) => ({ seq: i.seq, label: `${i.kind === "issue" ? "Issue" : "Top-up"} · ${formatMg(i.gross_mg)} (entry ${i.seq})`, kind: "issue" as const })) : []),
-    ...job.state.returns.map((r) => ({ seq: r.seq, label: `Return ${r.return_no} · piece ${formatMg(r.piece_mg)} (entry ${r.seq})`, kind: "return" as const })),
+    ...(job.state.closed_seq === null ? job.state.issues.map((i) => ({ seq: i.seq, label: t(i.kind === "issue" ? "correct.issue_label" : "correct.topup_label", { weight: formatMg(i.gross_mg), seq: i.seq }), kind: "issue" as const })) : []),
+    ...job.state.returns.map((r) => ({ seq: r.seq, label: t("correct.return_label", { n: r.return_no, weight: formatMg(r.piece_mg), seq: r.seq }), kind: "return" as const })),
   ];
   const [target, setTarget] = useState<number | "">(targets[0]?.seq ?? "");
   const [field, setField] = useState("weight_g");
@@ -247,15 +307,15 @@ export function CorrectionSheet({ job, open, onClose }: { job: JobDetail; open: 
   const [error, setError] = useState<string | null>(null);
   const kind = targets.find((x) => x.seq === target)?.kind ?? "issue";
   const fields = kind === "issue"
-    ? [["weight_g", "Gold weight"], ["wastage_pct", "Wastage %"], ["labour_rupees", "Labour ₹"]]
-    : [["piece_g", "Piece"], ["stones_g", "Stones"], ["scrap_g", "Scrap"], ["dust_g", "Dust"], ["dust_recovered_fine_g", "Refiner: fine gold recovered from dust"]];
+    ? [["weight_g", t("correct.f_weight")], ["wastage_pct", t("correct.f_wastage")], ["labour_rupees", t("correct.f_labour")]]
+    : [["piece_g", t("return.piece")], ["stones_g", t("return.stones")], ["scrap_g", t("return.scrap")], ["dust_g", t("return.dust")], ["dust_recovered_fine_g", t("correct.f_refined")]];
 
   async function submit() {
     setBusy(true);
     setError(null);
     try {
       await api(`/api/jobs/${job.id}/corrections`, { body: { target_seq: target, reason, [field]: value } });
-      toast(kind === "issue" ? "Corrected. The karigar must confirm the new parchi." : "Corrected. The loss was checked again.");
+      toast(t(kind === "issue" ? "correct.done_issue" : "correct.done_return"));
       onClose();
       refresh();
     } catch (e) {
@@ -266,25 +326,25 @@ export function CorrectionSheet({ job, open, onClose }: { job: JobDetail; open: 
   }
   return (
     <Sheet open={open} onClose={onClose} title={t("job.detail.correct")}
-      description="The original entry stays in the record. The correction is added after it, and the karigar sees both."
+      description={t("correct.desc")}
       footer={<Button full size="lg" loading={busy} disabled={!target || !value || reason.trim().length < 3} onClick={submit}>{t("common.save")}</Button>}>
       <div className="space-y-4 pt-2">
-        <Field label="Entry" htmlFor="ct">
+        <Field label={t("correct.entry")} htmlFor="ct">
           <Select id="ct" value={target} onChange={(e) => { setTarget(Number(e.target.value)); setField(targets.find((x) => x.seq === Number(e.target.value))?.kind === "issue" ? "weight_g" : "piece_g"); }}>
             {targets.map((x) => <option key={x.seq} value={x.seq}>{x.label}</option>)}
           </Select>
         </Field>
-        <Field label="What changes" htmlFor="cf">
+        <Field label={t("correct.what")} htmlFor="cf">
           <Select id="cf" value={field} onChange={(e) => { setField(e.target.value); setValue(""); }}>
             {fields.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </Select>
         </Field>
-        <Field label="Correct value" htmlFor="cv">
+        <Field label={t("correct.value")} htmlFor="cv">
           {field.endsWith("_g") ? <GramsInput id="cv" value={value} onChange={setValue} /> :
             <Input id="cv" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ""))} />}
         </Field>
-        <Field label="Why" htmlFor="cr" error={error}>
-          <Textarea id="cr" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={300} placeholder="Re-weighed with the karigar present" />
+        <Field label={t("correct.why")} htmlFor="cr" error={error}>
+          <Textarea id="cr" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={300} placeholder={t("correct.why_placeholder")} />
         </Field>
       </div>
     </Sheet>

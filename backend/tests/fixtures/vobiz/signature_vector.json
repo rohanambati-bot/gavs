@@ -1,8 +1,0 @@
-{
- "auth_token": "vobiz-test-auth-token",
- "public_api_url": "https://api.example.test",
- "path": "/api/telephony/vobiz/answer",
- "nonce": "9f2c41ab-7d3e-4c55-8a10-5b6e0d1f2a34",
- "v3": "ApMu6hptSQLZCB1xw6PuIY+HE2j4XrquCqV6Ei0Qe3w=",
- "v2": "KIAOugy4hX1VkdkgwIfLxS5LkdG5Ux+J/fImgLAWEjo="
-}

@@ -25,7 +25,7 @@ def test_no_log_line_can_carry_a_secret():
     assert not offenders, offenders
 
 
-def test_access_log_hides_the_webhook_token_and_stream_ref(caplog):
+def test_access_log_hides_link_tokens_webhook_secrets_and_stream_refs(caplog):
     import logging
 
     from app import main  # installs the filter on the uvicorn access logger
@@ -35,8 +35,11 @@ def test_access_log_hides_the_webhook_token_and_stream_ref(caplog):
     log.propagate = True
     with caplog.at_level(logging.INFO, logger="uvicorn.access"):
         log.info('%s - "%s %s HTTP/%s" %d', "1.2.3.4:5", "POST",
-                 "/api/telephony/vobiz/answer?call_id=call_1&k=SECRETTOKEN123", "1.1", 200)
-        log.info('%s - "%s %s HTTP/%s" %d', "1.2.3.4:5", "GET", "/api/telephony/vobiz/stream/i.abc.SIGSECRET", "1.1", 101)
+                 "/api/calls/call_1/say?call_id=call_1&token=SECRETTOKEN123", "1.1", 200)
+        log.info('%s - "%s %s HTTP/%s" %d', "1.2.3.4:5", "POST", "/api/telephony/plivo/answer/call_1?sig=SIGSECRET",
+                 "1.1", 200)
+        log.info('%s - "%s %s HTTP/%s" %d', "1.2.3.4:5", "GET", "/api/telephony/plivo/stream/call_9?sig=STREAMSECRET",
+                 "1.1", 101)
     text = "\n".join(r.getMessage() for r in caplog.records)
-    assert "SECRETTOKEN123" not in text and "SIGSECRET" not in text
-    assert "call_id=call_1" in text and "k=***" in text
+    assert "SECRETTOKEN123" not in text and "SIGSECRET" not in text and "STREAMSECRET" not in text
+    assert "call_id=call_1" in text and "token=***" in text and "sig=***" in text

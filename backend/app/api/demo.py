@@ -15,7 +15,7 @@ from app.context import AppContext
 from app.db import jobs
 from app.domain.job import Status
 from app.domain.units import grams_to_mg
-from app.seed import RAMESH, demo_job_defaults, seed_demo, wipe
+from app.seed import RAMESH, demo_job_defaults
 from app.services import jobs as cmd
 from app.services import ledger, scheduler
 from app.services.links import parchi_url, portal_url
@@ -34,8 +34,8 @@ def _demo_job(ctx: AppContext, shop_id: str, job_id: str | None) -> dict:
         q = select(jobs).where(jobs.c.shop_id == shop_id)
         if job_id:
             q = q.where(jobs.c.id == job_id)
-        else:
-            q = q.where(jobs.c.karigar_id == RAMESH).order_by(jobs.c.job_no.desc())
+        else:  # the job in play: Ramesh's latest that is not yet paid (the seeded ones are all paid)
+            q = q.where(jobs.c.karigar_id == RAMESH, jobs.c.status != Status.PAID.value).order_by(jobs.c.job_no.desc())
         row = conn.execute(q.limit(1)).mappings().first()
     if row is None:
         raise ApiError(404, "no_job", "create the demo job first")
@@ -45,8 +45,10 @@ def _demo_job(ctx: AppContext, shop_id: str, job_id: str | None) -> dict:
 @router.get("/state")
 def state(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
     with ctx.engine.connect() as conn:
+        # Step 2 on the Demo page points at the job made in step 1, never at an old paid one from the seed.
         latest = conn.execute(select(jobs.c.id, jobs.c.state).where(jobs.c.shop_id == shop_id,
-                                                                    jobs.c.karigar_id == RAMESH)
+                                                                    jobs.c.karigar_id == RAMESH,
+                                                                    jobs.c.status != Status.PAID.value)
                               .order_by(jobs.c.job_no.desc()).limit(1)).first()
     return {
         "now": ctx.clock.now_iso(), "local": ctx.clock.local_now().isoformat(timespec="minutes"),
@@ -108,10 +110,9 @@ def run_tick(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_c
 
 @router.post("/reset")
 def reset(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
-    ctx.clock.set_offset(0)
-    wipe(ctx)
-    ctx.put_setting("clock_offset_s", 0)
-    out = seed_demo(ctx)
+    from app.services.demo_reset import reset_demo
+
+    out = reset_demo(ctx)
     return {"ok": True, "shop_id": out["shop_id"]}
 
 

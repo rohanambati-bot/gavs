@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { CallScreen } from "@/components/karigar/call-screen";
-import { KeypadCall } from "@/components/karigar/keypad-call";
+import { type AiHandoff, KeypadCall } from "@/components/karigar/keypad-call";
 import { WaThread } from "@/components/karigar/wa-thread";
 import { api, errorText, fetcher } from "@/lib/api";
 import { useLive } from "@/lib/live";
@@ -62,6 +62,8 @@ export function PhoneScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   const [unlocked, setUnlocked] = useState(false);
   const [keypad, setKeypad] = useState(false);
+  // The agent's call, answered: language, name and PIN on the keypad first, then the call screen.
+  const [answered, setAnswered] = useState<Ring | null>(null);
   const candidate = pushed ?? polled?.ringing ?? null;
   const ring = candidate && !done.has(candidate.call_id) ? candidate : null;
   const finish = (id: string) => setDone((d) => new Set(d).add(id));
@@ -77,7 +79,7 @@ export function PhoneScreen() {
     }
   });
 
-  useRingtone(Boolean(ring) && !active && unlocked);
+  useRingtone(Boolean(ring) && !active && !answered && unlocked);
 
   async function decline() {
     if (!ring) return;
@@ -105,7 +107,7 @@ export function PhoneScreen() {
         <header className="flex items-center gap-3 bg-[#1f4d3a] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
           <span className="flex size-10 items-center justify-center rounded-full bg-white/15 font-display font-semibold">{data?.name?.[0] ?? "R"}</span>
           <div className="min-w-0 flex-1">
-            <p className="truncate font-semibold">{data ? `${data.name}’s phone` : "Karigar phone"}</p>
+            <h1 className="truncate text-base font-semibold">{data ? `${data.name}’s phone` : "Karigar phone"}</h1>
             <p className="flex items-center gap-1.5 text-xs text-white/70">
               <span className={`size-1.5 rounded-full ${connected ? "bg-[#8fd3a9]" : "bg-white/40"}`} aria-hidden />
               {data?.phone ?? ""} · demo
@@ -121,7 +123,7 @@ export function PhoneScreen() {
           ))}
         </nav>
 
-        <div className="min-h-0 flex-1">
+        <main className="min-h-0 flex-1">
           {error ? (
             <p className="p-6 text-center text-muted">{errorText(error)}</p>
           ) : tab === "wa" ? (
@@ -136,10 +138,10 @@ export function PhoneScreen() {
               {notice && <p className="text-sm text-bad">{notice}</p>}
             </div>
           )}
-        </div>
+        </main>
 
         {/* incoming call */}
-        {ring && !active && (
+        {ring && !active && !answered && (
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-between bg-gradient-to-b from-[#2b211c] to-[#120d0b] px-8 pb-14 pt-20 text-white animate-rise" role="alertdialog" aria-label="Incoming call">
             <div className="flex flex-col items-center gap-3 text-center">
               <PhoneIncoming className="size-6 text-[#8fd3a9] animate-ring" aria-hidden />
@@ -151,14 +153,22 @@ export function PhoneScreen() {
             </div>
             <div className="flex w-full items-center justify-around">
               <button onClick={decline} aria-label="Decline" className="flex size-18 items-center justify-center rounded-full bg-[#c0392b] shadow-lift"><PhoneOff className="size-8" aria-hidden /></button>
-              <button onClick={() => { setActive({ ...ring, caller: shopName }); finish(ring.call_id); }} aria-label="Answer"
+              <button onClick={() => { setAnswered(ring); finish(ring.call_id); }} aria-label="Answer"
                 className="flex size-18 items-center justify-center rounded-full bg-[#2f9e5b] shadow-lift animate-pulse-soft"><Phone className="size-8" aria-hidden /></button>
             </div>
           </div>
         )}
         {keypad && (
           <div className="absolute inset-0 z-30">
-            <KeypadCall token={token} caller={shopName} onEnded={() => { setKeypad(false); setTab("wa"); mutate(); }} />
+            <KeypadCall token={token} caller={shopName} onEnded={() => { setKeypad(false); setTab("wa"); mutate(); }}
+              onAi={(a: AiHandoff) => { setKeypad(false); setActive({ ...a, caller: shopName }); }} />
+          </div>
+        )}
+        {answered && (
+          <div className="absolute inset-0 z-30">
+            <KeypadCall token={token} caller={shopName} call={{ id: answered.call_id, token: answered.token }}
+              onEnded={() => { setAnswered(null); setTab("wa"); mutate(); }}
+              onAi={(a: AiHandoff) => { setAnswered(null); setActive({ ...a, caller: shopName }); }} />
           </div>
         )}
         {active && (

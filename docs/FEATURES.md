@@ -342,6 +342,9 @@ phone.
 - **Where:** **Call now** on a job page, the scheduler (feature 24), or the **Calls** tab on the
   karigar's phone. On stage it rings the browser phone (feature 29); with Plivo set up it rings a real
   number.
+- **Who is on the line, first:** every call (outbound or the karigar's own) starts on the keypad: he picks his
+  language, presses 1 if it is him, and types his 4-digit PIN (demo karigars: `2468`). Nothing about a job is said
+  before the right PIN. Then the agent takes the call. Key 9 on the helpline hands over to the agent the same way.
 - **What a call looks like** (from the live run):
   1. "नमस्ते रमेश जी, मैं शर्मा ज्वेलर्स की तरफ़ से एक ऑटोमेटेड सहायक बोल रहा हूँ…" (it says it is
      automated in the first sentence).
@@ -360,8 +363,8 @@ phone.
   - A date is saved only if the agent said that exact date in an earlier line and the karigar's latest
     words are a yes. It must be after today and within 90 days.
   - Every number spoken must be in the job facts or a tool result.
-  - A broken reply gets one retry; after that, or on any failure, the fixed script takes over in the
-    middle of the call.
+  - A broken reply gets one retry; after that the fixed script takes over in the middle of the call. If Lyzr fails
+    after the karigar has spoken, the agent asks the owner to call him back rather than guess.
   - Calls go only to karigars who gave consent, only between 9 am and 8 pm, and at most twice a day
     per job. Every call keeps a transcript, which both sides can see.
 - **Inbound line:** the karigar calls in and can ask for his dues, gold held, open jobs or next date,
@@ -457,18 +460,84 @@ events. The app calls this record "tamper-evident", not "tamper-proof".
 
 - **What it is:** a pretend phone in a browser tab, at `/phone/<token>` (link and QR on `/demo`).
 - **WhatsApp tab:** the simulated chat with working buttons, a message box and voice notes.
-- **Calls tab:** incoming AI calls ring here. Answer, then tap a suggested reply ("हाँ जी", "दो दिन और
-  लगेंगे"), type, or speak.
+- **Calls tab:** incoming AI calls ring here. Answer, then on the keypad pick the language, press 1, type the PIN
+  `2468` and `#`; the agent then speaks, and you tap a suggested reply ("हाँ जी", "दो दिन और लगेंगे"), type, or
+  speak. The keypad helpline (key 9 for the agent) is on the same tab.
 - **Why:** the demo runs the same code a real phone would, without needing a WhatsApp business number
   or a phone line on stage.
 
 ---
 
+## G. Added on 3 and 4 December
+
+### 30. One karigar, several jewellers
+- His own page (`/k/<token>`) lists his jobs and dues at every shop he has confirmed a parchi with, matched by his
+  verified number (a number another shop merely typed in is not linked). Each shop still sees only its own jobs,
+  and each shop's record and hash chain stay separate. WhatsApp buttons reach the shop that owns the job.
+- His work record counts every jeweller (totals only, no shop names). Seeded: Rao Jewellers (`shop_rao`, `2026`).
+- Files: `services/directory.py` (`linked_karigars`, `find_by_phone`), `api/public.py` (`other_shops`).
+
+### 31. The agent desk
+- On Today and on each job: **Needs you** (date changes, settlements, pay waiting, disputes, problems, call-backs,
+  refiner reports), **Next** (the reminder and calls the scheduler would place, with times), **Done** (calls with
+  outcomes, reminders, pay nudges) and **Recovered** (a model failed and the next one or the owner took over; two
+  missed calls became a WhatsApp message). Says so when automatic calls are off. File: `services/desk.py`.
+
+### 32. Pay the karigar on time
+- **Pay ₹X by UPI** on the job's Payments panel opens the owner's UPI app with the karigar's UPI ID, the amount and
+  the job number filled in (and a QR for a laptop). The app never moves money; the owner then taps "I paid by UPI:
+  record it" and the karigar gets his receipt code as before.
+- Days to pay: on each job ("Labour due for 3 days", "Paid 2 days after settling"), the shop average on Today, and
+  "paid within N days" on the work record. The owner is nudged the day after labour falls due.
+
+### 33. The refiner's report
+- After a return with dust, **Send dust to a refiner** makes a link (`/f/<token>`) the refiner opens with no login:
+  job number, shop, dust weight and purity; no karigar name, no money. He enters the fine gold recovered and can
+  attach the assay slip. The owner applies it, which records a correction and re-runs the loss check; the karigar
+  sees it and gets a receipt code. File: `services/refiner.py`.
+
+### 34. A work record a lender can trust
+- The record page adds a lender's view: jewellers worked with, days to be paid, payments received by UPI, and a QR
+  that checks the log's fingerprint on `/check`. His page says "Use this record when you apply for credit". No
+  claim of any link with a government scheme.
+
+### 35. JanAI Café assisted sign-up
+- On the karigar's profile: the consent text in his language with a **Read it aloud** button, "He agreed (spoken)",
+  his helpline PIN state, and a one-time code (or a PIN reset) printed on a slip in his language with the steps.
+
+### 36. Offline
+- The owner app is installable and keeps the last loaded screens when the network drops (service worker,
+  `public/sw.js`). **Issue job** and **Log return** made offline wait on the phone with an Idempotency-Key and are
+  sent in order when the network is back, through the same server checks; a retry can never record twice
+  (`services/idempotency.py`). A banner shows what is waiting.
+
+### 37. Questions in plain words
+- **Ask your book** on Today: "Which karigar is late most often?", "Whom do I owe?", "How much gold is with
+  karigars?", wastage, what is due this week, days to pay. Answers come only from the record: the numbers are
+  computed and put into fixed sentences in the owner's language; no model writes them. File: `services/ask.py`.
+
+### 38. GST job-work papers (drafts for the CA)
+- With the shop's GSTIN set in Settings, the printed parchi carries a job-work delivery challan (CGST Rule 55:
+  serial number of up to 16 characters per financial year, date, GSTIN, HSN 7108, weight, value). Settings downloads
+  a draft ITC-04 as CSV (table 4: gold sent; table 5A: received back, with losses). The app files nothing.
+
+### 39. Hallmark (HUID) on returned pieces
+- The return form takes the 6-character HUID laser-marked on a hallmarked piece. It goes into the hashed return
+  entry, so the karigar's receipt code covers it, and shows in the job's record.
+
+### 40. Smaller fixes from the screen audit
+- Phones: the job page shows "Step 2 of 6 · Confirmed" with a bar, the next action first and the rest under
+  **More**; the header's language choice is a round button so the shop name fits.
+- No item is chosen on New job until the owner says or taps one. ₹0 owed is grey, not red. Demo numbers show as
+  "Demo number". The Demo page's step 2 points at the job made in step 1. A "Demo clock 2 days ahead · Reset" chip
+  shows on every screen when the clock is moved. Gold and faint text colours pass WCAG AA. Every owner screen is in
+  Kannada and Telugu too (machine-made; see `docs/team/REVIEW_TRANSLATIONS.md`).
+
 ## F. What is live and what is not
 
 | Status | What |
 | --- | --- |
-| **Tested end to end** | Everything above with the WhatsApp simulator and browser phone: 220 backend, 17 web unit and 12 browser end-to-end tests |
-| **Live-tested on a real account** | Lyzr: all four agents, through `lyzr-eval` and the browser walkthrough |
-| **Written, not yet run live** | Sarvam speech, Gemini, WhatsApp Cloud API, Plivo phone calls. Each has a tested fallback |
-| **Not built yet** | Offline mode, one karigar record across several jewellers, staff logins with permissions |
+| **Tested end to end** | Everything above with the WhatsApp simulator and the browser phone: see the test counts in the README |
+| **Live-tested on a real account** | Lyzr: all four agents, through `lyzr-eval`, `brain-eval` (Kannada) and the browser walkthrough |
+| **Written, not yet run live** | Sarvam speech, Gemini (on this laptop), WhatsApp Cloud API, Plivo phone calls. Each has a tested fallback |
+| **Not built yet** | Staff logins with permissions; filing GST returns (the app makes drafts only) |

@@ -33,11 +33,29 @@ test("welcome: language row, square video that waits for a tap, tour button, ski
   }
 });
 
-test("the tour button says the tour is coming, and the choice is remembered", async ({ page }) => {
+test("the tour starts after the demo login and walks six real screens", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Start guided tour" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0); // the welcome closes; the tour waits for the login
+  await page.getByLabel("Passcode").fill("2026");
+  await page.getByRole("button", { name: "Open" }).click();
+  const card = page.getByRole("dialog", { name: "Create a job" });
+  await expect(card).toBeVisible();
+  await expect(card.getByText("Step 1 of 6")).toBeVisible();
+  await expect(page).toHaveURL(/\/jobs\/new$/);
+  for (const title of ["The karigar's parchi link", "The keypad helpline", "Return and loss check", "Payments", "Verify the log"]) {
+    await page.getByRole("button", { name: "Next" }).click();
+    await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+  }
+  await expect(page).toHaveURL(/\/ledger$/);
+  await page.getByRole("button", { name: "Finish" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("the welcome is shown once and the language choice is remembered", async ({ page }) => {
   await page.goto("/login");
   await page.getByRole("button", { name: "ಕನ್ನಡ", exact: true }).click();
-  await page.getByRole("button", { name: "ಮಾರ್ಗದರ್ಶಿ ಟೂರ್ ಆರಂಭಿಸಿ" }).click();
-  await expect(page.getByText("ಮಾರ್ಗದರ್ಶಿ ಟೂರ್ ಶೀಘ್ರದಲ್ಲೇ ಬರಲಿದೆ.")).toBeVisible();
+  await page.getByRole("button", { name: "ಆ್ಯಪ್‌ಗೆ ಹೋಗಿ" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("dialog")).toHaveCount(0); // shown once

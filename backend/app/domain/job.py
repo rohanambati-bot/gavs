@@ -379,7 +379,8 @@ def _apply_followup(s: dict, etype: EventType, ev: Event, p: dict) -> None:
                 "piece_mg": p.get("piece_mg", 0), "stones_mg": p.get("stones_mg", 0),
                 "scrap_mg": p.get("scrap_mg", 0), "dust_mg": p.get("dust_mg", 0),
                 "fineness": p.get("fineness", s["fineness"]), "dust_recovered_fine_mg": None,
-                "photo_ids": p.get("photo_ids", {}), "unconfirmed_issue": status != Status.CONFIRMED,
+                "photo_ids": p.get("photo_ids", {}), "huid": p.get("huid"),
+                "unconfirmed_issue": status != Status.CONFIRMED,
                 "at": ev.created_at}
         _require(line["stones_mg"] <= line["piece_mg"], "bad_weights", "stones cannot outweigh the piece")
         s["returns"].append(line)

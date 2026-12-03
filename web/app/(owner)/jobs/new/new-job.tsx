@@ -15,6 +15,7 @@ import { api, ApiError, errorText } from "@/lib/api";
 import { FINENESS, ITEMS, fmtDate, gramsToMg, itemName } from "@/lib/format";
 import { useKarigars, useMe, useToday } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
+import { sendOrQueue } from "@/lib/offline";
 import { say } from "@/lib/speech";
 import type { JobDetail, ParsedJob } from "@/lib/types";
 
@@ -23,7 +24,8 @@ type Form = {
   due_date: string; occasion: boolean; occasion_date: string;
 };
 
-const EMPTY: Form = { karigar_id: "", item: "haar", karat: 22, weight_g: "", wastage_pct: "", labour_rupees: "",
+// No item is chosen until the owner says or taps one, so an item nobody chose cannot slip into the record.
+const EMPTY: Form = { karigar_id: "", item: "", karat: 22, weight_g: "", wastage_pct: "", labour_rupees: "",
   due_date: "", occasion: false, occasion_date: "" };
 
 function addDays(iso: string, n: number) {
@@ -101,13 +103,14 @@ export function NewJobScreen() {
 
   function validate(): boolean {
     const e: typeof errors = {};
-    if (!form.karigar_id) e.karigar_id = "Choose who is taking the gold.";
-    if (!mg) e.weight_g = "Enter the weight shown on the scale (up to 3 decimals).";
-    if (wastageBp === null) e.wastage_pct = "Enter the agreed wastage, like 8 or 7.5.";
-    else if (wastageBp > 3000) e.wastage_pct = "Wastage above 30% looks like a typing error.";
-    if (!form.due_date) e.due_date = "When should it come back?";
-    else if (form.due_date < todayIso) e.due_date = "The due date can't be in the past.";
-    if (form.occasion && (!form.occasion_date || form.occasion_date < form.due_date)) e.occasion_date = "The occasion should be on or after the due date.";
+    if (!form.karigar_id) e.karigar_id = t("job.new.err_karigar");
+    if (!form.item) e.item = t("job.new.err_item");
+    if (!mg) e.weight_g = t("job.new.err_weight");
+    if (wastageBp === null) e.wastage_pct = t("job.new.err_wastage");
+    else if (wastageBp > 3000) e.wastage_pct = t("job.new.err_wastage_high");
+    if (!form.due_date) e.due_date = t("job.new.err_due");
+    else if (form.due_date < todayIso) e.due_date = t("job.new.err_due_past");
+    if (form.occasion && (!form.occasion_date || form.occasion_date < form.due_date)) e.occasion_date = t("job.new.err_occasion");
     setErrors(e);
     return Object.keys(e).length === 0;
   }
@@ -117,15 +120,25 @@ export function NewJobScreen() {
     if (!validate()) return;
     setIssuing(true);
     try {
-      const job = await api<JobDetail>("/api/jobs", {
-        body: {
-          karigar_id: form.karigar_id, item: form.item, karat: form.karat, weight_g: form.weight_g,
-          wastage_pct: form.wastage_pct, labour_rupees: form.labour_rupees || "0", due_date: form.due_date,
-          occasion: form.occasion ? { kind: "wedding", date: form.occasion_date } : null, photo_ids: photoIds, source,
-        },
-      });
-      toast(`Parchi #${job.job_no} sent to ${job.karigar.name} on WhatsApp`);
-      mutate((k) => typeof k === "string" && (k === "/api/today" || k.startsWith("/api/jobs") || k === "/api/karigars"));
+      const body = {
+        karigar_id: form.karigar_id, item: form.item, karat: form.karat, weight_g: form.weight_g,
+        wastage_pct: form.wastage_pct, labour_rupees: form.labour_rupees || "0", due_date: form.due_date,
+        occasion: form.occasion ? { kind: "wedding", date: form.occasion_date } : null, photo_ids: photoIds, source,
+      };
+      const out = await sendOrQueue<JobDetail>("issue", "/api/jobs", body,
+        `${karigar?.name ?? ""} · ${form.weight_g} g · ${itemName(form.item, lang)}`);
+      mutate((k) => typeof k === "string" && (k === "/api/today" || k.startsWith("/api/jobs") || k === "/api/karigars" || k.startsWith("/api/agent/desk")));
+      if (out.queued) {
+        // No network: it waits on this phone (the banner shows it). Stay here, ready for the next one.
+        toast(t("job.new.offline_saved"), "info");
+        setForm(EMPTY);
+        setHeard(null);
+        setPhotoIds([]);
+        setIssuing(false);
+        return;
+      }
+      const job = out.result;
+      toast(t("job.new.sent", { no: job.job_no, name: job.karigar.name }));
       router.push(`/jobs/${job.id}?new=1`);
     } catch (e) {
       if (e instanceof ApiError && e.field) setErrors({ [e.field as keyof Form]: e.message });
@@ -188,7 +201,7 @@ export function NewJobScreen() {
             </div>
 
             <div className={glow("item")}>
-              <Field label={t("job.new.item")}>
+              <Field label={t("job.new.item")} error={errors.item}>
                 <Segmented label={t("job.new.item")} value={form.item} onChange={(v) => set("item", v)}
                   options={Object.keys(ITEMS).slice(0, 8).map((k) => ({ value: k, label: itemName(k, lang) }))} />
               </Field>
@@ -246,7 +259,7 @@ export function NewJobScreen() {
 
             <Checkbox checked={form.occasion} onChange={(v) => set("occasion", v)}>
               <span className="inline-flex items-center gap-1.5 font-semibold"><CalendarHeart className="size-4 text-bahi" aria-hidden /> {t("job.new.occasion")}</span>
-              <span className="block text-xs text-muted">The agent flags any date change that leaves no buffer before it.</span>
+              <span className="block text-xs text-muted">{t("job.new.occasion_hint")}</span>
             </Checkbox>
             {form.occasion && (
               <Field label={t("job.new.occasion_date")} htmlFor="occ" error={errors.occasion_date}>
@@ -283,7 +296,7 @@ export function NewJobScreen() {
                 {issuing ? t("job.new.issuing") : t("job.new.issue")}
               </Button>
               <p className="text-center text-xs text-muted">
-                {lang === "hi" ? "कारीगर को WhatsApp पर पर्ची जाएगी, पक्का करने के बटन के साथ।" : "He gets the parchi on WhatsApp with Confirm and Something's wrong buttons."}
+                {t("job.new.issue_hint")}
               </p>
             </div>
           </Card>

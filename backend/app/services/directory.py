@@ -70,8 +70,10 @@ def get_shop(conn: Connection, shop_id: str) -> dict[str, Any]:
 
 
 def update_shop_settings(conn: Connection, shop_id: str, *, loss_tolerance_mg: int | None = None,
-                         language: str | None = None) -> None:
+                         language: str | None = None, gstin: str | None = None, clear_gstin: bool = False) -> None:
     values: dict[str, Any] = {}
+    if gstin is not None or clear_gstin:
+        values["gstin"] = gstin
     if loss_tolerance_mg is not None:
         if not 0 <= loss_tolerance_mg <= 1000:
             raise DirectoryError("bad_tolerance", "tolerance must be between 0 and 1.000 g")
@@ -120,16 +122,36 @@ def list_karigars(conn: Connection, shop_id: str) -> list[dict[str, Any]]:
     return [dict(r) for r in rows.mappings()]
 
 
-def find_by_phone(conn: Connection, phone: str) -> tuple[str, dict[str, Any]] | None:
-    """Who is writing or calling: ('karigar', row) or ('owner', shop row) or None."""
+def find_by_phone(conn: Connection, phone: str, *, karigar_id: str | None = None,
+                  job_id: str | None = None) -> tuple[str, dict[str, Any]] | None:
+    """Who is writing or calling: ('karigar', row) or ('owner', shop row) or None.
+
+    One number can be a karigar at several shops. Then the row is chosen by what the message is about: the karigar
+    row the caller already knows (a page opened from his own link), the shop of the job a button refers to, or
+    else the shop that wrote to him last."""
+    from app.db import jobs as jobs_table
+    from app.db import messages
+
     try:
         number = normalise_phone(phone)
     except DirectoryError:
         return None
-    k = conn.execute(select(karigars).where(and_(karigars.c.phone == number, karigars.c.erased_at.is_(None)))
-                     .order_by(karigars.c.created_at.desc())).mappings().first()
-    if k:
-        return "karigar", dict(k)
+    rows = [dict(r) for r in conn.execute(select(karigars).where(and_(karigars.c.phone == number,
+                                                                     karigars.c.erased_at.is_(None)))
+                                          .order_by(karigars.c.created_at.desc())).mappings()]
+    if rows:
+        if len(rows) == 1:
+            return "karigar", rows[0]
+        if karigar_id and any(r["id"] == karigar_id for r in rows):
+            return "karigar", next(r for r in rows if r["id"] == karigar_id)
+        if job_id:
+            owner_id = conn.execute(select(jobs_table.c.karigar_id).where(jobs_table.c.id == job_id)).scalar()
+            if owner_id and any(r["id"] == owner_id for r in rows):
+                return "karigar", next(r for r in rows if r["id"] == owner_id)
+        last = conn.execute(select(messages.c.karigar_id).where(and_(
+            messages.c.karigar_id.in_([r["id"] for r in rows]), messages.c.direction == "out"))
+            .order_by(messages.c.created_at.desc()).limit(1)).scalar()
+        return "karigar", next((r for r in rows if r["id"] == last), rows[0])
     s = conn.execute(select(shops).where(shops.c.owner_phone == number)).mappings().first()
     if s:
         return "owner", dict(s)
@@ -158,10 +180,42 @@ def erase_karigar(conn: Connection, clock: Clock, karigar_id: str, *, shop_id: s
     now = clock.now_iso()
     conn.execute(update(karigars).where(karigars.c.id == karigar_id).values(
         name=None, name_local=None, phone=None, calls_consent_at=None, portal_token_hash=None, erased_at=now,
-        pin_hash=None, pin_salt=None, pin_set_at=None, failed_pin_attempts=0, locked_until=None))
+        pin_hash=None, pin_salt=None, pin_set_at=None, failed_pin_attempts=0, locked_until=None, upi_id=None))
     conn.execute(delete(pin_setup_codes).where(pin_setup_codes.c.karigar_id == karigar_id))
     conn.execute(update(share_links).where(and_(share_links.c.karigar_id == karigar_id,
                                                 share_links.c.revoked_at.is_(None))).values(revoked_at=now))
+
+
+UPI_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{1,63}@[A-Za-z][A-Za-z0-9]{1,31}$")
+
+
+def set_upi_id(conn: Connection, karigar_id: str, upi_id: str | None, *, shop_id: str) -> str | None:
+    """His UPI ID (name@bank) for paying his labour from the owner's own UPI app; empty clears it."""
+    get_karigar(conn, karigar_id, shop_id=shop_id)
+    value = (upi_id or "").strip()
+    if value and not UPI_ID.match(value):
+        raise DirectoryError("bad_upi", "that does not look like a UPI ID (name@bank)")
+    conn.execute(update(karigars).where(karigars.c.id == karigar_id).values(upi_id=value or None))
+    return value or None
+
+
+def linked_karigars(conn: Connection, karigar: dict[str, Any]) -> list[dict[str, Any]]:
+    """The same karigar at other shops: the same phone number, not erased, and he has confirmed at least one parchi
+    from that shop (so the number is really his there, not a typo by an owner). Only he sees these together;
+    each shop still sees only its own jobs."""
+    from app.db import jobs as jobs_table
+
+    if not karigar.get("phone") or karigar.get("erased_at"):
+        return []
+    rows = conn.execute(select(karigars).where(and_(karigars.c.phone == karigar["phone"],
+                                                    karigars.c.id != karigar["id"],
+                                                    karigars.c.erased_at.is_(None)))).mappings().all()
+    out = []
+    for r in rows:
+        states = [s for (s,) in conn.execute(select(jobs_table.c.state).where(jobs_table.c.karigar_id == r["id"]))]
+        if any(s.get("confirmations") for s in states):
+            out.append(dict(r))
+    return out
 
 
 def display_name(k: dict[str, Any] | None, lang: str | None = None) -> str:

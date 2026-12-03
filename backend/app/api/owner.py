@@ -8,6 +8,7 @@ from sqlalchemy import insert, select
 from app.agent import calls as agent_calls
 from app.api.deps import ApiError, clear_session, get_ctx, limit, owner_shop, set_session
 from app.api.schemas import (
+    AskIn,
     CallIn,
     ConsentIn,
     CorrectionIn,
@@ -24,6 +25,7 @@ from app.api.schemas import (
     ShopSettingsIn,
     SpeakIn,
     TopUpIn,
+    UpiIn,
 )
 from app.context import AppContext
 from app.core.security import new_id, verify_passcode
@@ -43,7 +45,13 @@ def _detail(ctx: AppContext, shop_id: str, job_id: str) -> dict:
         row = conn.execute(select(jobs).where(jobs.c.id == job_id, jobs.c.shop_id == shop_id)).mappings().first()
         if row is None:
             raise ApiError(404, "no_job", "job not found")
-        return views.job_detail(ctx, conn, dict(row))
+        out = views.job_detail(ctx, conn, dict(row))
+        from app.services import gst
+
+        challan = gst.job_challan(ctx, conn, shop_id, out["state"])
+    from app.services import refiner
+
+    return {**out, "refiner": refiner.for_job(ctx, job_id), "challan": challan}
 
 
 # ----------------------------------------------------------------------- auth
@@ -75,6 +83,7 @@ def me(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
     return {"shop_id": shop_id, "name": shop["name"], "name_local": shop["name_local"],
             "owner_name": shop["owner_name"], "language": shop["language"],
             "loss_tolerance_mg": shop["loss_tolerance_mg"], "demo": ctx.settings.demo_mode,
+            "gstin": shop.get("gstin"),
             "integrations": {"whatsapp": ctx.whatsapp.name, "telephony": ctx.settings.telephony_provider,
                              "speech": ctx.sarvam.enabled, "llm": ctx.ai.available("extract"),
                              "ai": {"extract": ctx.ai.provider_for("extract"), "note": ctx.ai.provider_for("note"),
@@ -85,13 +94,31 @@ def me(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
 
 @router.put("/shop/settings")
 def shop_settings(body: ShopSettingsIn, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    from app.services import gst
+
     try:
         tol = grams_to_mg(body.loss_tolerance_g) if body.loss_tolerance_g else None
+        gstin = gst.check_gstin(body.gstin) if body.gstin is not None else None
         with write_begin(ctx.engine) as conn:
-            directory.update_shop_settings(conn, shop_id, loss_tolerance_mg=tol, language=body.language)
-    except (UnitError, directory.DirectoryError) as exc:
+            directory.update_shop_settings(conn, shop_id, loss_tolerance_mg=tol, language=body.language,
+                                           gstin=gstin, clear_gstin=body.gstin == "")
+    except (UnitError, directory.DirectoryError, gst.GstError) as exc:
         raise ApiError(400, getattr(exc, "code", "bad_value"), getattr(exc, "message", str(exc))) from exc
     return {"ok": True}
+
+
+@router.get("/reports/itc04")
+def itc04(fy: int, half: str = "all", shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    """A DRAFT ITC-04 (gold sent for job work and received back) as CSV, for the shop's CA."""
+    from fastapi.responses import Response as RawResponse
+
+    from app.services import gst
+
+    if half not in ("1", "2", "all") or not 2020 <= fy <= 2100:
+        raise ApiError(400, "bad_period", "fy is the year the financial year starts; half is 1, 2 or all")
+    body, name = gst.itc04_csv(ctx, shop_id, fy, half)
+    return RawResponse(body, media_type="text/csv; charset=utf-8",
+                       headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 # ---------------------------------------------------------------------- today
@@ -99,8 +126,27 @@ def shop_settings(body: ShopSettingsIn, shop_id: str = Depends(owner_shop), ctx:
 
 @router.get("/today")
 def today(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    from app.services import desk
+
     with ctx.engine.connect() as conn:
-        return views.today_view(ctx, conn, shop_id)
+        out = views.today_view(ctx, conn, shop_id)
+    return {**out, "pay_days": desk.pay_days(ctx, shop_id)}
+
+
+@router.post("/ask")
+def owner_ask(body: AskIn, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    """A question in plain words, answered only from the shop's record (no model writes the numbers)."""
+    from app.services import ask
+
+    return ask.ask(ctx, shop_id, body.question, body.lang)
+
+
+@router.get("/agent/desk")
+def agent_desk(job_id: str | None = None, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    """What the assistant did, what it plans next, what needs the owner, and where it recovered."""
+    from app.services import desk
+
+    return desk.agent_desk(ctx, shop_id, job_id=job_id)
 
 
 # -------------------------------------------------------------------- karigars
@@ -132,9 +178,20 @@ def karigar_detail(karigar_id: str, shop_id: str = Depends(owner_shop), ctx: App
             k = directory.get_karigar(conn, karigar_id, shop_id=shop_id)
         except directory.DirectoryError as exc:
             raise ApiError(404, exc.code, exc.message) from exc
-        return {**views.karigar_summary(ctx, conn, k), "jobs": views.list_jobs(ctx, conn, shop_id,
-                                                                                karigar_id=karigar_id),
-                "dues": views.karigar_dues(conn, karigar_id)}
+        out = {**views.karigar_summary(ctx, conn, k), "jobs": views.list_jobs(ctx, conn, shop_id,
+                                                                               karigar_id=karigar_id),
+               "dues": views.karigar_dues(conn, karigar_id)}
+    return {**out, "pin": pin.pin_state(ctx, karigar_id)}  # for the café screen: unset, set or locked
+
+
+@router.put("/karigars/{karigar_id}/upi")
+def karigar_upi(karigar_id: str, body: UpiIn, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    try:
+        with write_begin(ctx.engine) as conn:
+            upi = directory.set_upi_id(conn, karigar_id, body.upi_id, shop_id=shop_id)
+    except directory.DirectoryError as exc:
+        raise ApiError(404 if exc.code == "not_found" else 400, exc.code, exc.message) from exc
+    return {"upi_id": upi}
 
 
 @router.put("/karigars/{karigar_id}/consent")
@@ -188,7 +245,14 @@ def jobs_list(status: str | None = None, karigar_id: str | None = None, shop_id:
 
 
 @router.post("/jobs", status_code=201)
-def jobs_create(body: JobIn, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+def jobs_create(body: JobIn, request: Request, response: Response, shop_id: str = Depends(owner_shop),
+                ctx: AppContext = Depends(get_ctx)):
+    from app.services.idempotency import once
+
+    return once(ctx, request, response, shop_id, "jobs.create", 201, lambda: _issue(ctx, shop_id, body))
+
+
+def _issue(ctx: AppContext, shop_id: str, body: JobIn) -> dict:
     occasion = {"kind": body.occasion.kind, "date": body.occasion.date.isoformat()} if body.occasion else None
     out = cmd.issue_job(ctx, shop_id=shop_id, karigar_id=body.karigar_id, item=body.item.lower(), karat=body.karat,
                         gross_mg=body.gross_mg, wastage_bp=body.wastage_bp, labour_paise=body.labour_paise,
@@ -221,10 +285,40 @@ def jobs_correct(job_id: str, body: CorrectionIn, shop_id: str = Depends(owner_s
 
 
 @router.post("/jobs/{job_id}/returns")
-def jobs_return(job_id: str, body: ReturnIn, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+def jobs_return(job_id: str, body: ReturnIn, request: Request, response: Response,
+                shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    from app.services.idempotency import once
+
+    return once(ctx, request, response, shop_id, f"jobs.return:{job_id}", 200,
+                lambda: _log_return(ctx, shop_id, job_id, body))
+
+
+def _log_return(ctx: AppContext, shop_id: str, job_id: str, body: ReturnIn) -> dict:
     cmd.log_return(ctx, shop_id=shop_id, job_id=job_id, piece_mg=body.mg("piece_g"), stones_mg=body.mg("stones_g"),
                    scrap_mg=body.mg("scrap_g"), dust_mg=body.mg("dust_g"), karat=body.karat, final=body.final,
-                   photo_ids=body.photo_ids)
+                   photo_ids=body.photo_ids, huid=body.huid)
+    return _detail(ctx, shop_id, job_id)
+
+
+@router.post("/jobs/{job_id}/refiner", status_code=201)
+def jobs_refiner(job_id: str, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    from app.services import refiner
+
+    try:
+        return refiner.create_request(ctx, shop_id=shop_id, job_id=job_id)
+    except refiner.RefinerError as exc:
+        raise ApiError(exc.status, exc.code, exc.message) from exc
+
+
+@router.post("/jobs/{job_id}/refiner/{request_id}/apply")
+def jobs_refiner_apply(job_id: str, request_id: str, shop_id: str = Depends(owner_shop),
+                       ctx: AppContext = Depends(get_ctx)):
+    from app.services import refiner
+
+    try:
+        refiner.apply_report(ctx, shop_id=shop_id, job_id=job_id, request_id=request_id)
+    except refiner.RefinerError as exc:
+        raise ApiError(exc.status, exc.code, exc.message) from exc
     return _detail(ctx, shop_id, job_id)
 
 

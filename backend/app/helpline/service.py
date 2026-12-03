@@ -29,8 +29,9 @@ from app.services.views import karigar_dues
 
 
 class _Backend:
-    def __init__(self, ctx: AppContext, call_id: str | None = None):
+    def __init__(self, ctx: AppContext, call_id: str | None = None, karigar_id: str | None = None):
         self.ctx, self.call_id = ctx, call_id  # call_id: the outbound call this backend belongs to
+        self.karigar_id = karigar_id  # the shop's row when one number is a karigar at several shops
 
     def request_callback(self, karigar_id: str, call_ref: str) -> None:
         """Outbound call to a karigar with no PIN yet: tell the owner, and close the call as "callback requested"."""
@@ -47,7 +48,7 @@ class _Backend:
     # --- who is calling
     def find_karigar(self, phone: str) -> KarigarInfo | None:
         with self.ctx.engine.connect() as conn:
-            who = directory.find_by_phone(conn, phone)
+            who = directory.find_by_phone(conn, phone, karigar_id=self.karigar_id)
         if who is None or who[0] != "karigar":
             return None
         return self._info_of(who[1])
@@ -164,7 +165,8 @@ class _Backend:
                                                                                                   "not_eligible")
 
     def start_ai_call(self, karigar_id: str, phone: str) -> str:
-        res = calls.start_inbound(self.ctx, from_phone=phone, transport=self.ctx.settings.telephony_provider)
+        res = calls.start_inbound(self.ctx, from_phone=phone, transport=self.ctx.settings.telephony_provider,
+                                  karigar_id=karigar_id)
         return res["call_id"]
 
 
@@ -189,9 +191,12 @@ def language_backend(ctx: AppContext) -> _Backend:
     return _Backend(ctx)
 
 
-def make_session(ctx: AppContext, *, from_phone: str, call_ref: str, now) -> HelplineSession:
+def make_session(ctx: AppContext, *, from_phone: str, call_ref: str, now,
+                 karigar_id: str | None = None) -> HelplineSession:
     """One session per inbound call. Raises HelplineDisabled when PIN_PEPPER is unset."""
-    return HelplineSession(build_backend(ctx), from_phone=from_phone, call_ref=call_ref, now=now)
+    backend = build_backend(ctx)
+    backend.karigar_id = karigar_id
+    return HelplineSession(backend, from_phone=from_phone, call_ref=call_ref, now=now)
 
 
 def prompt_audio(ctx: AppContext, key: str, vars_: dict, lang: str) -> bytes | None:

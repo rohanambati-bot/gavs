@@ -72,7 +72,7 @@ export const KN: Record<string, string> = {
   "job.new.listening": "ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ… ನಿಲ್ಲಿಸಲು ಒತ್ತಿ",
   "job.new.thinking": "ನೀವು ಹೇಳಿದ್ದನ್ನು ಓದುತ್ತಿದೆ…",
   "job.new.type_instead": "ಅಥವಾ ಬರೆಯಿರಿ",
-  "job.new.example": "Ramesh ko 62.4 gram 22 carat diya, 8% wastage, 5 tareekh tak",
+  "job.new.example": "Ramesh ko 62.4 gram 22 carat haar diya, 8% wastage, 5 tareekh tak",
   "job.new.heard": "ಕೇಳಿದ್ದು",
   "job.new.fill": "ಫಾರ್ಮ್ ತುಂಬಿರಿ",
   "job.new.karigar": "ಕಾರಿಗರ",

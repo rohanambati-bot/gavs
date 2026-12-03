@@ -3,6 +3,7 @@ integers (milligrams, paise) here, so no float ever reaches the record."""
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Literal
 
@@ -41,6 +42,15 @@ class KarigarIn(Strict):
     language: Lang = "hi"
     calls_consent: bool = False
     data_consent: bool = True
+
+
+class AskIn(Strict):
+    question: str = Field(min_length=2, max_length=200)
+    lang: Lang = "en"
+
+
+class UpiIn(Strict):
+    upi_id: str | None = Field(default=None, max_length=80)
 
 
 class ConsentIn(Strict):
@@ -155,6 +165,17 @@ class ReturnIn(Strict):
     karat: Karat | None = None
     final: bool = True
     photo_ids: dict[str, str] = Field(default_factory=dict)
+    huid: str | None = Field(default=None, max_length=6)  # BIS hallmark unique ID, laser-marked on the piece
+
+    @field_validator("huid")
+    @classmethod
+    def _huid(cls, v):
+        if v in (None, ""):
+            return None
+        v = v.upper()
+        if not re.fullmatch(r"[A-Z0-9]{6}", v):
+            raise ValueError("a HUID is 6 letters or digits")
+        return v
 
     @field_validator("piece_g", "stones_g", "scrap_g", "dust_g")
     @classmethod
@@ -208,6 +229,7 @@ class RateIn(Strict):
 class ShopSettingsIn(Strict):
     loss_tolerance_g: str | None = None
     language: Lang | None = None
+    gstin: str | None = Field(default=None, max_length=15)  # "" clears it
 
 
 class ParseIn(Strict):

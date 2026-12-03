@@ -5,21 +5,24 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useSWRConfig } from "swr";
+import { AgentDeskCard } from "@/components/owner/agent-desk";
 import { CallTranscript } from "@/components/owner/call-transcript";
 import { DateChangeCard } from "@/components/owner/date-change";
 import { CorrectionSheet, PaymentsPanel, SettlementPanel, TopUpSheet } from "@/components/owner/job-panels";
+import { RefinerPanel } from "@/components/owner/refiner-panel";
 import { Timeline } from "@/components/owner/timeline";
 import { LossCard } from "@/components/parchi/loss-card";
 import { ParchiSlip } from "@/components/parchi/slip";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { MoreMenu } from "@/components/ui/menu";
 import { Card, CopyButton, Empty, SectionTitle, Skeleton } from "@/components/ui/primitives";
 import { QR } from "@/components/ui/qr";
 import { Flags, StatusPill } from "@/components/ui/status";
 import { toast } from "@/components/ui/toast";
 import { api, errorText } from "@/lib/api";
-import { itemName } from "@/lib/format";
+import { fmtDate, formatMg, formatPaise, itemName } from "@/lib/format";
 import { useJob, useMe, useToday } from "@/lib/hooks";
-import { useT } from "@/lib/i18n";
+import { type Key, useT } from "@/lib/i18n";
 import type { JobDetail } from "@/lib/types";
 
 const STEPS = ["issued", "confirmed", "returned", "loss_checked", "settled", "paid"] as const;
@@ -51,12 +54,18 @@ export function JobScreen() {
   const confirmEvent = s.confirmations.length ? job.timeline.find((e) => e.seq === s.confirmations.at(-1)!.seq) : undefined;
   const whatsapp = job.messages.filter((m) => m.kind.startsWith("parchi_")).at(-1);
   const todayIso = today?.today ?? "";
+  const extra: { label: string; icon: React.ReactNode; onSelect: () => void; ghost?: boolean }[] = [
+    ...(open ? [{ label: t("job.detail.top_up"), icon: <Plus className="size-4" aria-hidden />, onSelect: () => setTopUp(true) }] : []),
+    ...(s.status !== "settled" && s.status !== "paid"
+      ? [{ label: t("job.detail.correct"), icon: <PencilLine className="size-4" aria-hidden />, onSelect: () => setCorrect(true), ghost: true }] : []),
+    { label: t("job.detail.print"), icon: <Printer className="size-4" aria-hidden />, onSelect: () => window.print(), ghost: true },
+  ];
 
   async function callNow() {
     setCalling(true);
     try {
       await api(`/api/jobs/${job!.id}/calls`, { body: { purpose: "manual" } });
-      toast(`Calling ${job!.karigar.name}…`, "info");
+      toast(t("job.detail.calling", { name: job!.karigar.name }), "info");
       mutate();
     } catch (e) {
       toast(errorText(e), "bad");
@@ -79,14 +88,16 @@ export function JobScreen() {
             </h1>
             <div className="mt-2 flex flex-wrap items-center gap-2"><StatusPill status={job.status} /><Flags flags={job.flags} max={5} /></div>
           </div>
+          {/* The next step for this job comes first; on a phone the rest sit under More. */}
           <div className="flex flex-wrap gap-2">
             {open && <ButtonLink href={`/jobs/${job.id}/return`} icon={<PackageOpen className="size-4" />}>{t("job.detail.log_return")}</ButtonLink>}
             {open && <Button variant="secondary" loading={calling} onClick={callNow} icon={<PhoneCall className="size-4" />}>{t("job.detail.call_now")}</Button>}
-            {open && <Button variant="secondary" onClick={() => setTopUp(true)} icon={<Plus className="size-4" />}>{t("job.detail.top_up")}</Button>}
-            {s.status !== "settled" && s.status !== "paid" && (
-              <Button variant="ghost" onClick={() => setCorrect(true)} icon={<PencilLine className="size-4" />}>{t("job.detail.correct")}</Button>
-            )}
-            <Button variant="ghost" onClick={() => window.print()} icon={<Printer className="size-4" />}>{t("job.detail.print")}</Button>
+            <div className="hidden gap-2 lg:flex">
+              {extra.map((a) => (
+                <Button key={a.label} variant={a.ghost ? "ghost" : "secondary"} onClick={a.onSelect} icon={a.icon}>{a.label}</Button>
+              ))}
+            </div>
+            <MoreMenu className="lg:hidden" label={t("common.more")} items={extra} />
           </div>
         </div>
         <Stepper status={job.status} />
@@ -106,10 +117,12 @@ export function JobScreen() {
             confirmCode: confirmEvent?.receipt_code ?? null, disputed: s.status === "disputed",
           }} />
 
+          {job.challan && <Challan c={job.challan} shop={me?.name ?? ""} karigar={job.karigar.name} />}
+
           {s.status === "disputed" && s.disputes.filter((d) => !d.resolved_by_seq).map((d) => (
             <div key={d.seq} className="rounded-2xl border border-bad/30 bg-bad-soft/60 p-4">
-              <p className="font-semibold text-bad">{job.karigar.name}: “{d.text || "voice note"}”</p>
-              <p className="mt-1 text-sm text-ink-soft">Fix the entry with a correction. His words stay in the record either way.</p>
+              <p className="font-semibold text-bad">{job.karigar.name}: “{d.text || t("job.detail.voice_note")}”</p>
+              <p className="mt-1 text-sm text-ink-soft">{t("job.detail.dispute_help")}</p>
               <Button size="sm" className="mt-3" variant="secondary" onClick={() => setCorrect(true)} icon={<PencilLine className="size-4" />}>
                 {t("job.detail.correct")}
               </Button>
@@ -121,7 +134,7 @@ export function JobScreen() {
               <QR value={job.parchi_url} size={164} label={t("job.detail.scan")} />
               <div className="min-w-0 flex-1 space-y-3 text-center sm:text-left">
                 <p className="font-display text-lg font-semibold">{t("job.detail.scan")}</p>
-                <p className="text-sm text-muted">The same parchi he got on WhatsApp. Anyone holding it can confirm or raise a doubt — no app, no login.</p>
+                <p className="text-sm text-muted">{t("job.detail.scan_hint")}</p>
                 <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
                   <CopyButton text={job.parchi_url} label={t("common.copy")} done={t("common.copied")} />
                   <a href={job.parchi_url} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center rounded-lg px-3 text-sm font-semibold text-bahi hover:bg-bahi-soft">
@@ -139,6 +152,8 @@ export function JobScreen() {
           {s.loss && (s.status === "loss_checked" || s.status === "settled" || s.status === "paid") && <SettlementPanel job={job} />}
           {(s.status === "settled" || s.status === "paid" || s.status === "loss_checked") && <PaymentsPanel job={job} today={todayIso} />}
           {!s.loss && open && <OpenJobSummary job={job} />}
+          <RefinerPanel job={job} />
+          <AgentDeskCard jobId={job.id} />
 
           {job.calls.length > 0 && (
             <section>
@@ -164,50 +179,85 @@ export function JobScreen() {
 
 function Stepper({ status }: { status: string }) {
   const { t } = useT();
-  const at = stepIndex(status);
+  const at = Math.max(stepIndex(status), 0);
+  const label = t(`status.${status}` as Key);
   return (
-    <ol className="mt-6 flex items-center gap-1 overflow-x-auto pb-1" aria-label="Progress">
-      {STEPS.map((s, i) => {
-        const done = i <= at;
-        return (
-          <li key={s} className="flex min-w-0 flex-1 items-center gap-1" aria-current={i === at ? "step" : undefined}>
-            <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${done ? "bg-ok text-white" : "border border-line-strong bg-card text-faint"}`}>
-              {done ? <Check className="size-3.5" strokeWidth={3} aria-hidden /> : i + 1}
-            </span>
-            <span className={`truncate text-xs font-semibold ${done ? "text-ink" : "text-faint"}`}>{t(`status.${s}` as const)}</span>
-            {i < STEPS.length - 1 && <span className={`mx-1 h-px min-w-3 flex-1 ${i < at ? "bg-ok" : "bg-line-strong"}`} aria-hidden />}
-          </li>
-        );
-      })}
-    </ol>
+    <div className="mt-6">
+      {/* Phones and tablets: one line and a bar, so no step name is cut to a letter. */}
+      <div className="lg:hidden" role="group" aria-label={t("job.detail.progress")}>
+        <p className="flex items-baseline justify-between gap-3 text-sm">
+          <span className="font-semibold text-ink">{t("job.detail.step", { n: at + 1, total: STEPS.length })} · {label}</span>
+        </p>
+        <div className="mt-2 flex gap-1" aria-hidden>
+          {STEPS.map((x, i) => <span key={x} className={`h-1.5 flex-1 rounded-full ${i <= at ? (status === "disputed" ? "bg-bad" : "bg-ok") : "bg-line-strong"}`} />)}
+        </div>
+      </div>
+      <ol className="hidden items-center gap-1 lg:flex" aria-label={t("job.detail.progress")}>
+        {STEPS.map((x, i) => {
+          const done = i <= at;
+          return (
+            <li key={x} className="flex min-w-0 flex-1 items-center gap-1" aria-current={i === at ? "step" : undefined}>
+              <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${done ? "bg-ok text-white" : "border border-line-strong bg-card text-muted"}`}>
+                {done ? <Check className="size-3.5" strokeWidth={3} aria-label={t("common.done")} /> : i + 1}
+              </span>
+              <span className={`text-xs font-semibold ${done ? "text-ink" : "text-muted"}`}>{t(`status.${x}` as const)}</span>
+              {i < STEPS.length - 1 && <span className={`mx-1 h-px min-w-3 flex-1 ${i < at ? "bg-ok" : "bg-line-strong"}`} aria-hidden />}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
 function WhatsAppStatus({ status, error, fresh }: { status: string; error: string | null; fresh: boolean }) {
+  const { t } = useT();
   const ok = ["sent", "delivered", "read"].includes(status);
+  const known = ["sent", "delivered", "read", "queued", "failed", "window_closed"].includes(status);
+  const text = known ? t(`wa.${status}` as Key) : `WhatsApp ${status}`;
   return (
     <p className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${ok ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn"} ${fresh ? "animate-rise" : ""}`}>
       <MessageCircle className="size-3.5" aria-hidden />
-      {ok ? `WhatsApp ${status}` : status === "window_closed" ? "WhatsApp window closed — share the link" : `WhatsApp ${status}${error ? `: ${error}` : ""}`}
+      {text}{!ok && error ? `: ${error}` : ""}
     </p>
   );
 }
 
 function OpenJobSummary({ job }: { job: JobDetail }) {
-  const { lang } = useT();
+  const { t } = useT();
   const returns = job.state.returns;
   return (
     <Card className="p-5">
-      <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">{lang === "hi" ? "अभी उनके पास" : "With him now"}</p>
+      <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">{t("job.detail.with_him")}</p>
       <p className="mt-2 num font-display text-4xl font-semibold">{(job.gold_held_mg / 1000).toFixed(3)} <span className="text-lg text-muted">g</span></p>
-      {returns.length > 0 && <p className="mt-2 text-sm text-muted">{returns.length} partial return{returns.length > 1 ? "s" : ""} logged</p>}
+      {returns.length > 0 && <p className="mt-2 text-sm text-muted">{t("job.detail.partials", { n: returns.length })}</p>}
       {job.state.notes.length > 0 && (
         <ul className="mt-4 space-y-2">
           {job.state.notes.slice(-3).map((n) => (
-            <li key={n.seq} className="rounded-xl bg-paper-deep/60 px-3 py-2 text-sm text-ink-soft" lang="hi">“{n.text}”</li>
+            <li key={n.seq} className="rounded-xl bg-paper-deep/60 px-3 py-2 text-sm text-ink-soft">“{n.text}”</li>
           ))}
         </ul>
       )}
     </Card>
+  );
+}
+
+/** Printed under the parchi only: the same handover as a job-work delivery challan, a draft for the CA. */
+function Challan({ c, shop, karigar }: { c: NonNullable<JobDetail["challan"]>; shop: string; karigar: string }) {
+  const { t, lang } = useT();
+  return (
+    <section className="print-only rounded-xl border border-dashed border-line-strong p-4 text-sm" aria-label={t("challan.title")}>
+      <h2 className="font-semibold">{t("challan.title")}</h2>
+      <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1">
+        <dt className="text-muted">{t("challan.no")}</dt><dd className="num font-semibold">{c.no}</dd>
+        <dt className="text-muted">{t("pay.date")}</dt><dd>{fmtDate(c.date, lang)} {c.date.slice(0, 4)}</dd>
+        <dt className="text-muted">GSTIN</dt><dd>{c.gstin ?? t("challan.no_gstin")} · {shop}</dd>
+        <dt className="text-muted">{t("job.new.karigar")}</dt><dd>{karigar}</dd>
+        <dt className="text-muted">HSN</dt><dd>{c.hsn} · {c.description}</dd>
+        <dt className="text-muted">{t("job.new.weight")}</dt><dd className="num">{formatMg(c.quantity_mg)} ({c.uqc})</dd>
+        <dt className="text-muted">{t("challan.value")}</dt><dd className="num">{c.value_paise === null ? "—" : formatPaise(c.value_paise, { exact: true })}</dd>
+      </dl>
+      <p className="mt-2 text-xs text-muted">{t("challan.draft")}</p>
+    </section>
   );
 }

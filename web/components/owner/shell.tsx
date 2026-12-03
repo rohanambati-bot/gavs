@@ -1,15 +1,18 @@
 "use client";
 
-import { BookOpenCheck, ChevronDown, FlaskConical, Home, Layers, Plus, Settings, Users } from "lucide-react";
+import { BookOpenCheck, ChevronDown, Clock3, FlaskConical, Home, Layers, Plus, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
+import { useSWRConfig } from "swr";
 import { BrandMark } from "@/components/brand";
 import { HelpButton } from "@/components/help/help";
 import { LANG_NAMES, LANGS, type Lang } from "@/lib/format";
 import { DemoRibbon, Skeleton } from "@/components/ui/primitives";
-import { useOwnerLive, useRequireLogin } from "@/lib/hooks";
+import { OfflineBanner } from "@/components/owner/offline-banner";
+import { api } from "@/lib/api";
+import { useOwnerLive, useRequireLogin, useToday } from "@/lib/hooks";
 import type { Key } from "@/lib/i18n";
 import { useT } from "@/lib/i18n";
 
@@ -25,8 +28,22 @@ function active(path: string, href: string, exact?: boolean) {
   return path === href || (path.startsWith(href + "/") && !path.startsWith("/jobs/new"));
 }
 
-export function LangToggle({ className = "" }: { className?: string }) {
+const SHORT: Record<Lang, string> = { en: "EN", hi: "हि", kn: "ಕ", te: "తె" };
+
+export function LangToggle({ className = "", compact = false }: { className?: string; compact?: boolean }) {
   const { t, lang, setLang } = useT();
+  if (compact) {
+    // On a phone the shop name needs the room: a round button with the language's first letter, same native picker.
+    return (
+      <label className={`relative inline-flex size-11 items-center justify-center rounded-full border border-line-strong bg-card text-sm font-bold text-ink-soft ${className}`}>
+        <span aria-hidden lang={lang}>{SHORT[lang]}</span>
+        <span className="sr-only">{t("lang.label")}</span>
+        <select value={lang} onChange={(e) => setLang(e.target.value as Lang)} className="absolute inset-0 cursor-pointer opacity-0">
+          {LANGS.map((l) => <option key={l} value={l} lang={l}>{LANG_NAMES[l]}</option>)}
+        </select>
+      </label>
+    );
+  }
   return (
     <label className={`relative inline-flex ${className}`}>
       <span className="sr-only">{t("lang.label")}</span>
@@ -40,8 +57,39 @@ export function LangToggle({ className = "" }: { className?: string }) {
 }
 
 /** Language switcher plus the "?" that reopens the welcome screen. */
-export function HeaderTools() {
-  return <div className="flex items-center gap-2"><LangToggle /><HelpButton /></div>;
+export function HeaderTools({ compact = false }: { compact?: boolean }) {
+  return <div className="flex items-center gap-2"><LangToggle compact={compact} /><HelpButton /></div>;
+}
+
+/** When the demo clock has been moved, every screen says so, with a way back to real time. */
+function DemoClockChip() {
+  const { t } = useT();
+  const { data } = useToday();
+  const { mutate } = useSWRConfig();
+  const [busy, setBusy] = useState(false);
+  const off = data?.clock_offset_s ?? 0;
+  if (Math.abs(off) < 60) return null;
+  const abs = Math.abs(off);
+  const amount = abs >= 86_400 ? t("time.days", { n: Math.round((abs / 86_400) * 10) / 10 }) : t("time.hours", { n: Math.max(Math.round(abs / 3600), 1) });
+  async function reset() {
+    setBusy(true);
+    try {
+      await api("/api/demo/clock/reset", { method: "POST" });
+      await mutate(() => true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="no-print mb-4 flex justify-end">
+      <p role="status" className="inline-flex items-center gap-2 rounded-full border border-gold/40 bg-gold-soft px-3 py-1 text-xs font-semibold text-ink">
+        <Clock3 className="size-3.5 text-gold" aria-hidden /> {t("demo.clock_ahead", { offset: amount })}
+        <button type="button" onClick={reset} disabled={busy} className="rounded-full px-1.5 font-bold text-bahi underline-offset-2 hover:underline disabled:opacity-60">
+          {t("demo.clock_reset")}
+        </button>
+      </p>
+    </div>
+  );
 }
 
 function LiveDot({ connected }: { connected: boolean }) {
@@ -103,14 +151,18 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                 <FlaskConical className="size-5" />
               </Link>
             )}
-            <HeaderTools />
+            <HeaderTools compact />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-6xl px-4 pb-32 pt-5 sm:px-6 md:pb-12 md:pt-8">{children}</main>
+        <OfflineBanner />
+        <main className="mx-auto w-full max-w-6xl px-4 pb-32 pt-5 sm:px-6 md:pb-12 md:pt-8">
+          {demo && <DemoClockChip />}
+          {children}
+        </main>
       </div>
 
       {/* Phone tab bar */}
-      <nav aria-label="Main"
+      <nav aria-label={t("nav.main")}
         className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         <Suspense fallback={<TabBar path={null} />}><LiveTabBar /></Suspense>
       </nav>
@@ -123,7 +175,7 @@ function RailNav({ demo, path }: { demo: boolean; path: string | null }) {
   const items = [...NAV, { href: "/settings", tkey: "nav.settings" as Key, icon: Settings },
     ...(demo ? [{ href: "/demo", tkey: "nav.demo" as Key, icon: FlaskConical }] : [])];
   return (
-    <nav className="flex flex-col gap-1" aria-label="Main">
+    <nav className="flex flex-col gap-1" aria-label={t("nav.main")}>
       {items.map((n) => {
         const on = path !== null && active(path, n.href, "exact" in n ? n.exact : false);
         return (
