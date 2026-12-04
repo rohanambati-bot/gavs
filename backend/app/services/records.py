@@ -28,15 +28,27 @@ def _completed(state: dict) -> bool:
 
 
 def work_record(ctx: AppContext, karigar_id: str) -> dict[str, Any]:
+    """Totals across every jeweller he works for (the same verified number at each shop). No shop names, gold
+    values or rupee amounts: what a lender needs to decide whether to trust him, and nothing more."""
+    from app.services.directory import linked_karigars
+
     with ctx.engine.connect() as conn:
         k = conn.execute(select(karigars).where(karigars.c.id == karigar_id)).mappings().first()
-        states = [s for (s,) in conn.execute(select(jobs.c.state).where(jobs.c.karigar_id == karigar_id)).all()]
-        done = [s for s in states if _completed(s)]
+        rows = [dict(k)] if k else []
+        if k:
+            rows += linked_karigars(conn, dict(k))
+        states = [s for r in rows for (s,) in conn.execute(select(jobs.c.state).where(jobs.c.karigar_id == r["id"]))]
+        done = sorted((s for s in states if _completed(s)), key=lambda s: s["issued_at"])
         on_time = sum(1 for s in done if s["returned_at"][:10] <= s["original_due_date"]
                       or s["returned_at"][:10] <= s["due_date"])
         agreed_mg = sum(s["loss"]["agreed_wastage_mg"] for s in done if s.get("loss"))
         actual_mg = sum(max(s["loss"]["actual_loss_mg"], 0) for s in done if s.get("loss"))
         months = sorted({s["issued_at"][:7] for s in done})
+        waits = []
+        for s in done:
+            if s["status"] == Status.PAID and s.get("settled_at") and s.get("payments") and s["payments"][-1].get("at"):
+                waits.append(max((parse_iso(s["payments"][-1]["at"]) - parse_iso(s["settled_at"])).days, 0))
+        upi = sum(1 for s in done for p in s.get("payments", []) if (p.get("method") or "").lower() == "upi")
         codes = []
         for s in done[-10:]:
             conf = s["confirmations"][-1]["seq"]
@@ -53,6 +65,10 @@ def work_record(ctx: AppContext, karigar_id: str) -> dict[str, Any]:
         "wastage_vs_agreed_pct": round(100 * actual_mg / agreed_mg) if agreed_mg else None,
         "months_active": len(months),
         "first_month": months[0] if months else None,
+        "jewellers": len({r["shop_id"] for r in rows if any(_completed(s) and s["karigar_id"] == r["id"]
+                                                             for s in states)}),
+        "paid_within_days": round(sum(waits) / len(waits), 1) if waits else None,
+        "upi_payments": upi,
         "receipt_codes": codes,
         "fingerprint": receipt_code(head.hash) if head else None,
         "fingerprint_seq": head.seq if head else None,

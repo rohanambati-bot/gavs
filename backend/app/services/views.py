@@ -95,7 +95,7 @@ def job_detail(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, An
     return {
         **job_card(state, dict(k) if k else None, ctx.clock.today()),
         "karigar": {"id": state["karigar_id"], "name": display_name(k), "phone": k["phone"] if k else None,
-                    "language": k["language"] if k else None},
+                    "language": k["language"] if k else None, "upi_id": k.get("upi_id") if k else None},
         "state": state,
         "timeline": [_event_view(dict(e)) for e in evs],
         "calls": [_call_view(dict(c)) for c in call_rows.mappings()],
@@ -210,6 +210,7 @@ def karigar_summary(ctx: AppContext, conn: Connection, k: dict) -> dict[str, Any
         "portal_url": portal_url(ctx.settings, k["id"]) if not k["erased_at"] else None,
         "pin_set": bool(k["pin_hash"]),
         "pin_locked": bool(k["locked_until"]) and k["locked_until"] > ctx.clock.now_iso(),
+        "upi_id": k.get("upi_id"),
     }
 
 

@@ -11,8 +11,8 @@ import { type Key, readStored, useT, writeStored } from "@/lib/i18n";
 import { DEMO_PIN } from "@/lib/i18n-help";
 import type { JobCard } from "@/lib/types";
 
-/** The tour screens are built but switched off until the tour is finished and checked. */
-const TOUR_READY = false;
+/** The guided tour: six real screens, each step pointing at a real element. */
+const TOUR_READY = true;
 const SEEN = "hgh-welcome-seen";
 const PENDING = "hgh-tour-pending";
 const NOT_FOR_WELCOME = ["/p/", "/k/", "/r/", "/phone/", "/check"]; // the karigar's own pages: no welcome there
@@ -118,6 +118,7 @@ function Welcome({ onClose, onTour, loggedOut }: { onClose: () => void; onTour: 
   const [started, setStarted] = useState(false);
   const [failed, setFailed] = useState(false);
   const [kind, setKind] = useState<"quick" | "full">("quick");
+  const [cue, setCue] = useState("");
   const player = useRef<HTMLVideoElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   useEscape(onClose);
@@ -133,6 +134,7 @@ function Welcome({ onClose, onTour, loggedOut }: { onClose: () => void; onTour: 
   }
   function pick(l: Lang) {
     setStarted(false);
+    setCue("");
     setFailed(false);
     setLang(l);
   }
@@ -159,8 +161,20 @@ function Welcome({ onClose, onTour, loggedOut }: { onClose: () => void; onTour: 
             onError={() => setFailed(true)}>
             <source src={`${src}.mp4`} type="video/mp4" />
             <source src={`${src}.webm`} type="video/webm" onError={() => setFailed(true)} />
-            <track kind="subtitles" src={`${src}.vtt`} srcLang={lang} label={LANG_NAMES[lang]} />
+            <track kind="subtitles" src={`${src}.vtt`} srcLang={lang} label={LANG_NAMES[lang]} default
+              onLoad={(e) => {
+                // The page draws the subtitle itself, above the player's own controls, so the two never overlap.
+                const tt = (e.currentTarget as HTMLTrackElement).track;
+                tt.mode = "hidden";
+                tt.oncuechange = () => setCue(Array.from(tt.activeCues ?? []).map((c) => (c as VTTCue).text).join(" "));
+              }} />
           </video>
+          {started && cue && (
+            <p aria-live="polite" lang={lang}
+              className="pointer-events-none absolute inset-x-3 bottom-14 rounded-lg bg-ink/75 px-3 py-1.5 text-center text-[15px] font-medium leading-snug text-white">
+              {cue}
+            </p>
+          )}
           {!started && (
             <button type="button" onClick={play} aria-label={t("welcome.play")}
               className="absolute inset-0 flex items-center justify-center bg-ink/10 hover:bg-ink/20">

@@ -42,7 +42,7 @@ def press(session, digits: str):
 @pytest.fixture
 def hctx(tmp_path):
     ctx = build_context(make_settings(tmp_path, pin_pepper="test-pepper-0123456789abcdef"))
-    seed_demo(ctx)
+    seed_demo(ctx, demo_pins=False, second_shop=False)
     return ctx
 
 

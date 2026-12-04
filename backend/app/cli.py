@@ -12,6 +12,9 @@
   brain-eval [lang|--failing] 20 scripted conversations per language vs Gemini, Lyzr, the script -> docs/EVALS.md
   lyzr-eval [part] live accuracy check on a throwaway copy of the demo shop (extract|calls|chat; ~70 runs)
   helpline-prompts pre-generate the static helpline prompt audio with Sarvam (uses TTS credits)
+  lyzr-ids         print the saved Lyzr agent ids as .env lines, to reuse them on a server (no new agents)
+  demo-reset       wipe and re-seed the demo shops now (demo mode only; the running server resets itself nightly
+                   when DEMO_NIGHTLY_RESET=true, which also puts its clock back)
 """
 
 from __future__ import annotations
@@ -66,6 +69,17 @@ def main(argv: list[str]) -> int:
                     conn.execute(update(jobs).where(jobs.c.id == row.id).values(state=fresh, status=fresh["status"],
                                                                                  due_date=fresh["due_date"]))
         print(f"rebuilt; {drift} job(s) had drifted")
+    elif cmd == "lyzr-ids":
+        saved = dict(ctx.setting("lyzr_agents", {}) or {})
+        for role in ("extract", "note", "call", "chat"):
+            print(f"LYZR_AGENT_{role.upper()}={saved.get(role) or ''}")
+    elif cmd == "demo-reset":
+        if not ctx.settings.demo_mode:
+            print("refused: DEMO_MODE is off")
+            return 2
+        from app.services.demo_reset import reset_demo
+
+        print(json.dumps(reset_demo(ctx)))
     elif cmd == "backup":
         from app.services.ledger import run_backup
 

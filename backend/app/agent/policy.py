@@ -13,6 +13,7 @@ import logging
 import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from time import monotonic
 from typing import Any
 
 from app.agent import script as S
@@ -423,7 +424,13 @@ class LyzrPolicy:
         return reply
 
     def respond(self, st: dict, f: Facts, text: str, tools: ToolBox) -> Reply:
-        if st.get("degraded"):
+        started = monotonic()
+
+        def info(via: str, errors: list[str] | None = None) -> None:  # what answered this turn, for the call trace
+            st["turn_info"] = {"via": via, "ms": int((monotonic() - started) * 1000), "errors": errors or []}
+
+        if st.get("degraded"):  # Lyzr already failed on this call: the script carries on
+            info("script")
             return self.fallback.respond(st, f, text, tools)
         history: list[dict] = st.setdefault("history", [])
         history.append({"who": "karigar", "text": text})
@@ -451,6 +458,7 @@ class LyzrPolicy:
                     closing = say if say and grounded(say, corpus) else S.line(f.lang, "bye")
                     history.append({"who": "agent", "text": closing})
                     st["corpus"] = corpus
+                    info("lyzr")
                     return Reply([closing], (outcome, str(end.get("summary", ""))[:300]))
                 if not say:
                     raise LLMUnavailable("empty reply")
@@ -460,11 +468,19 @@ class LyzrPolicy:
                     raise LLMUnavailable("ungrounded number")
                 history.append({"who": "agent", "text": say})
                 st["corpus"] = corpus
+                info("lyzr")
                 return Reply([say])
             raise LLMUnavailable("too many tool rounds")
         except LLMUnavailable as exc:
-            log.warning("call %s dropped to the script: %s", tools.call_id, exc)
+            log.warning("call %s: lyzr turn failed (%s)", tools.call_id, exc)
             st["degraded"] = str(exc)
-            if sum(1 for h in history if h["who"] == "karigar") >= 2 and st.get("step") in (None, "identity"):
-                st["step"] = "ask"  # identity was settled while the model was talking
+            earlier = sum(1 for h in history[:-1] if h["who"] == "karigar")
+            if earlier:
+                # Past the first turn the script does not know what was said so far (a date read back, a problem
+                # described) and would misread a bare "yes": the owner is asked to call back instead of a guess.
+                tools.request_callback()
+                info("owner", [str(exc)[:80]])
+                note = "The assistant could not continue; the owner is asked to call back."
+                return Reply([S.line(f.lang, "callback")], ("callback_requested", note))
+            info("script", [str(exc)[:80]])
             return self.fallback.respond(st, f, text, tools)

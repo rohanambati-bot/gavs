@@ -1,0 +1,20 @@
+[Unit]
+Description=Har Gram Hisab backend (FastAPI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=hgh
+Group=hgh
+WorkingDirectory=/opt/hgh/app/backend
+EnvironmentFile=/etc/hgh/backend.env
+ExecStart=/opt/hgh/app/backend/.venv/bin/uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1 --timeout-graceful-shutdown 5
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/hgh /opt/hgh/app/backend/data
+
+[Install]
+WantedBy=multi-user.target

@@ -12,7 +12,7 @@ from app.integrations.sarvam import Transcript
 from app.telephony import bridge as bridge_mod
 from app.telephony.base import NotSupported
 from app.telephony.bridge import Bridge
-from app.telephony.vobiz import VobizProvider
+from app.telephony.browser import BrowserProvider
 from tests.telephony.conftest import fx
 
 pytestmark = pytest.mark.usefixtures("fast_idle")
@@ -39,11 +39,16 @@ class WS:
         self.sent.append(json.loads(t))
 
 
-class Prov(VobizProvider):
-    """Vobiz framing with REST recorded instead of sent."""
+class Prov(BrowserProvider):
+    """A phone-network provider: media-stream frames, REST hangup and speak recorded instead of sent, no captions,
+    and the agent talks on the line itself (no hand-over to the browser's call screen)."""
+
+    name = "phone"
+    chunk = 480
+    http_handoff = False
+    caption_frame = None
 
     def __init__(self, speak_fails=False):
-        super().__init__()
         self.hung, self.spoken, self.speak_fails = [], [], speak_fails
 
     def hangup(self, ctx, ref):
@@ -99,7 +104,7 @@ def loud(n, on=True):
     return [{"event": "media", "streamId": "s", "media": {"payload": p}}] * n
 
 
-async def test_ai_mode_over_vobiz_includes_stream_id(monkeypatch):
+async def test_ai_mode_over_a_phone_line_includes_stream_id(monkeypatch):
     log = []
     monkeypatch.setattr(agent_calls, "_load", lambda c, i: {})
     monkeypatch.setattr(agent_calls, "_facts", lambda c, call: SimpleNamespace(lang="hi"))
@@ -249,7 +254,7 @@ class LangBackend:
 
 
 def outbound(monkeypatch, lb, heard="namaste", end=None):
-    """An outbound call on Vobiz with the language menu wired in; returns the lists it records."""
+    """An outbound call on a phone line with the language menu wired in; returns the lists it records."""
     from datetime import UTC, datetime
 
     played, spoken, hung = [], [], []

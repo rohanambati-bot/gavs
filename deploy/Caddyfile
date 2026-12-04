@@ -1,0 +1,19 @@
+# Har Gram Hisab public demo: one host, one HTTPS certificate (Let's Encrypt, automatic).
+# setup.sh replaces HGH_HOST with your name, e.g. hgh-demo.duckdns.org.
+HGH_HOST {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+	# The API, live updates (SSE) and the browser phone's WebSocket go straight to the backend.
+	# (Vercel rewrites do not carry WebSockets, which is why the web app runs on this host too.)
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000 {
+			flush_interval -1
+		}
+	}
+
+	# Everything else is the Next.js web app.
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}

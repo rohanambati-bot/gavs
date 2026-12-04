@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { Lang } from "./format";
 import { HELP } from "./i18n-help";
 import { KN } from "./i18n-kn";
+import { MORE } from "./i18n-more";
 import { TE } from "./i18n-te";
 
 /**
@@ -85,7 +86,7 @@ export const DICT = {
     "job.new.listening": "Listening… tap to stop",
     "job.new.thinking": "Reading what you said…",
     "job.new.type_instead": "Or type it",
-    "job.new.example": "Ramesh ko 62.4 gram 22 carat diya, 8% wastage, 5 tareekh tak",
+    "job.new.example": "Ramesh ko 62.4 gram 22 carat haar diya, 8% wastage, 5 tareekh tak",
     "job.new.heard": "Heard",
     "job.new.fill": "Fill the form",
     "job.new.karigar": "Karigar",
@@ -203,6 +204,7 @@ export const DICT = {
     "settings.integrations": "Connections",
     "settings.logout": "Log out",
     ...HELP.en,
+    ...MORE.en,
   },
   hi: {
     "app.name": "हर ग्राम हिसाब",
@@ -277,7 +279,7 @@ export const DICT = {
     "job.new.listening": "सुन रहे हैं… रोकने के लिए दबाएँ",
     "job.new.thinking": "समझ रहे हैं…",
     "job.new.type_instead": "या लिखिए",
-    "job.new.example": "Ramesh ko 62.4 gram 22 carat diya, 8% wastage, 5 tareekh tak",
+    "job.new.example": "Ramesh ko 62.4 gram 22 carat haar diya, 8% wastage, 5 tareekh tak",
     "job.new.heard": "सुना",
     "job.new.fill": "फ़ॉर्म भरें",
     "job.new.karigar": "कारीगर",
@@ -395,9 +397,10 @@ export const DICT = {
     "settings.integrations": "कनेक्शन",
     "settings.logout": "लॉग आउट",
     ...HELP.hi,
+    ...MORE.hi,
   },
-  kn: { ...KN, ...HELP.kn },
-  te: { ...TE, ...HELP.te },
+  kn: { ...KN, ...HELP.kn, ...MORE.kn },
+  te: { ...TE, ...HELP.te, ...MORE.te },
 } as const;
 
 export type Key = keyof (typeof DICT)["en"];

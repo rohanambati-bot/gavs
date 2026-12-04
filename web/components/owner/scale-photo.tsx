@@ -23,8 +23,8 @@ export function ScalePhotoButton({ onRead, compact }: { onRead: (grams: string |
       const res = await api<{ id: string; reading: Reading | null }>("/api/uploads/scale-photo", { form });
       const g = res.reading?.grams ?? null;
       onRead(g, res.id);
-      if (g) toast(`Read ${g} g from the scale (${res.reading?.confidence} confidence). Check it.`, "info");
-      else toast("Photo kept as evidence. Type the weight shown on the scale.", "info");
+      if (g) toast(t("scale.read", { g, conf: res.reading?.confidence ?? "" }), "info");
+      else toast(t("scale.kept"), "info");
     } catch (e) {
       toast(errorText(e), "bad");
     } finally {

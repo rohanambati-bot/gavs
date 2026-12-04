@@ -45,6 +45,7 @@ shops = Table(
     Column("passcode_hash", String(200), nullable=False),
     Column("loss_tolerance_mg", Integer, nullable=False, default=20),
     Column("created_at", String(32), nullable=False),
+    Column("gstin", String(15)),  # for the job-work challan and the ITC-04 draft
 )
 
 karigars = Table(
@@ -67,6 +68,8 @@ karigars = Table(
     Column("pin_set_at", String(32)),
     Column("failed_pin_attempts", Integer, nullable=False, default=0, server_default="0"),
     Column("locked_until", String(32)),
+    # His UPI ID (name@bank), for paying his labour from the owner's own UPI app. Shown to the owner only.
+    Column("upi_id", String(80)),
     UniqueConstraint("shop_id", "phone", name="uq_karigar_phone"),
 )
 
@@ -193,6 +196,37 @@ share_links = Table(
     Column("revoked_at", String(32)),
 )
 
+# A refiner's report on the dust and sweepings of one job. The refiner opens a private link (only its hash is kept),
+# enters the fine gold recovered and may attach the assay slip; nothing changes until the owner applies it, which
+# adds a correction to the return (append-only, like every change) and runs the loss check again.
+refiner_requests = Table(
+    "refiner_requests", metadata,
+    Column("id", String(40), primary_key=True),
+    Column("shop_id", String(40), ForeignKey("shops.id"), nullable=False),
+    Column("job_id", String(40), nullable=False),
+    Column("return_seq", Integer, nullable=False),
+    Column("token_hash", String(64), unique=True, nullable=False),
+    Column("created_at", String(32), nullable=False),
+    Column("fine_mg", Integer),
+    Column("note", String(300)),
+    Column("upload_id", String(40)),
+    Column("reported_at", String(32)),
+    Column("applied_seq", Integer),
+    Column("applied_at", String(32)),
+)
+
+# One saved answer per Idempotency-Key, so an action queued on a phone while offline and sent again later is
+# recorded exactly once.
+idempotency_keys = Table(
+    "idempotency_keys", metadata,
+    Column("key", String(80), primary_key=True),
+    Column("shop_id", String(40), nullable=False),
+    Column("route", String(80), nullable=False),
+    Column("status", Integer, nullable=False),
+    Column("response", JSON, nullable=False),
+    Column("created_at", String(32), nullable=False),
+)
+
 anchors = Table(
     "anchors", metadata,
     Column("shop_id", String(40), ForeignKey("shops.id"), nullable=False),
@@ -300,8 +334,9 @@ def _add_missing_columns(engine: Engine, table: Table, names: tuple[str, ...]) -
 def init_db(engine: Engine) -> None:
     metadata.create_all(engine)
     _add_missing_columns(engine, karigars, ("pin_hash", "pin_salt", "pin_set_at", "failed_pin_attempts",
-                                            "locked_until"))
+                                            "locked_until", "upi_id"))
     _add_missing_columns(engine, calls, ("trace",))
+    _add_missing_columns(engine, shops, ("gstin",))
     install_append_only(engine)
 
 

@@ -11,6 +11,7 @@ export type Me = {
   language: Lang;
   loss_tolerance_mg: number;
   demo: boolean;
+  gstin?: string | null;
   integrations: {
     whatsapp: string; telephony: string; speech: boolean; llm: boolean;
     ai?: Record<"extract" | "note" | "call" | "chat" | "photo", "lyzr" | "gemini" | null>;
@@ -118,7 +119,7 @@ export type JobState = {
   confirmed_seq: number | null;
   confirmations: { seq: number; version_seq: number; at: string; channel: string }[];
   disputes: { seq: number; text: string; at: string; channel: string; resolved_by_seq: number | null }[];
-  returns: { seq: number; return_no: number; piece_mg: number; stones_mg: number; scrap_mg: number; dust_mg: number; fineness: number; at: string; dust_recovered_fine_mg: number | null }[];
+  returns: { seq: number; return_no: number; piece_mg: number; stones_mg: number; scrap_mg: number; dust_mg: number; fineness: number; at: string; dust_recovered_fine_mg: number | null; huid?: string | null }[];
   closed_seq: number | null;
   loss: Loss | null;
   loss_seq: number | null;
@@ -160,13 +161,63 @@ export type CallRecord = {
 };
 
 export type JobDetail = JobCard & {
-  karigar: { id: string; name: string; phone: string | null; language: string | null };
+  karigar: { id: string; name: string; phone: string | null; language: string | null; upi_id?: string | null };
   state: JobState;
   timeline: TimelineEvent[];
   calls: CallRecord[];
   messages: { id: string; kind: string; status: string; direction: string; created_at: string; error: string | null; to_role: string }[];
   parchi_url: string;
   paid_paise: number;
+  refiner?: RefinerRequest[];
+  /** The parchi as the job-work delivery challan (CGST Rule 55), shown when printed. */
+  challan?: { no: string; date: string; gstin: string | null; hsn: string; uqc: string; quantity_mg: number; description: string; value_paise: number | null };
+};
+
+export type RefinerRequest = {
+  id: string;
+  url: string;
+  dust_mg: number;
+  created_at: string;
+  fine_mg: number | null;
+  note: string | null;
+  upload_id: string | null;
+  reported_at: string | null;
+  applied_at: string | null;
+};
+
+/** How long karigars wait for labour after both sides settle. */
+export type PayDays = { avg_days: number | null; paid_jobs: number; longest_unpaid_days: number | null; unpaid_jobs: number };
+
+/** One line on the agent desk. Which fields are set depends on the kind. */
+export type DeskItem = {
+  kind: string;
+  job_id: string | null;
+  job_no: number | null;
+  karigar: string;
+  at?: string;
+  days?: number;
+  amount_paise?: number;
+  date?: string;
+  risk?: boolean;
+  excess_mg?: number;
+  text?: string;
+  fine_mg?: number;
+  direction?: "outbound" | "inbound";
+  purpose?: string;
+  outcome?: string;
+  what?: string;
+  failed?: string;
+  next?: string;
+};
+
+export type AgentDesk = {
+  paused: boolean;
+  now: string;
+  plan: DeskItem[];
+  done: DeskItem[];
+  waiting: DeskItem[];
+  recovered: DeskItem[];
+  counts: Record<"plan" | "done" | "waiting" | "recovered", number>;
 };
 
 export type TodayView = {
@@ -183,6 +234,7 @@ export type TodayView = {
   open_jobs: JobCard[];
   recent: JobCard[];
   rates: { karat: number; paise_per_g: number; date: string; source: string }[];
+  pay_days?: PayDays;
 };
 
 export type KarigarSummary = {
@@ -199,7 +251,10 @@ export type KarigarSummary = {
   gold_held_mg: number;
   open_jobs: number;
   portal_url: string | null;
+  upi_id?: string | null;
 };
+
+export type KarigarDetail = KarigarSummary & { jobs: JobCard[]; dues: Dues; pin?: "unset" | "set" | "locked" };
 
 export type Dues = {
   total_paise: number;
@@ -297,4 +352,12 @@ export type DemoState = {
   ramesh_portal_url: string;
   demo_job: { id: string; job_no: number; status: Status; due_date: string; parchi_url: string } | null;
   tamper_target: number | null;
+};
+
+/** A plain-word question answered from the record (no model writes the numbers). */
+export type AskResult = {
+  intent: string | null;
+  answer: string;
+  rows: { label: string; value: string; karigar_id?: string; job_id?: string }[];
+  via: "record";
 };

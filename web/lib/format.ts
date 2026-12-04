@@ -189,3 +189,16 @@ export function initials(name: string | null | undefined): string {
   const parts = name.trim().split(/\s+/);
   return (parts[0][0] + (parts[1]?.[0] ?? "")).toUpperCase();
 }
+
+/** The demo seed uses undialable +999 numbers on purpose: show them as a demo number, not as a phone number. */
+export function displayPhone(phone: string | null | undefined, demoLabel = "Demo number"): string {
+  if (!phone) return "—";
+  return phone.replace(/[\s-]/g, "").startsWith("+999") ? demoLabel : phone;
+}
+
+/** A local "2026-12-05T18:00" from the agent desk: the time alone when it is today, else the date and time. */
+export function fmtLocal(at: string | null | undefined, todayIso: string, lang: Lang = "en"): string {
+  if (!at) return "";
+  const time = at.slice(11, 16);
+  return at.slice(0, 10) === todayIso ? time : `${fmtDate(at.slice(0, 10), lang)} ${time}`;
+}

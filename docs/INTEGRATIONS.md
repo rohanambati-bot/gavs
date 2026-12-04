@@ -10,7 +10,7 @@ Every integration is optional and switched on by environment variables in `backe
 | AI (primary): voice extraction, loss note, call agent, WhatsApp answers | `LYZR_API_KEY`, then `uv run python -m app.cli lyzr-setup` (see below) | Gemini if set, otherwise the rows below |
 | Scale photo, and AI backup when Lyzr is unavailable | `GEMINI_API_KEY`, optional `GEMINI_API_KEY_SECONDARY` (used on HTTP 429), `GEMINI_MODEL`, `GEMINI_FAST_MODEL` | Rule-based Hinglish parser, template note, typed weights, scripted agent |
 | WhatsApp | `WHATSAPP_PROVIDER=meta`, `META_WA_TOKEN`, `META_WA_PHONE_NUMBER_ID`, `META_WA_APP_SECRET`, `META_WA_VERIFY_TOKEN`, optional `META_WA_TEMPLATE_NAME` | Simulator (messages on the demo phone page) |
-| Phone calls | `TELEPHONY_PROVIDER=plivo`, `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN`, `PLIVO_NUMBER`, `PUBLIC_API_URL` (public https URL of the backend) | Browser phone (same agent) |
+| Phone calls | `TELEPHONY_PROVIDER=browser` (default): the demo phone page rings; the karigar picks his language, says it is him and types his PIN on the keypad, then the agent takes the call on the call screen. `PIN_PEPPER` (dev keeps one in `data/pin_pepper.key`). `CALL_BRAIN=lyzr` (default), `gemini` or `script` | Optional `TELEPHONY_PROVIDER=plivo` with `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN`, `PLIVO_NUMBER`, `PUBLIC_API_URL`: written, not run live. Vobiz was removed on 4 Dec 2026. |
 
 Model names change often; they are config, not code. Re-check them on build day.
 
@@ -41,8 +41,23 @@ How it is wired, and why the answers can be trusted:
 - Not on Lyzr: reading the scale photo (Lyzr's docs don't describe image input), so that stays on
   Gemini or typed weights.
 
+Calls: `CALL_BRAIN=lyzr` makes the Call Agent the first brain on every call (Gemini, then the fixed script,
+take a turn it cannot answer). If Lyzr fails after the karigar has spoken, the agent asks the owner to call him
+back instead of guessing, and the agent desk lists it under Recovered.
+
+On a server: reuse the four agents that already exist. `uv run python -m app.cli lyzr-ids` on the laptop prints
+them as `LYZR_AGENT_*` lines for the server's env file; running `lyzr-setup` there would create duplicates.
+
 Credits: Lyzr bills per agent run plus model tokens. Read the real cost off the credit counter in
 Studio after `lyzr-eval` rather than trusting an estimate.
+
+### Showing more of Lyzr to judges (by hand in Studio, P2-2)
+- **Responsible AI on the WhatsApp Helper.** In Studio, open the agent and attach a Responsible AI policy with PII
+  redaction and a prompt-injection threshold. Our own code checks stay in place either way (numbers must come from
+  the facts, the reply's script must match the language, letter-style notes are rejected).
+- **Traces.** During questions, open Studio's traces for the Call Agent to show each run's latency and cost.
+- Lyzr Voice lists Twilio, Telnyx and Plivo as phone providers; this app keeps its own call pipeline (the browser
+  phone, or Plivo), with Lyzr as the brain.
 
 ## WhatsApp Cloud API
 
@@ -76,6 +91,13 @@ Then set `DATABASE_URL=postgresql+psycopg://...`. Create the app's own role with
 `TEST_DATABASE_URL=postgresql+psycopg://... uv run pytest`.
 
 ## Deploying
+
+The public demo runs on one server behind Caddy: see [deploy/README.md](../deploy/README.md) (`setup.sh`, the
+Caddyfile, systemd units and an env template with names only). One host is needed because the browser phone opens
+a WebSocket on the page's own host, which Vercel rewrites do not carry. `DEMO_NIGHTLY_RESET=true` re-seeds the
+demo every night at `DEMO_RESET_HOUR` (3 am).
+
+For a real shop later:
 
 - **Backend** (Render, Railway or Fly; needs long-lived connections for SSE): `uv sync --frozen`
   then `uv run uvicorn app.main:create_app --factory --host 0.0.0.0 --port $PORT

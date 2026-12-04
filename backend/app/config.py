@@ -103,28 +103,21 @@ class Settings(BaseSettings):
     meta_wa_template_name: str | None = None  # used outside the 24-hour window
     meta_wa_template_lang: str = "hi"
 
-    # Phone calls: "browser" rings the demo phone page; "plivo" or "vobiz" places a real call.
-    telephony_provider: Literal["browser", "plivo", "vobiz"] = "browser"
+    # Phone calls: "browser" rings the demo phone page (keypad PIN, then the agent); "plivo" places a real call.
+    telephony_provider: Literal["browser", "plivo"] = "browser"
     plivo_auth_id: str | None = None
     plivo_auth_token: str | None = None
     plivo_number: str | None = None
-    vobiz_auth_id: str | None = None
-    vobiz_auth_token: str | None = None
-    vobiz_number: str | None = None
-    # Secret in the ?k= of the Vobiz answer/hangup URLs (Vobiz signs nothing). Its own random value, 32+ chars.
-    vobiz_webhook_token: str | None = None
-    # Budget guards for live calls (None = no limit): most calls Vobiz may ever connect (counted in the
-    # database), and a hard cut-off, in seconds, for every call.
     # Which model runs the agent's conversation on a call. Greeting, language, name check, PIN and lockout are always
-    # code. "gemini" falls back to Lyzr, then to the script, on a timeout, an error or an unusable answer.
-    call_brain: Literal["gemini", "lyzr", "script"] = "gemini"
-    vobiz_require_signature: bool = True  # false: only the ?k= token checks a callback (if Vobiz sends no signature)
-    vobiz_call_cap: int | None = None
-    vobiz_dial_allowlist: str = ""  # comma separated; only these numbers are ever rung (empty = nobody)
+    # code. "lyzr" (the default) falls back to Gemini when it is set up, then to the script; "gemini" falls back to
+    # Lyzr, then the script, on a timeout, an error or an unusable answer.
+    call_brain: Literal["lyzr", "gemini", "script"] = "lyzr"
+    # A hard cut-off, in seconds, for every call on a phone line (None = no limit).
     call_max_seconds: int | None = None
 
-    # Keypad helpline: the PIN pepper is mixed into every PIN hash. Unset = the helpline will not start.
-    # Losing it means every karigar must be reset through the owner flow.
+    # Keypad helpline: the PIN pepper is mixed into every PIN hash. Unset = the helpline will not start (in dev a
+    # stable one is kept in data/pin_pepper.key, like the dev secret). Losing it means every karigar must be reset
+    # through the owner flow.
     pin_pepper: str | None = None
 
     # Agent guardrails
@@ -132,9 +125,11 @@ class Settings(BaseSettings):
     call_hours_end: int = 20
     call_max_attempts_per_day: int = 2
     unconfirmed_reminder_hours: int = 2
-    unpaid_nudge_days: int = 3
+    unpaid_nudge_days: int = 1  # the karigar should not wait for his pay: the owner is reminded the next day
     scheduler_interval_s: int = 60
     scheduler_enabled: bool = False  # the agent rings people by itself when on: set SCHEDULER_ENABLED=true deliberately
+    demo_nightly_reset: bool = False  # a shared public demo: wipe and re-seed every night (demo mode only)
+    demo_reset_hour: int = Field(default=3, ge=0, le=23)  # local time of the nightly reset
 
     rate_limit_per_minute: int = 30
     login_rate_limit_per_minute: int = 10
@@ -159,6 +154,19 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _stable_dev_pin_pepper(self):
+        # The demo phone asks for the karigar's PIN before the agent says anything about a job, so a dev install
+        # needs a pepper too; like the dev secret it must survive restarts, or every saved PIN stops matching.
+        if not self.pin_pepper and self.app_env == "dev":  # unset or empty in .env
+            path = BACKEND_DIR / "data" / "pin_pepper.key"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.exists():
+                path.write_text(secrets.token_urlsafe(32))
+                path.chmod(0o600)
+            self.pin_pepper = path.read_text().strip()
+        return self
+
+    @model_validator(mode="after")
     def _prod_safety(self):
         if self.app_env == "prod":
             if self.demo_mode:
@@ -176,13 +184,6 @@ class Settings(BaseSettings):
             missing = [k for k in ("plivo_auth_id", "plivo_auth_token", "plivo_number") if not getattr(self, k)]
             if missing:
                 raise ValueError(f"TELEPHONY_PROVIDER=plivo needs {', '.join(m.upper() for m in missing)}")
-        if self.telephony_provider == "vobiz":
-            missing = [k for k in ("vobiz_auth_id", "vobiz_auth_token", "vobiz_number", "vobiz_webhook_token")
-                       if not getattr(self, k)]
-            if missing:
-                raise ValueError(f"TELEPHONY_PROVIDER=vobiz needs {', '.join(m.upper() for m in missing)}")
-            if len(self.vobiz_webhook_token or "") < 32:
-                raise ValueError("VOBIZ_WEBHOOK_TOKEN must be 32+ random characters")
         return self
 
     @property

@@ -10,7 +10,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError, errorText } from "@/lib/api";
 import { useKarigars } from "@/lib/hooks";
-import { LANG_NAMES, LANGS, type Lang } from "@/lib/format";
+import { LANG_NAMES, LANGS, type Lang, displayPhone } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import type { KarigarSummary } from "@/lib/types";
 
@@ -29,7 +29,7 @@ export function KarigarsScreen() {
       ) : data.length ? (
         <div className="grid gap-3 md:grid-cols-2">{data.map((k) => <KarigarCard key={k.id} k={k} />)}</div>
       ) : (
-        <Empty title="No karigars yet.">Add the first one to start issuing gold.</Empty>
+        <Empty title={t("karigars.empty")}>{t("karigars.empty_hint")}</Empty>
       )}
       <AddKarigar open={adding} onClose={() => setAdding(false)} onAdded={() => mutate()} />
     </div>
@@ -37,14 +37,14 @@ export function KarigarsScreen() {
 }
 
 function KarigarCard({ k }: { k: KarigarSummary }) {
-  const { t, lang } = useT();
+  const { t } = useT();
   return (
     <Link href={`/karigars/${k.id}`}
       className="group flex items-center gap-4 rounded-[var(--radius-card)] border border-line bg-card p-4 shadow-card transition hover:border-line-strong">
       <Avatar name={k.name ?? "?"} size={52} />
       <div className="min-w-0 flex-1">
-        <p className="truncate font-display text-lg font-semibold">{k.erased ? "Karigar (erased)" : k.name}</p>
-        <p className="truncate text-sm text-muted">{k.name_local ?? ""}{k.name_local && k.phone ? " · " : ""}{k.phone ?? ""}</p>
+        <p className="truncate font-display text-lg font-semibold">{k.erased ? t("karigar.erased_name") : k.name}</p>
+        <p className="truncate text-sm text-muted">{k.name_local ?? ""}{k.name_local && k.phone ? " · " : ""}{k.phone ? displayPhone(k.phone, t("common.demo_number")) : ""}</p>
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
           <span><span className="text-muted">{t("karigar.holds")} </span><Weight mg={k.gold_held_mg} size="sm" /></span>
           <span><span className="text-muted">{t("karigar.owed")} </span><Money paise={k.owed_paise} className={k.owed_paise ? "text-bahi" : ""} /></span>
@@ -52,7 +52,7 @@ function KarigarCard({ k }: { k: KarigarSummary }) {
         </div>
       </div>
       <div className="flex flex-col items-end gap-2">
-        {k.calls_consent && <PhoneCall className="size-4 text-ok" aria-label={lang === "hi" ? "फ़ोन की सहमति" : "Agreed to agent calls"} />}
+        {k.calls_consent && <PhoneCall className="size-4 text-ok" aria-label={t("karigars.calls_ok")} />}
         <ChevronRight className="size-5 text-faint transition group-hover:translate-x-0.5" aria-hidden />
       </div>
     </Link>
@@ -70,7 +70,7 @@ function AddKarigar({ open, onClose, onAdded }: { open: boolean; onClose: () => 
     setError(null);
     try {
       await api("/api/karigars", { body: { ...f, name_local: f.name_local || null } });
-      toast(`${f.name} added`);
+      toast(t("karigars.added", { name: f.name }));
       onAdded();
       onClose();
       setF({ name: "", name_local: "", phone: "", language: "hi", calls_consent: true, data_consent: false });
@@ -82,7 +82,7 @@ function AddKarigar({ open, onClose, onAdded }: { open: boolean; onClose: () => 
   }
 
   return (
-    <Sheet open={open} onClose={onClose} title={t("karigar.add")} description="He gets every parchi on this WhatsApp number, in his language."
+    <Sheet open={open} onClose={onClose} title={t("karigar.add")} description={t("karigars.add_desc")}
       footer={<Button full size="lg" loading={busy} disabled={!f.name.trim() || !f.phone.trim() || !f.data_consent} onClick={save}>{t("common.save")}</Button>}>
       <div className="space-y-4 pt-2">
         <Field label={t("karigar.name")} htmlFor="kn" error={error?.field === "name" ? error.message : null}>
@@ -100,7 +100,7 @@ function AddKarigar({ open, onClose, onAdded }: { open: boolean; onClose: () => 
         </Field>
         <Checkbox checked={f.data_consent} onChange={(v) => setF({ ...f, data_consent: v })}>{t("karigar.data_consent")}</Checkbox>
         <Checkbox checked={f.calls_consent} onChange={(v) => setF({ ...f, calls_consent: v })}>{t("karigar.calls_consent")}</Checkbox>
-        <p className="text-xs text-muted">Consent is saved with the time it was given (DPDP Act, 2023). He can withdraw it any time.</p>
+        <p className="text-xs text-muted">{t("karigars.consent_note")}</p>
         {error && !error.field && <p role="alert" className="rounded-xl bg-bad-soft px-3 py-2 text-sm text-bad">{error.message}</p>}
       </div>
     </Sheet>

@@ -64,7 +64,7 @@ def test_the_outbound_menu_finds_who_the_call_is_for(backend):
 
     with write_begin(backend.ctx.engine) as conn:
         conn.execute(calls.insert().values(id="call_x", shop_id=DEMO_SHOP_ID, karigar_id=RAMESH, direction="outbound",
-                                           purpose="manual", transport="vobiz", status="ringing",
+                                           purpose="manual", transport="browser", status="ringing",
                                            attempt_date="2026-12-03", transcript=[], created_at="2026-12-03T00:00:00"))
     assert backend.karigar_of_call("call_x").id == RAMESH
     assert backend.karigar_of_call("nope") is None

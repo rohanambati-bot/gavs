@@ -40,4 +40,13 @@ def record_url(settings: Settings, token: str) -> str:
     return f"{settings.public_web_url.rstrip('/')}/r/{token}"
 
 
-__all__ = ["parchi_token", "parchi_url", "portal_token", "portal_url", "record_url", "token_hash"]
+def refiner_token(settings: Settings, request_id: str) -> str:
+    return _derive(settings, "refiner", request_id)
+
+
+def refiner_url(settings: Settings, token: str) -> str:
+    return f"{settings.public_web_url.rstrip('/')}/f/{token}"
+
+
+__all__ = ["parchi_token", "parchi_url", "portal_token", "portal_url", "record_url", "refiner_token", "refiner_url",
+           "token_hash"]

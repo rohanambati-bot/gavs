@@ -17,17 +17,18 @@ from app.api import channels, demo, owner, public
 from app.api.deps import RateLimiter
 from app.config import Settings, get_settings
 from app.context import AppContext, build_context
+from app.services.demo_reset import NightlyReset
 from app.services.directory import DirectoryError
 from app.services.jobs import CommandError
 from app.services.scheduler import Scheduler
 
 log = logging.getLogger("hgh")
 
-_SECRET_IN_PATH = re.compile(r"([?&]k=)[^&\s\"]*|(/telephony/vobiz/stream/)[^\s\"?]*")
+_SECRET_IN_PATH = re.compile(r"([?&](?:k|token|sig)=)[^&\s\"]*|(/telephony/plivo/stream/)[^\s\"?]*")
 
 
 class _RedactAccessLog(logging.Filter):
-    """The Vobiz webhook token travels as ?k=... and the stream ref in the path; neither may reach the logs."""
+    """Link and call tokens travel as ?token=... (and webhook secrets as ?k=...); none of them may reach the logs."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.args, tuple):
@@ -49,6 +50,8 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
         sched = Scheduler(app.state.ctx)
         if settings.scheduler_enabled:
             sched.start()
+        nightly = NightlyReset(app.state.ctx)
+        nightly.start()
         for warning in settings.gemini_ladder_warnings():
             log.warning(warning)
         _maybe_seed(app.state.ctx)
@@ -59,6 +62,7 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
             yield
         finally:
             sched.stop()
+            nightly.stop()
 
     app = FastAPI(title="Har Gram Hisab", version="0.1.0", lifespan=lifespan,
                   docs_url="/api/docs" if settings.app_env != "prod" else None, openapi_url="/api/openapi.json")

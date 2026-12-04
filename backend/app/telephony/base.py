@@ -1,5 +1,5 @@
-"""The contract every telephony provider (Plivo, Vobiz) implements. Interface stub from Phase 0:
-Track A fills in the adapters; nothing else imports provider internals."""
+"""The contract every telephony provider (Plivo, and the browser phone) implements; nothing else imports
+provider internals."""
 
 from __future__ import annotations
 
@@ -16,15 +16,15 @@ class StreamEvent:
     """One normalised frame from the provider's media WebSocket."""
 
     kind: Literal["start", "media", "dtmf", "closed"]
-    call_ref: str | None = None  # the provider's call id (Vobiz CallUUID / Plivo call uuid)
-    stream_id: str | None = None  # Vobiz needs it on every command; Plivo: None
+    call_ref: str | None = None  # the provider's call id (Plivo call uuid, or the page's own id)
+    stream_id: str | None = None  # echoed on every command where the provider wants it; Plivo: None
     audio_b64: str | None = None  # media only
     sample_rate: int | None = None  # start only: inbound audio rate
     digit: str | None = None  # dtmf only: one of 0-9 * # A-D
 
 
 class TelephonyProvider(Protocol):
-    name: str  # "plivo" | "vobiz"
+    name: str  # "plivo" | "browser"
 
     # REST side
     def place_call(self, ctx, *, call_id: str, to_phone: str) -> str | None: ...  # provider call id

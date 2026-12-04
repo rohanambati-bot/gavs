@@ -38,7 +38,7 @@ export function VoiceCapture({ serverSpeech, onText, busy }: {
         recorder.current = await startRecording();
         setPhase("listening");
       } catch {
-        toast("Microphone blocked. Allow it in the browser, or type instead.", "bad");
+        toast(t("voice.blocked"), "bad");
       }
       return;
     }
@@ -48,7 +48,7 @@ export function VoiceCapture({ serverSpeech, onText, busy }: {
       stopper.current = startRecognition("hi", (text) => { last = text; setLive(text); }, (err) => {
         setPhase("idle");
         stopper.current = null;
-        if (err && err !== "no-speech" && err !== "aborted") toast(`Couldn't hear that (${err}). Try again or type it.`, "bad");
+        if (err && err !== "no-speech" && err !== "aborted") toast(t("voice.heard_err", { err }), "bad");
         if (last.trim()) onText(last.trim());
       });
     }
@@ -67,7 +67,7 @@ export function VoiceCapture({ serverSpeech, onText, busy }: {
         const res = await api<{ text: string }>("/api/voice/transcribe", { form });
         setLive(res.text);
         if (res.text) onText(res.text);
-        else toast("Didn't catch that. Try once more, close to the mic.", "info");
+        else toast(t("voice.missed"), "info");
       } catch (e) {
         if (e instanceof ApiError && e.code === "speech_unavailable") setTyping(true);
         toast(errorText(e), "bad");
@@ -98,7 +98,7 @@ export function VoiceCapture({ serverSpeech, onText, busy }: {
           )}
         </>
       ) : (
-        <p className="text-sm text-muted">Voice needs Chrome or a speech key. Type it the same way you would say it.</p>
+        <p className="text-sm text-muted">{t("voice.needs")}</p>
       )}
 
       {!typing && canSpeak ? (

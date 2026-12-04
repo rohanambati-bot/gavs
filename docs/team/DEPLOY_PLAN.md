@@ -1,5 +1,7 @@
 # DEPLOY_PLAN: a permanent public demo for judges
 
+> **Update, 4 Dec 2026: superseded by [deploy/README.md](../../deploy/README.md).** Vobiz was removed, so there are no phone webhooks. The browser phone opens a WebSocket on the page's own host, and Vercel rewrites do not carry WebSockets, so the web app and the API now run on one server behind Caddy. The AWS checks below still apply.
+
 Plan only. Nothing is deployed, no account is changed, no money is spent by writing this. Written 2 Dec 2026.
 
 ## Goal

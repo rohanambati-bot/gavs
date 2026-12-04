@@ -2,6 +2,8 @@
 
 import { ArrowRight, Mic, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { AgentDeskCard } from "@/components/owner/agent-desk";
+import { AskCard } from "@/components/owner/ask-card";
 import { DateChangeCard } from "@/components/owner/date-change";
 import { JobRow } from "@/components/owner/job-row";
 import { Button } from "@/components/ui/button";
@@ -9,7 +11,7 @@ import { Card, Empty, Money, SectionTitle, Skeleton, Weight } from "@/components
 import { fmtDate, formatRate } from "@/lib/format";
 import { useJob, useMe, useToday } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
-import type { JobCard } from "@/lib/types";
+import type { JobCard, TodayView } from "@/lib/types";
 
 function greeting(hour: number) {
   if (hour < 12) return "today.greeting_morning" as const;
@@ -24,7 +26,7 @@ export function TodayScreen() {
 
   if (error) {
     return (
-      <Empty title="Couldn't load today's book.">
+      <Empty title={t("today.load_error")}>
         <Button size="sm" variant="secondary" onClick={() => mutate()}>{t("common.retry")}</Button>
       </Empty>
     );
@@ -52,7 +54,7 @@ export function TodayScreen() {
           </span>
           <span className="flex-1">
             <span className="block text-lg font-semibold">{t("nav.new")}</span>
-            <span className="block text-sm text-white/75">{lang === "hi" ? "बोलकर या लिखकर" : "Speak it or type it"}</span>
+            <span className="block text-sm text-white/75">{t("today.new_hint")}</span>
           </span>
           <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden />
         </Link>
@@ -62,7 +64,8 @@ export function TodayScreen() {
         <Stat label={t("today.with_karigars")} value={<Weight mg={data.totals.with_karigars_mg} size="lg" />}
           sub={data.totals.with_karigars_value_paise ? <Money paise={data.totals.with_karigars_value_paise} /> : null} accent />
         <Stat label={t("today.issued_month")} value={<Weight mg={data.totals.issued_this_month_mg} size="lg" />} />
-        <Stat label={t("today.owed")} value={<Money paise={data.totals.owed_to_karigars_paise} className="text-2xl" />} />
+        <Stat label={t("today.owed")} value={<Money paise={data.totals.owed_to_karigars_paise} className="text-2xl" />}
+          sub={payDays(data.pay_days, t)} />
         <Link href="/settings" className="block">
           <Stat label={t("today.rate")} value={rate22 ? <span className="num text-2xl font-semibold">{formatRate(rate22.paise_per_g)}</span> : t("today.no_rate")}
             sub={rate22 ? `22K · ${rate22.source} · ${fmtDate(rate22.date, lang)}` : null} />
@@ -77,6 +80,9 @@ export function TodayScreen() {
           </div>
         </section>
       )}
+
+      <AgentDeskCard />
+      <AskCard />
 
       <div className="grid gap-8 lg:grid-cols-2">
         <Group title={t("today.attention")} jobs={attention} today={data.today} empty={t("today.nothing")} />
@@ -99,6 +105,19 @@ export function TodayScreen() {
         )}
       </section>
     </div>
+  );
+}
+
+/** How long karigars wait for their labour: the shop's average, and the longest wait right now. */
+function payDays(p: TodayView["pay_days"], t: ReturnType<typeof useT>["t"]) {
+  if (!p || (p.avg_days === null && p.longest_unpaid_days === null)) return null;
+  return (
+    <span className="block space-y-0.5">
+      {p.avg_days !== null && <span className="block">{t("today.pay_avg", { n: p.avg_days })}</span>}
+      {p.longest_unpaid_days !== null && p.longest_unpaid_days > 0 && (
+        <span className={`block font-semibold ${p.longest_unpaid_days >= 3 ? "text-bad" : "text-warn"}`}>{t("today.pay_late", { n: p.longest_unpaid_days })}</span>
+      )}
+    </span>
   );
 }
 

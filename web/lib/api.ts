@@ -16,16 +16,19 @@ type Options = {
   body?: unknown;
   form?: FormData;
   signal?: AbortSignal;
+  headers?: Record<string, string>;
 };
 
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
   const init: RequestInit = { method: opts.method ?? (opts.body || opts.form ? "POST" : "GET"), signal: opts.signal };
+  const headers: Record<string, string> = { ...(opts.headers ?? {}) };
   if (opts.form) {
     init.body = opts.form;
   } else if (opts.body !== undefined) {
     init.body = JSON.stringify(opts.body);
-    init.headers = { "Content-Type": "application/json" };
+    headers["Content-Type"] = "application/json";
   }
+  if (Object.keys(headers).length) init.headers = headers;
   let res: Response;
   try {
     res = await fetch(path, { ...init, credentials: "same-origin", cache: "no-store" });

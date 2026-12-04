@@ -99,13 +99,6 @@ def place_call(ctx: AppContext, *, job_id: str, purpose: str, enforce_hours: boo
         raise CallRefused("line_busy", "a call with this karigar is already in progress")
 
     transport = ctx.settings.telephony_provider
-    if transport == "vobiz":  # refuse before a call row exists: nothing to clean up, nothing counted
-        from app.telephony.vobiz import DialRefused, refuse_dial
-
-        try:
-            refuse_dial(ctx.settings, k["phone"])
-        except DialRefused as exc:
-            raise CallRefused("not_allowed", "this number is not on the dial allowlist") from exc
     call_id = new_id("call")
     token = call_token(ctx, call_id)
     with write_begin(ctx.engine) as conn:
@@ -129,12 +122,13 @@ def place_call(ctx: AppContext, *, job_id: str, purpose: str, enforce_hours: boo
     return {"call_id": call_id, "token": token, "transport": transport}
 
 
-def start_inbound(ctx: AppContext, *, from_phone: str, transport: str = "browser") -> dict[str, Any]:
+def start_inbound(ctx: AppContext, *, from_phone: str, transport: str = "browser",
+                  karigar_id: str | None = None) -> dict[str, Any]:
     """A karigar dials the line. Caller ID finds him; an unknown number hears a polite goodbye."""
     from app.services.directory import find_by_phone
 
     with ctx.engine.connect() as conn:
-        who = find_by_phone(conn, from_phone)
+        who = find_by_phone(conn, from_phone, karigar_id=karigar_id)
     if who is None or who[0] != "karigar":
         return {"call_id": None, "token": None, "unknown": True, "lines": [line("hi", "unknown_caller")]}
     k = who[1]
@@ -194,13 +188,17 @@ def _facts(ctx: AppContext, call: dict[str, Any]) -> Facts:
 
 
 def _policy(ctx: AppContext, st: dict[str, Any]):
-    """Chosen once per call and kept. CALL_BRAIN=gemini: Gemini, whose failed turns go to Lyzr, then to the script;
-    =lyzr: Lyzr, then the script; =script: the script. Language, identity and PIN are never up to the model."""
+    """Chosen once per call and kept. CALL_BRAIN=lyzr (default): Lyzr, then the script, and Gemini only when Lyzr is
+    not set up; =gemini: Gemini, whose failed turns go to Lyzr, then to the script; =script: the script.
+    Language, identity and PIN are never up to the model."""
     if not st.get("policy"):
         mode = ctx.settings.call_brain
-        if mode == "gemini" and ctx.gemini.enabled:
+        lyzr_ok, gemini_ok = ctx.lyzr.ready("call"), ctx.gemini.enabled
+        if mode == "lyzr" and lyzr_ok:
+            st["policy"] = "lyzr"
+        elif mode in ("lyzr", "gemini") and gemini_ok:
             st["policy"] = "brain"
-        elif mode in ("gemini", "lyzr") and ctx.lyzr.ready("call"):
+        elif mode == "gemini" and lyzr_ok:
             st["policy"] = "lyzr"
         else:
             st["policy"] = "scripted"
@@ -250,9 +248,10 @@ def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
     return reply
 
 
-# Every outbound call on these transports verifies the karigar's PIN before any job detail is spoken. The HTTP demo
-# phone ("browser") has no keypad, so it can never pass: it speaks nothing. Plivo has no DTMF and is not judge-facing.
-PIN_GATED = ("vobiz", "browser")
+# Every outbound call on these transports verifies the karigar's PIN before any job detail is spoken. On the browser
+# phone the language menu, name check and PIN run on the keypad screen over a WebSocket; once the PIN is right the
+# call screen continues over HTTP. Plivo has no DTMF here and is not judge-facing.
+PIN_GATED = ("browser",)
 
 
 PIN_REQUIRED = "PIN required: use the keypad helpline"

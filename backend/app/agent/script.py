@@ -104,18 +104,20 @@ NO = _rx(r"nahi|nahin|nai|na|no|nope|mushkil|galat", r"नहीं|नही|�
 MORE_TIME = _rx(r"din aur|aur din|lagenge|lagega|lag jayenge|time|der|late|samay|hafta|week|days|more days",
                 r"दिन और|और दिन|लगेंगे|लगेगा|देर|समय|हफ्ता|हफ़्ता|రోజులు|ఆలస్యం|సమయం|ದಿನ|ತಡ|ಸಮಯ")
 PROBLEM = _rx(r"problem|dikkat|dikat|pareshani|pathar|patthar|stone|stones|nag|nagina|design|toot|tut|tuta|"
-              r"kharab|broken|missing", r"दिक्कत|परेशानी|पत्थर|नग|डिज़ाइन|डिजाइन|टूट|खराब")
+              r"kharab|broken|missing",
+              r"दिक्कत|परेशानी|पत्थर|नग|डिज़ाइन|डिजाइन|टूट|खराब|సమస్య|ఇబ్బంది|రాయి|విరిగ|డిజైన్|ಸಮಸ್ಯೆ|ತೊಂದರೆ|ಕಲ್ಲು|ಮುರಿದ|ವಿನ್ಯಾಸ")
 PERSON = _rx(r"seth|seth ji|malik|maalik|owner|insaan|insan|baat karni|baat karna|baat karao|call back|callback",
-             r"सेठ|मालिक|बात करनी|बात करना|बात कराओ")
+             r"सेठ|मालिक|बात करनी|बात करना|बात कराओ|యజమాని|సేఠ్|ಮಾಲೀಕ|ಸೇಠ್")
 BYE = _rx(r"bas|bye|dhanyavaad|dhanyawad|shukriya|thanks|thank you|nothing|kuch nahi",
-          r"बस|धन्यवाद|शुक्रिया|कुछ नहीं")
+          r"बस|धन्यवाद|शुक्रिया|कुछ नहीं|ధన్యవాద|చాలు|ಧನ್ಯವಾದ|ಸಾಕು")
 DUES = _rx(r"paisa|paise|baaki|baki|kitna|payment|majoori|mazdoori|dues|owed|money",
-           r"पैसा|पैसे|बाकी|बाक़ी|कितना|मज़दूरी|मजदूरी|भुगतान")
-JOBS = _rx(r"kaam|kam|jobs?|kitne|work", r"काम|जॉब")
-GOLD = _rx(r"sona|gold", r"सोना")
-NEXT = _rx(r"tareekh|tarikh|date|kab|next|agli", r"तारीख|कब|अगली")
-NOTE = _rx(r"bol do|bol dena|keh do|kehna|bata do|batana|note|likh lo|likho|de dunga|de doonga|aa jaunga|message",
-           r"बोल दो|बोल देना|कह दो|बता दो|लिख लो|दे दूँगा|दे दूंगा|आ जाऊँगा|संदेश")
+           r"पैसा|पैसे|बाकी|बाक़ी|कितना|मज़दूरी|मजदूरी|भुगतान|డబ్బు|బాకీ|కూలి|ఎంత|ಹಣ|ಬಾಕಿ|ಕೂಲಿ|ಎಷ್ಟು")
+JOBS = _rx(r"kaam|kam|jobs?|kitne|work", r"काम|जॉब|పని|జాబ్|ಕೆಲಸ|ಜಾಬ್")
+GOLD = _rx(r"sona|gold", r"सोना|బంగార|ಚಿನ್ನ")
+NEXT = _rx(r"tareekh|tarikh|date|kab|next|agli", r"तारीख|कब|अगली|తర్వాతి|తేదీ|ఎప్పుడు|ಮುಂದಿನ|ದಿನಾಂಕ|ಯಾವಾಗ")
+NOTE = _rx(r"bol do|bol dena|keh do|kehna|bata do|batana|note|likh lo|likho|de dunga|de doonga|aa jaunga|message|"
+           r"tell",
+           r"बोल दो|बोल देना|कह दो|बता दो|लिख लो|दे दूँगा|दे दूंगा|आ जाऊँगा|संदेश|చెప్పండి|చెప్పు|ಹೇಳಿ|ತಿಳಿಸಿ")
 
 
 def line(lang: str, key: str, **kw) -> str:

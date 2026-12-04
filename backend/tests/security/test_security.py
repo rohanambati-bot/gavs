@@ -177,7 +177,7 @@ def test_demo_routes_do_not_exist_outside_demo_mode(tmp_path):
     from app.context import build_context
 
     ctx = build_context(s)
-    seed_demo(ctx)
+    seed_demo(ctx, demo_pins=False, second_shop=False)
     with TestClient(create_app(s, ctx=ctx), base_url="http://api.test") as c:
         c.post("/api/auth/login", json={"shop_id": "shop_sharma", "passcode": "2026"})
         assert c.post("/api/demo/reset").status_code == 404

@@ -52,7 +52,7 @@ export function ParchiSlip({ d, lang, compact }: { d: SlipData; lang: Lang; comp
         <header className="flex items-start justify-between gap-3 border-b border-dashed border-line-strong pb-4">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gold">{s.parchi}</p>
-            <h3 className="mt-1 truncate font-display text-[22px] font-semibold leading-tight">{d.shopName}</h3>
+            <h2 className="mt-1 truncate font-display text-[22px] font-semibold leading-tight">{d.shopName}</h2>
             <p className="mt-0.5 text-sm text-muted">{s.karigar}: <span className="font-semibold text-ink-soft">{d.karigarName}</span></p>
           </div>
           <div className="text-right">

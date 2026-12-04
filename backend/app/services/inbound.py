@@ -63,9 +63,10 @@ def _pop_state(ctx: AppContext, karigar_id: str) -> dict | None:
 
 
 def handle_inbound(ctx: AppContext, msg: InboundMessage, *, audio: tuple[bytes, str] | None = None,
-                   audio_id: str | None = None) -> dict[str, Any]:
+                   audio_id: str | None = None, karigar_id: str | None = None) -> dict[str, Any]:
+    button = BUTTON_RE.match(msg.button_id or "")
     with write_begin(ctx.engine) as conn:
-        who = find_by_phone(conn, msg.from_phone)
+        who = find_by_phone(conn, msg.from_phone, karigar_id=karigar_id, job_id=button.group(2) if button else None)
         if who is None:
             log.info("whatsapp from unknown number ignored")
             return {"result": "unknown_sender"}

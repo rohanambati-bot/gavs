@@ -1,5 +1,7 @@
 # HANDOFF: Vobiz telephony, keypad helpline, language choice (branch `sai/vobiz-helpline`)
 
+> **Update, 4 Dec 2026 (branch `rohan/lyzr-calls-ui-p1`): Vobiz has been removed.** Every call now runs on the browser demo phone: the keypad part (language, "am I speaking with", PIN) runs over the same Bridge and helpline state machine, then hands the call to the agent (Lyzr first, Gemini, then the script) on the call screen. The Vobiz provider, routes, signature checks, dial allowlist and their tests are gone; Plivo remains, untested live. Everything below about Vobiz is history.
+
 ## 1. What exists (plain words)
 - **Keypad helpline:** a karigar on a basic phone calls, picks a language, confirms who he is, types a PIN, then hears jobs (1) or dues (2), marks a job ready (3), confirms a parchi (4), or talks to the AI (9). PIN and setup code are never spoken, logged, evented or sent to any AI. 3 wrong tries lock only the helpline for 15 min.
 - **Language at the start of every call (helpline and outbound agent):** greeting in the shop's default language, then four options, each in its own language (English 1, Hindi 2, Telugu 3, Kannada 4). A key or the spoken language name picks one (spoken name is the only thing listened to before sign-in). No answer in 8 s: repeat once, then his saved language. The choice is saved on the karigar; next call the menu is skipped and "press 9 to change language" is said once. Then: "Am I speaking with <name>?" (1 yes, 2 no), then PIN, then jobs.

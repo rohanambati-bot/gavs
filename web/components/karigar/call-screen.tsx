@@ -9,13 +9,39 @@ import type { CallTurns } from "@/lib/types";
 
 type Line = { role: "agent" | "karigar"; text: string };
 
-const QUICK: Record<string, string[]> = {
-  due_tomorrow: ["हाँ जी", "दो दिन और लगेंगे", "हाँ सही है", "एक दिक्कत है", "सेठ जी से बात करनी है"],
-  overdue: ["हाँ जी", "तीन दिन और", "हाँ सही है", "सेठ जी से बात करनी है"],
-  unconfirmed: ["हाँ जी", "हाँ मिल गया, सही है", "नहीं, वज़न कम है"],
-  manual: ["हाँ जी", "हाँ हो जाएगा", "दो दिन और लगेंगे", "हाँ सही है"],
-  inbound: ["मेरा कितना पैसा बाकी है?", "मेरे पास कितना सोना है?", "अगली तारीख कब है?", "सेठ जी को बोल दो कल आ जाऊँगा", "बस, धन्यवाद"],
+/** Tap-to-say replies in the language he chose on the call. Each uses words the backup script also understands. */
+const QUICK: Record<string, Record<string, string[]>> = {
+  hi: {
+    due_tomorrow: ["हाँ जी", "दो दिन और लगेंगे", "हाँ सही है", "एक दिक्कत है", "सेठ जी से बात करनी है"],
+    overdue: ["हाँ जी", "तीन दिन और", "हाँ सही है", "सेठ जी से बात करनी है"],
+    unconfirmed: ["हाँ जी", "हाँ मिल गया, सही है", "नहीं, वज़न कम है"],
+    manual: ["हाँ जी", "हाँ हो जाएगा", "दो दिन और लगेंगे", "हाँ सही है"],
+    inbound: ["मेरा कितना पैसा बाकी है?", "मेरे पास कितना सोना है?", "अगली तारीख कब है?", "सेठ जी को बोल दो कल आ जाऊँगा", "बस, धन्यवाद"],
+  },
+  en: {
+    due_tomorrow: ["Yes, speaking", "Two more days", "Yes, that's right", "There's a problem with a stone", "I want the owner to call back"],
+    overdue: ["Yes", "Three more days", "Yes, that's right", "I want the owner to call back"],
+    unconfirmed: ["Yes", "Yes, I got it, it's right", "No, the weight is short"],
+    manual: ["Yes", "Yes, it will be ready", "Two more days", "Yes, that's right"],
+    inbound: ["How much money is owed to me?", "How much gold do I have?", "When is my next date?", "Tell the owner I'll come tomorrow", "That's all, thanks"],
+  },
+  kn: {
+    due_tomorrow: ["ಹೌದು", "ಇನ್ನೂ ಎರಡು ದಿನ ಬೇಕು", "ಹೌದು ಸರಿ", "ಒಂದು ಕಲ್ಲು ಕಡಿಮೆ ಇದೆ", "ಮಾಲೀಕರ ಜೊತೆ ಮಾತಾಡಬೇಕು"],
+    overdue: ["ಹೌದು", "ಇನ್ನೂ ಮೂರು ದಿನ", "ಹೌದು ಸರಿ", "ಮಾಲೀಕರ ಜೊತೆ ಮಾತಾಡಬೇಕು"],
+    unconfirmed: ["ಹೌದು", "ಹೌದು ಸಿಕ್ಕಿದೆ, ಸರಿ ಇದೆ", "ಇಲ್ಲ, ತೂಕ ಕಡಿಮೆ ಇದೆ"],
+    manual: ["ಹೌದು", "ಹೌದು ಸಿದ್ಧವಾಗುತ್ತದೆ", "ಇನ್ನೂ ಎರಡು ದಿನ ಬೇಕು", "ಹೌದು ಸರಿ"],
+    inbound: ["ನನಗೆ ಎಷ್ಟು ಹಣ ಬಾಕಿ ಇದೆ?", "ನನ್ನ ಬಳಿ ಎಷ್ಟು ಚಿನ್ನ ಇದೆ?", "ಮುಂದಿನ ದಿನಾಂಕ ಯಾವಾಗ?", "ಸಾಕು, ಧನ್ಯವಾದ"],
+  },
+  te: {
+    due_tomorrow: ["అవును", "ఇంకా రెండు రోజులు కావాలి", "అవును సరైనదే", "ఒక రాయి తక్కువగా ఉంది", "యజమానితో మాట్లాడాలి"],
+    overdue: ["అవును", "ఇంకా మూడు రోజులు", "అవును సరైనదే", "యజమానితో మాట్లాడాలి"],
+    unconfirmed: ["అవును", "అవును అందింది, సరైనదే", "లేదు, బరువు తక్కువగా ఉంది"],
+    manual: ["అవును", "అవును సిద్ధం అవుతుంది", "ఇంకా రెండు రోజులు కావాలి", "అవును సరైనదే"],
+    inbound: ["నాకు ఎంత డబ్బు బాకీ ఉంది?", "నా దగ్గర ఎంత బంగారం ఉంది?", "తర్వాతి తేదీ ఎప్పుడు?", "చాలు, ధన్యవాదాలు"],
+  },
 };
+
+const PLACEHOLDER: Record<string, string> = { hi: "कुछ कहिए…", en: "Say something…", kn: "ಏನಾದರೂ ಹೇಳಿ…", te: "ఏదైనా చెప్పండి…" };
 
 /**
  * One agent call in the browser (the demo "phone line"). The agent's lines are spoken with
@@ -164,7 +190,7 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
         </p>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 pb-3" lang="hi">
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 pb-3" lang={lang}>
         {lines.map((l, i) => (
           <div key={i} className={`flex ${l.role === "agent" ? "justify-start" : "justify-end"}`}>
             <p className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-[15px] leading-snug ${l.role === "agent" ? "rounded-bl-md bg-white/10" : "rounded-br-md bg-[#2f6b4c]"}`}>{l.text}</p>
@@ -177,8 +203,8 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
 
       {!ended && (
         <div className="space-y-3 border-t border-white/10 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" lang="hi">
-            {(QUICK[purpose] ?? QUICK.manual).map((qr) => (
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" lang={lang}>
+            {((QUICK[lang] ?? QUICK.hi)[purpose] ?? (QUICK[lang] ?? QUICK.hi).manual).map((qr) => (
               <button key={qr} type="button" disabled={thinking} onClick={() => reply(qr)}
                 className="shrink-0 rounded-full border border-white/20 bg-white/5 px-3.5 py-2 text-sm font-medium hover:bg-white/15 disabled:opacity-40">
                 {qr}
@@ -186,7 +212,7 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
             ))}
           </div>
           <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); reply(typed); }}>
-            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="कुछ कहिए…" aria-label="Type a reply"
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={PLACEHOLDER[lang] ?? PLACEHOLDER.hi} aria-label="Type a reply"
               className="h-11 min-w-0 flex-1 rounded-full border border-white/15 bg-white/10 px-4 text-[16px] text-white placeholder:text-white/40 focus:border-[#e9c46a] focus:outline-none" />
             <button type="submit" aria-label="Send" disabled={!typed.trim() || thinking} className="flex size-11 items-center justify-center rounded-full bg-white/15 disabled:opacity-40">
               <Send className="size-5" aria-hidden />

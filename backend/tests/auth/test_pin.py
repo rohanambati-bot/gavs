@@ -58,7 +58,7 @@ def test_pepper_missing_blocks_hashing(tmp_path, ramesh):
     from app.seed import seed_demo
 
     ctx = build_context(make_settings(tmp_path))  # no pepper
-    seed_demo(ctx)
+    seed_demo(ctx, demo_pins=False, second_shop=False)
     with pytest.raises(pin.PepperMissing) as exc:
         pin.set_pin(ctx, ramesh, PIN, call_ref=CALL)
     assert "test-pepper" not in str(exc.value)

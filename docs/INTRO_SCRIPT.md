@@ -1,6 +1,6 @@
 # Intro videos: Quick intro (40 s) and Full story (128 s), four languages
 
-Status: **scripts only. Nothing rendered, no Sarvam characters spent.** Waiting for your review. Kannada, Telugu and Hindi are machine-made spoken-register drafts (the Kannada fixes you sent are applied); a native speaker must confirm them (`REVIEW_TRANSLATIONS.md`).
+Status: **scripts only. Nothing rendered, no Sarvam characters spent.** Waiting for your review. Kannada, Telugu and Hindi are machine-made spoken-register drafts (the Kannada fixes you sent are applied); a native speaker must confirm them (`docs/team/REVIEW_TRANSLATIONS.md`).
 
 Marks: `[p]` = a pause (a silent gap between clips, 0.6 s, 1.0 s after the last line of a beat); **bold** = emphasis (that phrase is its own short clip, slightly slower and louder). Subtitles on screen are the same text without the marks.
 
@@ -9,7 +9,7 @@ Marks: `[p]` = a pause (a silent gap between clips, 0.6 s, 1.0 s after the last 
 - Karigar word: the app's own **ಕಾರಿಗರ್ / కారీగర్** everywhere; first mention in each video adds "gold worker" (ಚಿನ್ನದ ಕೆಲಸಗಾರ / బంగారు పనివారు). ಅಕ್ಕಸಾಲಿಗ and కంసాలి are gone (they are also community names).
 - ₹61.5 lakh: 500 g/month (Mumbai karigar association) x ₹12,313/g (22K, IBJA, 17 Nov 2026), caption "Example: 500 g/month at the 17 Nov 2026 rate".
 - "Nearly four times his monthly pay": ₹61,565 / ₹16,000 = 3.8, caption "Source: World Gold Council (₹15,000-16,000 a month)".
-- Tamper-evident: plain meaning ("a record nobody can quietly change"), not "chain" words. Flagged in `REVIEW_TRANSLATIONS.md`.
+- Tamper-evident: plain meaning ("a record nobody can quietly change"), not "chain" words. Flagged in `docs/team/REVIEW_TRANSLATIONS.md`.
 - "No new app for the karigar" replaces the removed line (not yet placed in a beat; tell me where, default: the last line of Full beat 5).
 
 ## Earlier notes (kept for the record)

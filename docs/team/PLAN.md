@@ -1,5 +1,7 @@
 # PLAN: Vobiz telephony + keypad helpline
 
+> **Note, 4 Dec 2026:** Vobiz has since been removed; calls run on the browser demo phone with Lyzr as the agent. See [HANDOFF.md](HANDOFF.md) and [deploy/README.md](../../deploy/README.md).
+
 Branch `sai/vobiz-helpline`, based on `main` at `39308c0`. Phase 0 output: no code written yet.
 Date of plan: 2026-12-02. Deadline: 13 Dec (11 days).
 

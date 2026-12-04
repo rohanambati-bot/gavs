@@ -13,7 +13,7 @@ test("issue → judge confirms → agent call → return → loss → two approv
   // 1. The owner speaks (here: types) the job in Hinglish; the form fills itself.
   await owner.goto("/jobs/new");
   await owner.getByRole("button", { name: "Or type it" }).click();
-  await owner.getByRole("textbox", { name: "Or type it" }).fill("Ramesh ko 62.4 gram 22 carat diya, 8% wastage, 5 tareekh tak");
+  await owner.getByRole("textbox", { name: "Or type it" }).fill("Ramesh ko 62.4 gram 22 carat haar diya, 8% wastage, 5 tareekh tak");
   await owner.getByRole("button", { name: "Fill the form" }).click();
   await expect(owner.locator("#weight")).toHaveValue("62.4");
   await expect(owner.locator("#karigar")).toHaveValue("kar_ramesh0014");
@@ -44,10 +44,26 @@ test("issue → judge confirms → agent call → return → loss → two approv
   const jump = await owner.request.post("/api/demo/jump", { data: { days_before_due: 1 } });
   expect(jump.ok()).toBeTruthy();
   await judge.getByRole("button", { name: "Answer" }).click();
-  // The agent says nothing about the job on this page: it has no keypad, so the PIN step cannot pass here.
-  await expect(judge.getByText("PIN required: use the keypad helpline")).toBeVisible();
-  await expect(judge.getByText(/62\.4 ग्राम/)).toHaveCount(0);
-  // (The agent's date proposal runs on a real call or the keypad helpline: language, name, PIN, then the job.)
+  // Like a real call: the language menu, his name, then his PIN on the keypad. Nothing about the job before that.
+  const keypadLine = (key: string) => judge.locator(`[data-testid=keypad-lines] [data-key="${key}"]`).first();
+  const press = async (digits: string) => {
+    for (const d of digits) await judge.getByRole("button", { name: `Key ${d}`, exact: true }).click();
+  };
+  await expect(keypadLine("lang_option")).toBeVisible();
+  await expect(judge.locator("[data-testid=keypad-lines]").getByText(/62\.4/)).toHaveCount(0);
+  await press("2"); // Hindi
+  await expect(keypadLine("confirm_identity")).toBeVisible();
+  await press("1"); // yes, that is me
+  await expect(keypadLine("enter_pin")).toBeVisible();
+  await expect(judge.getByText("2468", { exact: false })).toBeVisible(); // the demo PIN hint
+  await press("2468#");
+  // The PIN was right: the call screen takes over and only now the agent speaks about the job.
+  await expect(judge.getByText(/62\.4 ग्राम/)).toBeVisible();
+  await judge.getByRole("button", { name: "दो दिन और लगेंगे" }).click();
+  await expect(judge.getByText(/नई तारीख/)).toBeVisible(); // the date is read back before it is saved
+  await judge.getByRole("button", { name: "हाँ सही है" }).click();
+  // The owner's job page shows the request while the call is still on.
+  await expect(owner.getByText("asks to move the date")).toBeVisible();
 
   // 4. Return from the scale; the loss card shows the slide 6 numbers.
   await owner.goto(`${jobUrl}/return`);

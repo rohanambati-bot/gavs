@@ -60,6 +60,7 @@ export function CheckScreen() {
     <div className="min-h-dvh pb-16" lang={lang}>
       <PublicHeader title={w.title} sub="Har Gram Hisab" />
       <main className="mx-auto max-w-xl space-y-5 px-4 pt-6">
+        <h1 className="sr-only">{w.title}</h1>
         <p className="text-muted">{w.sub}</p>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); check(); }}>
           <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 9))} placeholder="7F3A-91C2"

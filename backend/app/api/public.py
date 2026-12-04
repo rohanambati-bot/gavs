@@ -134,8 +134,28 @@ def portal_get(token: str, ctx: AppContext = Depends(get_ctx)):
                         for s in states), key=lambda c: c["job_no"], reverse=True),
         "dues": dues,
         "shares": records.list_shares(ctx, k["id"]),
+        "other_shops": _other_shops(ctx, k, today),
         "demo": ctx.settings.demo_mode,
     }
+
+
+def _other_shops(ctx: AppContext, k: dict, today) -> list[dict]:
+    """His work with other jewellers, on his own page only (each shop still sees just its own jobs)."""
+    from app.services.links import parchi_token
+
+    out = []
+    with ctx.engine.connect() as conn:
+        for other in directory.linked_karigars(conn, k):
+            shop = directory.get_shop(conn, other["shop_id"])
+            states = [r.state for r in conn.execute(select(jobs.c.state).where(jobs.c.karigar_id == other["id"]))]
+            out.append({
+                "shop": {"name": shop["name"], "name_local": shop["name_local"]},
+                "jobs": sorted(({**views.job_card(s, other, today), "parchi_token": parchi_token(ctx.settings,
+                                                                                               s["job_id"])}
+                                for s in states), key=lambda c: c["job_no"], reverse=True),
+                "dues": views.karigar_dues(conn, other["id"]),
+            })
+    return out
 
 
 @router.post("/k/{token}/record-share", status_code=201, dependencies=PUBLIC_LIMIT)
@@ -155,7 +175,7 @@ def portal_unshare(token: str, ctx: AppContext = Depends(get_ctx)):
 def portal_call_line(token: str, ctx: AppContext = Depends(get_ctx)):
     """The karigar 'dials' the shop's ledger line from his phone page (browser transport)."""
     k = _karigar(ctx, token)
-    started = agent_calls.start_inbound(ctx, from_phone=k["phone"], transport="browser")
+    started = agent_calls.start_inbound(ctx, from_phone=k["phone"], transport="browser", karigar_id=k["id"])
     return started
 
 
@@ -180,6 +200,37 @@ def record_get(token: str, ctx: AppContext = Depends(get_ctx)):
     if karigar_id is None:
         raise ApiError(404, "no_record", "this link has expired or was switched off")
     return records.work_record(ctx, karigar_id)
+
+
+# --------------------------------------------------------------- refiner's report
+
+
+@router.get("/f/{token}", dependencies=PUBLIC_LIMIT)
+def refiner_get(token: str, ctx: AppContext = Depends(get_ctx)):
+    from app.services import refiner
+
+    try:
+        return refiner.public_view(ctx, token)
+    except refiner.RefinerError as exc:
+        raise ApiError(exc.status, exc.code, exc.message) from exc
+
+
+@router.post("/f/{token}", dependencies=PUBLIC_LIMIT)
+async def refiner_post(token: str, fine_g: str = Form(...), note: str = Form(""),
+                       photo: UploadFile | None = File(None), ctx: AppContext = Depends(get_ctx)):
+    from app.integrations.storage import UploadRejected
+    from app.services import refiner
+
+    data = None
+    if photo is not None:
+        raw = await photo.read(ctx.settings.max_upload_bytes + 1)
+        data = (raw, photo.content_type or "") if raw else None
+    try:
+        return refiner.submit(ctx, token, fine_g=fine_g, note=note, photo=data)
+    except refiner.RefinerError as exc:
+        raise ApiError(exc.status, exc.code, exc.message) from exc
+    except UploadRejected as exc:
+        raise ApiError(415, "bad_upload", str(exc)) from exc
 
 
 @router.get("/check/{code}", dependencies=[Depends(limit("check", 20))])

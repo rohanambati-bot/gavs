@@ -72,7 +72,7 @@ export const TE: Record<string, string> = {
   "job.new.listening": "వింటోంది… ఆపడానికి నొక్కండి",
   "job.new.thinking": "మీరు చెప్పింది చదువుతోంది…",
   "job.new.type_instead": "లేదా టైప్ చేయండి",
-  "job.new.example": "Ramesh ko 62.4 gram 22 carat diya, 8% wastage, 5 tareekh tak",
+  "job.new.example": "Ramesh ko 62.4 gram 22 carat haar diya, 8% wastage, 5 tareekh tak",
   "job.new.heard": "విన్నది",
   "job.new.fill": "ఫారం నింపండి",
   "job.new.karigar": "కారీగర్",

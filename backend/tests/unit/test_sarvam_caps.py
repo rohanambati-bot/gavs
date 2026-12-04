@@ -78,7 +78,7 @@ def test_past_a_cap_the_prompt_comes_from_the_cache_then_gives_up_so_the_caller_
 
 
 def test_a_demo_reset_does_not_refill_the_budget(capped):
-    seed_demo(capped)
+    seed_demo(capped, demo_pins=False, second_shop=False)
     capped.sarvam.synthesize("a" * 30)
     wipe(capped)
     assert capped.sarvam.meter.used() == (30, 30)

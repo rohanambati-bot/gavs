@@ -3,6 +3,7 @@
 import { Bot, PhoneIncoming, PhoneOutgoing } from "lucide-react";
 import { fmtDateTime, fmtTime } from "@/lib/format";
 import type { Lang } from "@/lib/format";
+import { type Key, translate } from "@/lib/i18n";
 import type { CallRecord } from "@/lib/types";
 
 const OUTCOME_TONE: Record<string, string> = {
@@ -13,7 +14,12 @@ const OUTCOME_TONE: Record<string, string> = {
   no_answer: "bg-ink/5 text-muted",
 };
 
+const PURPOSES = ["due_tomorrow", "overdue", "unconfirmed", "manual", "inbound"];
+const OUTCOMES = ["on_track", "new_date_proposed", "problem_reported", "callback_requested", "no_answer", "failed", "completed"];
+
 export function CallTranscript({ call, lang }: { call: CallRecord; lang: Lang }) {
+  const t = (k: Key, vars?: Record<string, string | number>) => translate(lang, k, vars);
+  const purpose = PURPOSES.includes(call.purpose) ? t(`calls.p.${call.purpose}` as Key) : call.purpose.replaceAll("_", " ");
   const outcome = call.outcome?.outcome ?? (call.status === "no_answer" ? "no_answer" : null);
   const Dir = call.direction === "inbound" ? PhoneIncoming : PhoneOutgoing;
   return (
@@ -22,20 +28,20 @@ export function CallTranscript({ call, lang }: { call: CallRecord; lang: Lang })
         <span className="flex size-9 items-center justify-center rounded-full bg-info-soft text-info"><Dir className="size-4" aria-hidden /></span>
         <div className="min-w-0 flex-1">
           <p className="font-semibold">
-            {call.direction === "inbound" ? "He called the line" : `Agent call · ${call.purpose.replaceAll("_", " ")}`}
+            {call.direction === "inbound" ? t("calls.inbound") : t("calls.agent", { purpose })}
           </p>
-          <p className="text-xs text-muted">{fmtDateTime(call.created_at, lang)} · {call.transport === "plivo" ? "phone" : "browser phone"}</p>
+          <p className="text-xs text-muted">{fmtDateTime(call.created_at, lang)} · {call.transport === "plivo" ? t("calls.via_phone") : t("calls.via_browser")}</p>
         </div>
         {call.status === "ringing" || call.status === "in_progress" ? (
-          <span className="rounded-full bg-ok px-2.5 py-1 text-xs font-bold text-white animate-pulse-soft">{call.status === "ringing" ? "Ringing" : "On call"}</span>
+          <span className="rounded-full bg-ok px-2.5 py-1 text-xs font-bold text-white animate-pulse-soft">{call.status === "ringing" ? t("calls.ringing") : t("calls.on_call")}</span>
         ) : outcome ? (
-          <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${OUTCOME_TONE[outcome] ?? "bg-ink/5"}`}>{outcome.replaceAll("_", " ")}</span>
+          <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${OUTCOME_TONE[outcome] ?? "bg-ink/5"}`}>{OUTCOMES.includes(outcome) ? t(`outcome.${outcome}` as Key) : outcome.replaceAll("_", " ")}</span>
         ) : null}
       </summary>
       <div className="space-y-2 border-t border-line px-4 py-3">
         {call.summary && <p className="rounded-lg bg-paper-deep/60 px-3 py-2 text-sm text-ink-soft">{call.summary}</p>}
-        {call.transcript.length === 0 && <p className="text-sm text-faint">No words exchanged.</p>}
-        <ul className="space-y-2" lang="hi">
+        {call.transcript.length === 0 && <p className="text-sm text-muted">{t("calls.no_words")}</p>}
+        <ul className="space-y-2">
           {call.transcript.map((t, i) => (
             <li key={i} className={`flex ${t.role === "agent" ? "justify-start" : "justify-end"}`}>
               <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-[15px] ${t.role === "agent" ? "rounded-bl-md bg-info-soft text-ink" : "rounded-br-md bg-ok-soft text-ink"}`}>

@@ -35,7 +35,7 @@ def fast_idle(monkeypatch):
 @pytest.fixture
 def tctx(tmp_path):
     ctx = build_context(make_settings(tmp_path, pin_pepper="test-pepper-0123456789abcdef", call_brain="script"))
-    seed_demo(ctx)
+    seed_demo(ctx, demo_pins=False, second_shop=False)
     pin.set_pin(ctx, RAMESH, PIN, call_ref="setup")
     ctx.put_setting(f"lang_chosen:{RAMESH}", True)  # he chose a language before: no menu
     job = cmd.issue_job(ctx, shop_id=DEMO_SHOP_ID, **demo_job_defaults(ctx.clock.today()))

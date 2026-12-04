@@ -1,0 +1,19 @@
+[Unit]
+Description=Har Gram Hisab web app (Next.js)
+After=network-online.target hgh-backend.service
+Wants=network-online.target
+
+[Service]
+User=hgh
+Group=hgh
+WorkingDirectory=/opt/hgh/app/web
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /opt/hgh/app/web/node_modules/next/dist/bin/next start -p 3000 -H 127.0.0.1
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
