@@ -301,3 +301,22 @@ def test_the_parchi_carries_a_rule_55_challan_and_itc04_lists_gold_out_and_back(
     assert owner.get("/api/reports/itc04?fy=2026&half=3").status_code == 400
     assert owner.put("/api/shop/settings", json={"gstin": ""}).status_code == 200
     assert owner.get("/api/auth/me").json()["gstin"] is None
+
+
+def test_itc04_counts_a_job_s_losses_once_after_a_refiner_recheck(owner, demo_job, app_ctx):
+    """Caught live on 4 Dec: a refiner's report re-ran the loss check and the draft listed the losses twice."""
+    import csv
+
+    from app.services.gst import fy_of
+
+    jid = demo_job["id"]
+    owner.post(f"/api/jobs/{jid}/returns", json={"piece_g": "52.310", "scrap_g": "2.940", "dust_g": "0.538",
+                                                 "final": True})
+    made = owner.post(f"/api/jobs/{jid}/refiner").json()
+    owner.post(f"/api/f/{made['url'].rsplit('/', 1)[1]}", data={"fine_g": "0.410"})
+    owner.post(f"/api/jobs/{jid}/refiner/{made['id']}/apply")
+    ch = owner.get(f"/api/jobs/{jid}").json()["challan"]["no"]
+    text = owner.get(f"/api/reports/itc04?fy={fy_of(app_ctx.clock.today())[0]}").text
+    losses = [x["losses_g"] for x in csv.DictReader(text.splitlines()[1:])
+              if x["original_challan_no"] == ch and x["losses_g"]]
+    assert losses == ["6.139"]

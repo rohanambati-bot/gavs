@@ -69,6 +69,10 @@ export function KarigarHome() {
   const shop = lang === "hi" && data.shop.name_local ? data.shop.name_local : data.shop.name;
   const name = lang === "hi" && data.karigar.name_local ? data.karigar.name_local.split(" ")[0] : data.karigar.name;
   const active = data.shares.filter((s) => s.active).length;
+  // His totals cover every jeweller he works for, not only the shop whose link this is.
+  const others = data.other_shops ?? [];
+  const owedAll = data.dues.total_paise + others.reduce((n, o) => n + o.dues.total_paise, 0);
+  const goldAll = data.dues.gold_held_mg + others.reduce((n, o) => n + o.dues.gold_held_mg, 0);
 
   async function share() {
     setBusy("share");
@@ -100,8 +104,8 @@ export function KarigarHome() {
         {problem && <p role="alert" className="rounded-xl bg-bad-soft px-3 py-2 text-sm text-bad">{problem}</p>}
 
         <div className="grid grid-cols-2 gap-3">
-          <Card className="p-4"><p className="text-sm text-muted">{w.owed}</p><Money paise={data.dues.total_paise} className={`text-3xl ${data.dues.total_paise > 0 ? "text-bahi" : "text-muted"}`} /></Card>
-          <Card className="p-4"><p className="text-sm text-muted">{w.holds}</p><Weight mg={data.dues.gold_held_mg} size="lg" /></Card>
+          <Card className="p-4"><p className="text-sm text-muted">{w.owed}</p><Money paise={owedAll} className={`text-3xl ${owedAll > 0 ? "text-bahi" : "text-muted"}`} /></Card>
+          <Card className="p-4"><p className="text-sm text-muted">{w.holds}</p><Weight mg={goldAll} size="lg" /></Card>
         </div>
 
         {data.karigar.calls_consent && (

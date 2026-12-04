@@ -16,6 +16,7 @@ from sqlalchemy import select
 from app.context import AppContext
 from app.db import jobs, karigars
 from app.domain.units import format_mg, format_paise
+from app.i18n import fmt_date
 from app.services import desk, views
 
 # Checked in this order: "who loses the most gold over wastage" is about wastage, "how long do they wait for pay"
@@ -171,7 +172,8 @@ def ask(ctx: AppContext, shop_id: str, question: str, lang: str = "en") -> dict[
         soon = sorted((c for c in cards if c["status"] in ("issued", "confirmed", "disputed")
                        and today.isoformat() <= c["due_date"] <= end), key=lambda c: c["due_date"])
         rows = [{"label": names.get(c["karigar"]["id"], c["karigar"]["name"]),
-                 "value": t["due_row"].format(no=c["job_no"], date=c["due_date"]), "job_id": c["id"]} for c in soon]
+                 "value": t["due_row"].format(no=c["job_no"], date=fmt_date(c["due_date"], lang)), "job_id": c["id"]}
+                for c in soon]
         answer = t["due"].format(n=len(soon)) if soon else t["due_none"]
     elif intent == "pay":
         p = desk.pay_days(ctx, shop_id)

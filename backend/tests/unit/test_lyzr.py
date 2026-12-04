@@ -504,3 +504,30 @@ def test_demo_karigars_get_the_tour_pin_when_the_demo_is_seeded(tmp_path):
     seed_demo(ctx)
     assert pin.pin_state(ctx, RAMESH) == "set"
     assert pin.check_pin(ctx, RAMESH, DEMO_PIN, call_ref="t") == "ok"
+
+
+def test_a_lyzr_reply_in_another_language_is_never_spoken():
+    """Caught live on 4 Dec: Lyzr said a Hindi goodbye on a Kannada call. The script's line is used instead."""
+    from app.agent.policy import _speaks
+
+    assert not _speaks("धन्यवाद! आपका काम समय पर तैयार है।", "kn")
+    assert not _speaks("Thank you, see you", "te")
+    assert _speaks("ಧನ್ಯವಾದ Ramesh, 62.4 ಗ್ರಾಂ", "kn") and _speaks("Thank you Ramesh", "en")
+
+
+def test_call_now_opens_with_what_is_true_of_the_job():
+    """Caught live on 4 Dec: "Call now" on a job two days late opened with "it is due tomorrow"."""
+    from datetime import date
+
+    from app.agent import script as S
+    from app.agent.calls import _manual_purpose
+
+    today = date(2026, 12, 4)
+    job = {"status": "confirmed", "due_date": "2026-12-02"}
+    assert _manual_purpose(job, today) == "overdue"
+    assert _manual_purpose({**job, "due_date": "2026-12-05"}, today) == "due_tomorrow"
+    assert _manual_purpose({**job, "due_date": "2026-12-16"}, today) == "due_later"
+    assert _manual_purpose({**job, "status": "issued"}, today) == "unconfirmed"
+    for lang in ("hi", "en", "kn", "te"):
+        line = S.line(lang, "state_due_on", item="x", weight="1", due="16")
+        assert "16" in line and "{" not in line

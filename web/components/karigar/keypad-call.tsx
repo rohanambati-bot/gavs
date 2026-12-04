@@ -125,13 +125,18 @@ export function KeypadCall({ token, caller, onEnded, call, onAi }: {
     };
   }
 
-  // Answering the agent's call opens the line straight away (no dialling).
+  // Answering the agent's call opens the line straight away (no dialling). The dial waits one tick: React's
+  // development mode mounts a screen twice, and a socket opened on the first mount would be closed by the
+  // unmount in between, which hangs up the call before the karigar can press a key.
   useEffect(() => {
     if (!call || autoDialled.current) return;
-    autoDialled.current = true;
-    dial();
+    const t = window.setTimeout(() => {
+      autoDialled.current = true;
+      dial();
+    }, 0);
+    return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [call]);
+  }, [call?.id]);
 
   function press(key: string) {
     if (state !== "calling" || ws.current?.readyState !== WebSocket.OPEN) return;

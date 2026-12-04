@@ -77,11 +77,12 @@ def jump(body: JumpIn, shop_id: str = Depends(owner_shop), ctx: AppContext = Dep
     due = date.fromisoformat(job["state"]["due_date"])
     target = datetime.combine(due - timedelta(days=body.days_before_due), datetime.min.time()).replace(
         hour=body.hour, minute=30)
-    if target.replace(tzinfo=ctx.clock.tz) < ctx.clock.local_now():
-        raise ApiError(409, "past", "that moment has already passed on the demo clock")
-    _set_clock(ctx, target)
+    # Already past that moment (say, the job is due tomorrow and it is afternoon): keep the clock and ring now.
+    moved = target.replace(tzinfo=ctx.clock.tz) >= ctx.clock.local_now()
+    if moved:
+        _set_clock(ctx, target)
     result = scheduler.tick(ctx, only_job=job["id"])
-    return {"local": ctx.clock.local_now().isoformat(timespec="minutes"), "tick": result}
+    return {"local": ctx.clock.local_now().isoformat(timespec="minutes"), "tick": result, "moved": moved}
 
 
 @router.post("/clock/reset")
