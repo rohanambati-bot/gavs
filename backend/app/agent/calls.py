@@ -183,8 +183,22 @@ def _facts(ctx: AppContext, call: dict[str, Any]) -> Facts:
     if lang in ("hi", "te", "kn"):  # names are spoken in the script of the language of the call (never Latin in Hindi)
         who = script_name(ctx, k["name"], k["name_local"], lang)
         shop_name = script_name(ctx, shop["name"], shop["name_local"], lang)
-    return Facts(lang=lang, purpose="due_tomorrow" if call["purpose"] == "manual" else call["purpose"],
+    purpose = _manual_purpose(state, ctx.clock.today()) if call["purpose"] == "manual" else call["purpose"]
+    return Facts(lang=lang, purpose=purpose,
                  name=who, shop=shop_name, today=ctx.clock.today(), job=job)
+
+
+def _manual_purpose(state: dict | None, today) -> str:
+    """"Call now" from the job page: what the agent says first follows the job, not a fixed "due tomorrow".
+    Caught live on 4 Dec: a job two days late was told "it is due tomorrow"."""
+    if not state:
+        return "due_later"
+    if state["status"] == "issued":
+        return "unconfirmed"
+    due = state["due_date"]
+    if due < today.isoformat():
+        return "overdue"
+    return "due_tomorrow" if due == (today + timedelta(days=1)).isoformat() else "due_later"
 
 
 def _policy(ctx: AppContext, st: dict[str, Any]):

@@ -232,10 +232,10 @@ def keypad_call(ctx, demo_job, ramesh):
 
 def test_gemini_down_then_lyzr_answers_then_the_script_when_lyzr_fails_too(app_ctx, demo_job, ramesh):
     gemini_down(app_ctx)
-    app_ctx.lyzr = FakeLyzr([{"say": "lyzr here", "tool": None, "end": None}, LLMUnavailable("lyzr down")])
+    app_ctx.lyzr = FakeLyzr([{"say": "लिज़र यहाँ", "tool": None, "end": None}, LLMUnavailable("lyzr down")])
     cid = keypad_call(app_ctx, demo_job, ramesh)
     assert agent_calls._load(app_ctx, cid)["state"]["policy"] == "brain"
-    assert agent_calls.say(app_ctx, cid, "haan ji").lines == ["lyzr here"]  # gemini 500 -> lyzr
+    assert agent_calls.say(app_ctx, cid, "haan ji").lines == ["लिज़र यहाँ"]  # gemini 500 -> lyzr
     reply = agent_calls.say(app_ctx, cid, "do din aur lagenge")  # lyzr down -> the script
     assert reply.lines and "lyzr" not in reply.lines[0] and agent_calls._load(app_ctx, cid)["state"]["degraded"]
 

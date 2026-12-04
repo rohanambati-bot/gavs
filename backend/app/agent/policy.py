@@ -53,7 +53,7 @@ class ScriptedPolicy:
         if st.get("verified"):  # name and PIN were confirmed on the keypad: straight to the job
             st["step"] = "ask"
             key = {"due_tomorrow": "state_due_tomorrow", "overdue": "state_overdue",
-                   "unconfirmed": "state_unconfirmed"}[f.purpose]
+                   "unconfirmed": "state_unconfirmed", "due_later": "state_due_on"}[f.purpose]
             return Reply([S.line(f.lang, key, item=f.job["item"], weight=f.job["weight"], due=f.job["due_words"])])
         st["step"] = "identity"
         return Reply([S.line(f.lang, "greet", name=f.name, shop=f.shop)])
@@ -71,7 +71,7 @@ class ScriptedPolicy:
                 return Reply([S.line(f.lang, "wrong_person")], ("no_answer", "Someone else answered."))
             st["step"] = "ask"
             key = {"due_tomorrow": "state_due_tomorrow", "overdue": "state_overdue",
-                   "unconfirmed": "state_unconfirmed"}[f.purpose]
+                   "unconfirmed": "state_unconfirmed", "due_later": "state_due_on"}[f.purpose]
             return Reply([S.line(f.lang, key, item=f.job["item"], weight=f.job["weight"], due=f.job["due_words"])])
 
         if step == "ask":
@@ -281,6 +281,8 @@ conversation is done, call end_call with outcome in {outcomes}. Speak {language}
 GOALS = {
     "due_tomorrow": "the job is due tomorrow; find out if it will be ready, and if not, agree a new date to propose.",
     "overdue": "the job is past its due date; find out when it will be ready and propose that date.",
+    "due_later": "the owner called about a job due on the date given; find out if it will be ready by then, and if "
+                 "not, agree a new date to propose.",
     "unconfirmed": "the karigar has not confirmed today's parchi; check he received the gold and ask him to confirm "
                    "on WhatsApp. You cannot confirm on his behalf.",
     "inbound": "the karigar called in; answer questions about his open jobs, gold he holds, dues and next date "
@@ -384,6 +386,16 @@ TOOL_GUIDE = [{"name": d["name"], "description": d["description"],
               for d in DECLARATIONS if d["name"] != "end_call"]
 
 
+def _speaks(text: str, lang: str) -> bool:
+    """A reply in the call's own language: its script only (names may stay in Latin letters), and for Hindi,
+    Kannada and Telugu at least some of that script. Caught live: a Hindi goodbye on a Kannada call."""
+    from app.agent.brain import _SCRIPTS, script_ok  # brain imports this module
+
+    if not script_ok(text, lang):
+        return False
+    return lang not in _SCRIPTS or bool(re.search(f"[{_SCRIPTS[lang]}]", text))
+
+
 @dataclass
 class LyzrPolicy:
     """The call agent on Lyzr. Same rules as GeminiPolicy: our code runs every tool (scoped to this
@@ -455,7 +467,7 @@ class LyzrPolicy:
                     continue
                 if end:
                     outcome = end.get("outcome") if end.get("outcome") in OUTCOMES else "on_track"
-                    closing = say if say and grounded(say, corpus) else S.line(f.lang, "bye")
+                    closing = say if say and grounded(say, corpus) and _speaks(say, f.lang) else S.line(f.lang, "bye")
                     history.append({"who": "agent", "text": closing})
                     st["corpus"] = corpus
                     info("lyzr")
@@ -466,6 +478,8 @@ class LyzrPolicy:
                     raise LLMUnavailable("reply too long")
                 if not grounded(say, corpus):
                     raise LLMUnavailable("ungrounded number")
+                if not _speaks(say, f.lang):
+                    raise LLMUnavailable("wrong language or script")
                 history.append({"who": "agent", "text": say})
                 st["corpus"] = corpus
                 info("lyzr")

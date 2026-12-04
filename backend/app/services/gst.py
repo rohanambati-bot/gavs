@@ -99,6 +99,7 @@ def itc04_rows(ctx: AppContext, shop_id: str, start: date, end: date) -> list[di
                                                                   .where(karigars.c.shop_id == shop_id))}
         first: dict[str, dict] = {}  # job -> its first issue (the original challan)
         parts: dict[str, int] = {}
+        loss_row: dict[str, int] = {}  # job -> its losses row: a later check (a refiner's report) replaces it
         rows: list[dict[str, Any]] = []
         for e in evs:
             p, jid, day = e["payload"], e["job_id"], _local_day(ctx, e["created_at"])
@@ -126,12 +127,18 @@ def itc04_rows(ctx: AppContext, shop_id: str, start: date, end: date) -> list[di
                 else:
                     qty = 0
                     losses = format_mg(max((p.get("result") or {}).get("actual_loss_mg", 0), 0), unit=False)
-                rows.append({"table": "5A", "job_worker": names.get(e["karigar_id"], ""), "job_worker_gstin": "",
-                             "challan_no": "", "challan_date": "", "original_challan_no": f["no"],
-                             "original_challan_date": f["date"].isoformat(), "date_received": day.isoformat(),
-                             "description": f"{f['karat']}K gold, job work ({f['item']})", "hsn": HSN_GOLD,
-                             "uqc": UQC, "quantity_g": format_mg(qty, unit=False) if qty else "",
-                             "losses_g": losses, "taxable_value_rs": ""})
+                row = {"table": "5A", "job_worker": names.get(e["karigar_id"], ""), "job_worker_gstin": "",
+                       "challan_no": "", "challan_date": "", "original_challan_no": f["no"],
+                       "original_challan_date": f["date"].isoformat(), "date_received": day.isoformat(),
+                       "description": f"{f['karat']}K gold, job work ({f['item']})", "hsn": HSN_GOLD,
+                       "uqc": UQC, "quantity_g": format_mg(qty, unit=False) if qty else "",
+                       "losses_g": losses, "taxable_value_rs": ""}
+                if e["type"] == "loss_checked" and jid in loss_row:
+                    rows[loss_row[jid]] = row  # the loss was checked again: only the latest counts
+                else:
+                    if e["type"] == "loss_checked":
+                        loss_row[jid] = len(rows)
+                    rows.append(row)
     return rows
 
 

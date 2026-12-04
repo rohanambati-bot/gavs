@@ -117,7 +117,7 @@ export function KarigarScreen() {
             <Card className="space-y-2 p-4" data-tour="upi-id">
               <Field label={t("karigar.upi")} htmlFor="upi" hint={upiError ? undefined : t("karigar.upi_hint")} error={upiError ?? undefined}>
                 <div className="flex gap-2">
-                  <Input id="upi" value={upi ?? k.upi_id ?? ""} maxLength={80} autoComplete="off" spellCheck={false} placeholder="ramesh@okhdfc"
+                  <Input id="upi" value={upi ?? k.upi_id ?? ""} maxLength={80} autoComplete="off" spellCheck={false} placeholder="name@bank"
                     onChange={(e) => setUpi(e.target.value)} invalid={Boolean(upiError)} />
                   <Button variant="secondary" disabled={upi === null || upi === (k.upi_id ?? "")} onClick={saveUpi}>{t("common.save")}</Button>
                 </div>
