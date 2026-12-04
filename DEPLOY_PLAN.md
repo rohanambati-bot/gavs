@@ -10,7 +10,27 @@ A stable public HTTPS link for the judges (prototype due 13 Dec, finale 27 Dec),
 - **WebSocket**: Vobiz opens `wss://<PUBLIC_API_URL host>/api/telephony/vobiz/stream/<ref>` straight to the backend (URL built from `PUBLIC_API_URL`, `backend/app/telephony/vobiz.py`). It must therefore reach the backend host directly, not through Vercel.
 - Webhooks: `POST /api/telephony/vobiz/answer?k=<VOBIZ_WEBHOOK_TOKEN>` and `/hangup?k=…` on the same host.
 - Database: SQLite file (one writer) or Postgres via `DATABASE_URL`. SQLite is fine for one backend instance.
-- `APP_ENV=prod` refuses `DEMO_MODE=true`, requires a 32+ char `SECRET_KEY` and `SESSION_COOKIE_SECURE=true`. The judge demo needs demo mode (seed, reset, tamper demo), so the hosted demo runs `APP_ENV=dev` with `DEMO_MODE=true` and `SESSION_COOKIE_SECURE=true`, plus an explicit `SECRET_KEY` (otherwise a dev secret is written to a local file).
+- `APP_ENV=prod` refuses `DEMO_MODE=true`, so a judge demo (seed, reset, tamper demo) cannot run as prod. Running it as plain `APP_ENV=dev` is risky: see the next section. Proposal: a fourth profile, `APP_ENV=demo`.
+
+## Why not `APP_ENV=dev`, and the proposed `APP_ENV=demo` profile
+Checked in the code (`backend/app/config.py`, `main.py`); `APP_ENV` is only read in these places:
+| What | dev | prod | Risk on a public host |
+|---|---|---|---|
+| `/api/docs` (Swagger UI) | on (`main.py:64`) | off | Publishes every endpoint to anyone. `/api/openapi.json` stays on in prod too. |
+| `SECRET_KEY` | optional: if unset, a key file is written under `backend/data/` | required, 32+ chars | A forgotten value silently falls back to a file key; the key signs parchi links. |
+| `SESSION_COOKIE_SECURE` | not enforced | must be true | A missing setting would send the owner cookie over plain HTTP. |
+| `DEMO_MODE` | allowed | refused | The one thing the demo needs. |
+Not tied to `APP_ENV` (so dev does not loosen them): the Vobiz signature check (`VOBIZ_REQUIRE_SIGNATURE`, default true), CORS and the origin check (`CORS_ORIGINS`, `PUBLIC_WEB_URL`), debug output (no debug flag found), spend caps. Those are safe only if the env file sets them, so the profile should check them.
+
+Proposed `APP_ENV=demo` (plan only, no code written): the `prod` validator, with `DEMO_MODE=true` allowed and one extra rule set, all failing at startup:
+- `SECRET_KEY` 32+ chars, `SESSION_COOKIE_SECURE=true`, `PIN_PEPPER` set (all as prod).
+- `/api/docs` off, as prod; `openapi.json` also off in demo.
+- `VOBIZ_REQUIRE_SIGNATURE=true` and a 32+ char `VOBIZ_WEBHOOK_TOKEN` whenever `TELEPHONY_PROVIDER=vobiz`; `VOBIZ_DIAL_ALLOWLIST` non-empty then.
+- `CORS_ORIGINS` and `PUBLIC_WEB_URL` must be `https://` and not localhost.
+- Spend caps (Sarvam, Gemini, Lyzr, Vobiz) must be set, `SCHEDULER_ENABLED` explicit.
+- The demo-only routes (`/api/demo/*`) stay on; the existing `app_env == "test"` branch in `main.py:120` stays test-only.
+- Add one unit test per rule (a bad value must raise at startup). The literal in `config.py:20` and the `!= "prod"` docs check change to treat `demo` like prod.
+Until that exists, run `APP_ENV=dev` only with the env file from the Secrets section and the checks below.
 
 ## Backend options checked against the AWS docs (2 Dec 2026)
 | Option | WebSocket | Cost against credits | Verdict |

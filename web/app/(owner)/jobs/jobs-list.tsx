@@ -61,7 +61,7 @@ export function JobsScreen() {
         </div>
         <div className="relative sm:w-64">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-faint" aria-hidden />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={lang === "hi" ? "नाम या जॉब नंबर" : "Name, item or job #"}
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={{ en: "Name, item or job #", hi: "नाम या जॉब नंबर", kn: "ಹೆಸರು, ವಸ್ತು ಅಥವಾ ಕೆಲಸದ ಸಂಖ್ಯೆ", te: "పేరు, వస్తువు లేదా పని నంబర్" }[lang]}
             aria-label="Search jobs" className="h-10 pl-10" />
         </div>
       </div>

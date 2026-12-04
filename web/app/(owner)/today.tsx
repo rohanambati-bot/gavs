@@ -52,7 +52,7 @@ export function TodayScreen() {
           </span>
           <span className="flex-1">
             <span className="block text-lg font-semibold">{t("nav.new")}</span>
-            <span className="block text-sm text-white/75">{lang === "hi" ? "बोलकर या लिखकर" : "Speak it or type it"}</span>
+            <span className="block text-sm text-white/75">{{ en: "Speak it or type it", hi: "बोलकर या लिखकर", kn: "ಮಾತನಾಡಿ ಅಥವಾ ಬರೆಯಿರಿ", te: "మాట్లాడండి లేదా రాయండి" }[lang]}</span>
           </span>
           <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden />
         </Link>

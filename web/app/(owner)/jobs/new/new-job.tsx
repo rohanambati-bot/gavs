@@ -139,9 +139,9 @@ export function NewJobScreen() {
     if (!todayIso) return [];
     const next5 = (() => { let d = addDays(todayIso, 1); while (d.slice(8, 10) !== "05") d = addDays(d, 1); return d; })();
     return [
-      { label: lang === "hi" ? "5 तारीख" : "5th", value: next5 },
-      { label: lang === "hi" ? "+7 दिन" : "+7 days", value: addDays(todayIso, 7) },
-      { label: lang === "hi" ? "+15 दिन" : "+15 days", value: addDays(todayIso, 15) },
+      { label: { en: "5th", hi: "5 तारीख", kn: "5ನೇ ತಾರೀಖು", te: "5వ తేదీ" }[lang], value: next5 },
+      { label: { en: "+7 days", hi: "+7 दिन", kn: "+7 ದಿನ", te: "+7 రోజులు" }[lang], value: addDays(todayIso, 7) },
+      { label: { en: "+15 days", hi: "+15 दिन", kn: "+15 ದಿನ", te: "+15 రోజులు" }[lang], value: addDays(todayIso, 15) },
     ];
   }, [todayIso, lang]);
 
@@ -283,7 +283,7 @@ export function NewJobScreen() {
                 {issuing ? t("job.new.issuing") : t("job.new.issue")}
               </Button>
               <p className="text-center text-xs text-muted">
-                {lang === "hi" ? "कारीगर को WhatsApp पर पर्ची जाएगी, पक्का करने के बटन के साथ।" : "He gets the parchi on WhatsApp with Confirm and Something's wrong buttons."}
+                {{ en: "He gets the parchi on WhatsApp with Confirm and Something's wrong buttons.", hi: "कारीगर को WhatsApp पर पर्ची जाएगी, पक्का करने के बटन के साथ।", kn: "ಕಾರಿಗರ್‌ಗೆ WhatsApp ನಲ್ಲಿ ಪರ್ಚಿ ಹೋಗುತ್ತದೆ, ದೃಢಪಡಿಸುವ ಬಟನ್‌ಗಳೊಂದಿಗೆ.", te: "కారీగర్‌కు WhatsApp లో పర్చీ వెళ్తుంది, ధృవీకరించే బటన్లతో." }[lang]}
               </p>
             </div>
           </Card>

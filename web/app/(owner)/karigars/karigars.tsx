@@ -52,7 +52,7 @@ function KarigarCard({ k }: { k: KarigarSummary }) {
         </div>
       </div>
       <div className="flex flex-col items-end gap-2">
-        {k.calls_consent && <PhoneCall className="size-4 text-ok" aria-label={lang === "hi" ? "फ़ोन की सहमति" : "Agreed to agent calls"} />}
+        {k.calls_consent && <PhoneCall className="size-4 text-ok" aria-label={{ en: "Agreed to agent calls", hi: "फ़ोन की सहमति", kn: "ಕರೆಗಳಿಗೆ ಒಪ್ಪಿಗೆ ಇದೆ", te: "ఫోన్ కాల్స్‌కు అంగీకారం ఉంది" }[lang]} />}
         <ChevronRight className="size-5 text-faint transition group-hover:translate-x-0.5" aria-hidden />
       </div>
     </Link>

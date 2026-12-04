@@ -198,7 +198,7 @@ function OpenJobSummary({ job }: { job: JobDetail }) {
   const returns = job.state.returns;
   return (
     <Card className="p-5">
-      <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">{lang === "hi" ? "अभी उनके पास" : "With him now"}</p>
+      <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">{{ en: "With him now", hi: "अभी उनके पास", kn: "ಈಗ ಅವರ ಬಳಿ", te: "ఇప్పుడు వారి దగ్గర" }[lang]}</p>
       <p className="mt-2 num font-display text-4xl font-semibold">{(job.gold_held_mg / 1000).toFixed(3)} <span className="text-lg text-muted">g</span></p>
       {returns.length > 0 && <p className="mt-2 text-sm text-muted">{returns.length} partial return{returns.length > 1 ? "s" : ""} logged</p>}
       {job.state.notes.length > 0 && (

@@ -22,3 +22,8 @@ Files: `web/app/k/[token]/home.tsx`, `web/app/p/[token]/parchi.tsx`, `web/app/r/
 Please check, in this order: (1) parchi screen: confirm / wrong buttons (ಸರಿಯಾಗಿದೆ / ಏನೋ ತಪ್ಪಾಗಿದೆ; సరిగ్గా ఉంది / ఏదో తప్పుంది), the dispute prompt, settlement words (ಲೆಕ್ಕ ಇತ್ಯರ್ಥ / లెక్క తేల్చడం); (2) home: "Owed to you" (ನಿಮಗೆ ಬರಬೇಕಾದ ಬಾಕಿ / మీకు రావలసిన బాకీ) and the ledger-line call button; (3) record page: wastage wording (ವೇಸ್ಟೇಜ್ / వేస్టేజ్ kept as the trade word); (4) receipt-code checker sentences ("the record was rewritten": ದಾಖಲೆಯನ್ನು ಬದಲಾಯಿಸಲಾಗಿದೆ / రికార్డు మార్చబడింది).
 Glossary used: karigar = ಕಾರಿಗರ್ / కారీగర్ (plural ಕಾರಿಗರರು / కారీగర్లు in menus), parchi = ಪರ್ಚಿ / పర్చీ, wastage = ವೇಸ್ಟೇಜ್ / వేస్టేజ్. Never ಅಕ್ಕಸಾಲಿಗ / కంసాలి (a unit test fails if either appears).
 Changed: `welcome.sub` now glosses the karigar on first use: ಕಾರಿಗರರಿಗೆ (ಚಿನ್ನದ ಕೆಲಸಗಾರರಿಗೆ) / కారీగర్‌కు (బంగారు పనివారికి).
+
+## /demo screen in Kannada and Telugu (new, 4 Dec): native check needed
+File: `web/app/(owner)/demo/demo.tsx` (`W` table, `kn:` and `te:`). Judges may start here, so please read the whole screen once.
+Check: the five step titles and their paragraphs (owner speaks the job, a judge plays Ramesh, the agent calls before the due date, return from a photo of the scale, nobody can quietly rewrite the record); the buttons (Jump to 1 day before due, Ring now, Try to edit from the app, Insider edit, Go to Verify, Reset); the reset confirmation text. Kept in English on purpose: the sample sentence “Ramesh ko 62.4 gram 22 carat diya…”, names, numbers and ₹19,947, “QR”, “WhatsApp”.
+Glossary as above (karigar not used on this screen). Hindi was added too (the screen was English-only before), so hi needs a read as well.
