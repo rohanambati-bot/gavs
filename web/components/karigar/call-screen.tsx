@@ -104,6 +104,13 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
 
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [lines, thinking]);
 
+  useEffect(() => {
+    if (ended) return;
+    const onHide = () => { navigator.sendBeacon?.(`/api/calls/${callId}/hangup?${q}`); };
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  }, [callId, q, ended]);
+
   async function reply(text: string) {
     if (!text.trim() || ended) return;
     stopSpeaking();
@@ -162,7 +169,7 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
       stopper.current = startRecognition(lang, (t) => { heard = t; }, (err) => {
         setListening(false);
         stopper.current = null;
-        if (heard.trim()) reply(heard.trim());
+        if (!err && heard.trim()) reply(heard.trim());
         else if (err && err !== "no-speech" && err !== "aborted") setError(`Couldn't hear (${err}). Use a quick reply.`);
       });
     } else {

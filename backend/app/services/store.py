@@ -19,6 +19,7 @@ from app.core.clock import Clock
 from app.db import anchors, events, jobs, write_begin
 from app.domain.job import Event, TransitionError, apply_event, issued_gross_mg, rebuild
 from app.domain.ledger import compute_hash, event_body, genesis_hash, verify_chain
+from app.services.staff import current_staff
 
 
 @dataclass
@@ -71,6 +72,9 @@ def append_event(
 ) -> tuple[dict[str, Any], Any]:
     """Append one event to the shop's chain. `validate` sees the exact event before it is written
     and may raise to refuse it; its return value is passed back to the caller."""
+    staff = current_staff.get()
+    if actor == "owner" and staff is not None and staff.shop_id == shop_id:
+        payload = {**payload, "staff": {"id": staff.id, "name": staff.name}}
     _lock_chain(conn, shop_id)
     head_seq, head_hash = _head(conn, shop_id)
     row: dict[str, Any] = {
@@ -148,6 +152,7 @@ def record_job_event(
 
 
 def next_job_no(conn: Connection, shop_id: str) -> int:
+    _lock_chain(conn, shop_id)
     current = conn.execute(select(func.max(jobs.c.job_no)).where(jobs.c.shop_id == shop_id)).scalar()
     return (current or 0) + 1
 

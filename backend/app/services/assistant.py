@@ -36,7 +36,7 @@ SYSTEM = (
     "never accuse, never mention theft. You are an automated assistant."
 )
 
-LANG_NAMES = {"hi": "Hindi", "en": "English"}
+LANG_NAMES = {"hi": "Hindi", "en": "English", "te": "Telugu", "kn": "Kannada"}
 MAX_LEN = 450
 
 
@@ -86,12 +86,8 @@ def answer_karigar(ctx: AppContext, person: dict, text: str, *, shop_name: str) 
     return "🤖 " + reply
 
 
-# Letters allowed besides digits, punctuation and emoji: Devanagari for Hindi, Latin for both.
-_FOREIGN = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u0980-\u09FF\u0A00-\u0DFF\u0E00-\u0FFF\u3040-\u9FFF\uAC00-\uD7AF]")
-
-
 def _right_script(reply: str, lang: str) -> bool:
-    """No Arabic, Bengali, Gurmukhi, Tamil, Thai, CJK... letters in a Hindi or English reply."""
-    if _FOREIGN.search(reply):
-        return False
-    return not (lang == "en" and re.search(r"[\u0900-\u097F]", reply))
+    """No Arabic, Bengali, Gurmukhi, Tamil, Thai, CJK, Hangul... or mismatched Indic script."""
+    from app.agent.brain import script_ok
+
+    return script_ok(reply, lang) and not re.search(r"[\uAC00-\uD7AF]", reply)

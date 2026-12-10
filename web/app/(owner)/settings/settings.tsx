@@ -75,8 +75,12 @@ export function SettingsScreen() {
   }
 
   async function logout() {
-    await api("/api/auth/logout", { body: {} }).catch(() => {});
-    navigator.serviceWorker?.controller?.postMessage("logout"); // drop cached shop data from this phone
+    try {
+      await api("/api/auth/logout", { body: {} });
+    } catch (e) {
+      toast(errorText(e), "bad");
+      return;
+    }
     await m(() => true, undefined, { revalidate: false });
     router.replace("/login");
   }

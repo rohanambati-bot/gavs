@@ -7,6 +7,7 @@ import secrets
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -82,6 +83,8 @@ class Settings(BaseSettings):
     # Lyzr Agent Studio (primary AI when a key is set; Gemini, then rules/script, are the fallbacks).
     # Agent ids come from `python -m app.cli lyzr-setup` (saved in the database); these override them.
     lyzr_api_key: str | None = None
+    lyzr_dictation_enabled: bool = False
+    lyzr_dictation_daily_cap: int = Field(default=25, ge=0)
     lyzr_base_url: str = "https://agent-prod.studio.lyzr.ai"
     lyzr_timeout_s: float = 12.0
     lyzr_provider_id: str = "OpenAI"
@@ -101,7 +104,8 @@ class Settings(BaseSettings):
     meta_wa_verify_token: str | None = None
     meta_graph_version: str = "v21.0"
     meta_wa_template_name: str | None = None  # used outside the 24-hour window
-    meta_wa_template_lang: str = "hi"
+    meta_wa_template_lang: str = "en_US"  # legacy single approved template translation
+    meta_wa_template_codes: dict[str, str] = Field(default_factory=dict)  # approved variants, e.g. {"en":"en_US"}
 
     # Phone calls: "browser" rings the demo phone page (keypad PIN, then the agent); "plivo" places a real call.
     telephony_provider: Literal["browser", "plivo"] = "browser"
@@ -171,10 +175,19 @@ class Settings(BaseSettings):
         if self.app_env == "prod":
             if self.demo_mode:
                 raise ValueError("DEMO_MODE must be false in prod")
-            if len(self.secret_key) < 32:
+            if "secret_key" not in self.model_fields_set or len(self.secret_key.strip()) < 32:
                 raise ValueError("SECRET_KEY must be set (32+ chars) in prod")
             if not self.session_cookie_secure:
                 raise ValueError("SESSION_COOKIE_SECURE must be true in prod")
+            for origin in (self.public_web_url, self.public_api_url, *self.cors_origins):
+                url = urlsplit(origin)
+                if (url.scheme != "https" or not url.hostname or "*" in origin or url.username is not None
+                        or url.password is not None or url.path not in ("", "/") or url.query or url.fragment):
+                    raise ValueError("Production public URLs and CORS origins must be explicit HTTPS origins")
+            if self.database_admin_url or self.demo_nightly_reset:
+                raise ValueError("Demo administration must be disabled in prod")
+            if self.telephony_provider == "plivo":
+                raise ValueError("Production Plivo calls require a verified recipient PIN flow")
         if self.whatsapp_provider == "meta":
             missing = [k for k in ("meta_wa_token", "meta_wa_phone_number_id", "meta_wa_app_secret",
                                    "meta_wa_verify_token") if not getattr(self, k)]

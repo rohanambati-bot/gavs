@@ -23,11 +23,7 @@ function load(): Outgoing[] {
 }
 
 function save(q: Outgoing[]) {
-  try {
-    window.localStorage.setItem(STORE, JSON.stringify(q));
-  } catch {
-    /* storage blocked: the item stays only in memory for this page */
-  }
+  window.localStorage.setItem(STORE, JSON.stringify(q));
   window.dispatchEvent(new Event(EVENT));
 }
 
@@ -45,13 +41,13 @@ function transient(e: unknown) {
   return e instanceof ApiError && (e.status === 0 || e.status === 401 || e.status >= 500);
 }
 
-export async function sendOrQueue<T>(kind: Outgoing["kind"], path: string, body: unknown, label: string):
+export async function sendOrQueue<T>(kind: Outgoing["kind"], path: string, body: unknown, label: string, allowOffline = false):
   Promise<{ queued: true } | { queued: false; result: T }> {
   const id = newIdempotencyKey();
   try {
     return { queued: false, result: await api<T>(path, { body, headers: { "Idempotency-Key": id } }) };
   } catch (e) {
-    if (e instanceof ApiError && e.status === 0) {
+    if (allowOffline && e instanceof ApiError && e.status === 0) {
       save([...load(), { id, kind, path, body, label, at: new Date().toISOString() }]);
       return { queued: true };
     }

@@ -22,9 +22,10 @@ from app.helpline.ports import (
 )
 from app.helpline.prompts import get_audio, norm_lang, render
 from app.i18n import item_name
-from app.services import directory, pin
+from app.services import directory, notify, pin
 from app.services import jobs as cmd
 from app.services.names import script_name
+from app.services.store import unit_of_work
 from app.services.views import karigar_dues
 
 
@@ -44,6 +45,21 @@ class _Backend:
                              payload={"who": "owner", "call_id": self.call_id, "reason": "no_pin"}, channel="phone")
         calls._finish(self.ctx, self.call_id, "completed", "callback_requested",
                       "The karigar has no PIN yet; the shop is asked to help him set one.")
+
+    def ask_shop_to_call(self, karigar_id: str) -> None:
+        with unit_of_work(self.ctx.engine) as uow:
+            worker = directory.get_karigar(uow.conn, karigar_id)
+            shop = directory.get_shop(uow.conn, worker["shop_id"])
+            lang = norm_lang(shop["language"])
+            name = directory.display_name(worker, lang)
+            body = {
+                "en": f"{name} asked for a call back from the shop.",
+                "hi": f"{name} ने दुकान से फ़ोन करने के लिए कहा है।",
+                "kn": f"{name} ಅಂಗಡಿಯಿಂದ ಕರೆ ಮಾಡಲು ಕೇಳಿದ್ದಾರೆ.",
+                "te": f"{name} దుకాణం నుంచి ఫోన్ చేయమని కోరారు.",
+            }[lang]
+            notify.queue(uow, self.ctx, shop_id=worker["shop_id"], to_role="owner", kind="keypad_callback",
+                         karigar_id=karigar_id, body=body)
 
     # --- who is calling
     def find_karigar(self, phone: str) -> KarigarInfo | None:

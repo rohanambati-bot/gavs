@@ -74,6 +74,7 @@ export function AgentDeskCard({ jobId }: { jobId?: string }) {
                 {g.items.slice(0, jobId ? 6 : 4).map((d, i) => {
                   const text = line(d, g.key);
                   const when = fmtLocal(d.at, today, lang);
+                  const href = d.job_id ? `/jobs/${d.job_id}` : d.karigar_id ? `/karigars/${d.karigar_id}` : null;
                   const body = (
                     <>
                       <span className="min-w-0 flex-1">{text}</span>
@@ -82,8 +83,8 @@ export function AgentDeskCard({ jobId }: { jobId?: string }) {
                   );
                   return (
                     <li key={`${d.kind}-${d.job_id}-${d.at}-${i}`}>
-                      {d.job_id && !jobId ? (
-                        <Link href={`/jobs/${d.job_id}`} className="flex items-baseline gap-2 rounded-lg px-1.5 py-1 text-sm hover:bg-card">{body}</Link>
+                      {href && !jobId ? (
+                        <Link href={href} className="flex items-baseline gap-2 rounded-lg px-1.5 py-1 text-sm hover:bg-card">{body}</Link>
                       ) : (
                         <p className="flex items-baseline gap-2 px-1.5 py-1 text-sm">{body}</p>
                       )}

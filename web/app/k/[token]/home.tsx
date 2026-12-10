@@ -17,6 +17,8 @@ import { usePreferLang, useT } from "@/lib/i18n";
 import { useLive } from "@/lib/live";
 import type { CallTurns, Dues, JobCard } from "@/lib/types";
 
+const phoneLine = process.env.NEXT_PUBLIC_LYZR_HELPLINE_NUMBER ?? "";
+
 type Home = {
   karigar: { name: string; name_local: string | null; language: Lang; calls_consent: boolean };
   shop: { name: string; name_local: string | null };
@@ -31,22 +33,22 @@ type Home = {
 const W = {
   hi: { hello: "नमस्ते", owed: "आपका बाकी पैसा", holds: "आपके पास सोना", jobs: "आपके काम", record: "आपका काम का रिकॉर्ड",
     recordHint: "किसी नए जौहरी या लोन देने वाले को दिखाइए। सिर्फ़ कुल आँकड़े दिखते हैं — दुकान का नाम या रकम नहीं। लिंक 7 दिन चलता है।",
-    share: "रिकॉर्ड का लिंक बनाएँ", off: "सारे लिंक बंद करें", active: "चालू लिंक", call: "हिसाब लाइन पर फ़ोन करें",
+    share: "रिकॉर्ड का लिंक बनाएँ", off: "सारे लिंक बंद करें", active: "चालू लिंक", call: "हिसाब लाइन पर फ़ोन करें", guide: "फ़ोन पर इस्तेमाल करना सीखें",
     callHint: "पूछिए: मेरा कितना पैसा बाकी है?", credit: "कर्ज़ के लिए आवेदन करते समय यह रिकॉर्ड दिखाएँ।",
     other: "दूसरे जौहरियों के साथ आपका काम", owedThere: "बाकी" },
   en: { hello: "Namaste", owed: "Owed to you", holds: "Gold with you", jobs: "Your jobs", record: "Your work record",
     recordHint: "Show it to a new jeweller or a lender. It shows totals only — no shop names or amounts. Links last 7 days.",
-    share: "Create a record link", off: "Switch all links off", active: "active links", call: "Call the ledger line",
+    share: "Create a record link", off: "Switch all links off", active: "active links", call: "Call the ledger line", guide: "Call for help using the ledger",
     callHint: "Ask: how much is owed to me?", credit: "Use this record when you apply for credit.",
     other: "Your work with other jewellers", owedThere: "Owed" },
   kn: { hello: "ನಮಸ್ಕಾರ", owed: "ನಿಮಗೆ ಬರಬೇಕಾದ ಬಾಕಿ", holds: "ನಿಮ್ಮ ಬಳಿ ಇರುವ ಚಿನ್ನ", jobs: "ನಿಮ್ಮ ಕೆಲಸಗಳು", record: "ನಿಮ್ಮ ಕೆಲಸದ ದಾಖಲೆ",
     recordHint: "ಹೊಸ ಜ್ಯುವೆಲರ್ ಅಥವಾ ಸಾಲ ನೀಡುವವರಿಗೆ ತೋರಿಸಿ. ಒಟ್ಟು ಅಂಕಿಗಳು ಮಾತ್ರ ಕಾಣುತ್ತವೆ — ಅಂಗಡಿಯ ಹೆಸರು ಅಥವಾ ಮೊತ್ತ ಇಲ್ಲ. ಲಿಂಕ್ 7 ದಿನ ಇರುತ್ತದೆ.",
-    share: "ದಾಖಲೆಯ ಲಿಂಕ್ ಮಾಡಿ", off: "ಎಲ್ಲಾ ಲಿಂಕ್‌ಗಳನ್ನು ಆಫ್ ಮಾಡಿ", active: "ಚಾಲ್ತಿಯಲ್ಲಿರುವ ಲಿಂಕ್‌ಗಳು", call: "ಲೆಕ್ಕದ ಲೈನ್‌ಗೆ ಕರೆ ಮಾಡಿ",
+    share: "ದಾಖಲೆಯ ಲಿಂಕ್ ಮಾಡಿ", off: "ಎಲ್ಲಾ ಲಿಂಕ್‌ಗಳನ್ನು ಆಫ್ ಮಾಡಿ", active: "ಚಾಲ್ತಿಯಲ್ಲಿರುವ ಲಿಂಕ್‌ಗಳು", call: "ಲೆಕ್ಕದ ಲೈನ್‌ಗೆ ಕರೆ ಮಾಡಿ", guide: "ಲೆಕ್ಕ ಬಳಸಲು ಸಹಾಯಕ್ಕಾಗಿ ಕರೆ ಮಾಡಿ",
     callHint: "ಕೇಳಿ: ನನಗೆ ಎಷ್ಟು ಬಾಕಿ ಇದೆ?", credit: "ಸಾಲಕ್ಕೆ ಅರ್ಜಿ ಹಾಕುವಾಗ ಈ ದಾಖಲೆಯನ್ನು ಬಳಸಿ.",
     other: "ಬೇರೆ ಆಭರಣ ವ್ಯಾಪಾರಿಗಳೊಂದಿಗೆ ನಿಮ್ಮ ಕೆಲಸ", owedThere: "ಬಾಕಿ" },
   te: { hello: "నమస్కారం", owed: "మీకు రావలసిన బాకీ", holds: "మీ దగ్గర ఉన్న బంగారం", jobs: "మీ పనులు", record: "మీ పని రికార్డు",
     recordHint: "కొత్త జ్యువెలర్‌కు లేదా అప్పు ఇచ్చేవారికి చూపించండి. మొత్తం అంకెలు మాత్రమే కనిపిస్తాయి — దుకాణం పేరు, మొత్తం ఉండవు. లింక్ 7 రోజులు ఉంటుంది.",
-    share: "రికార్డు లింక్ చేయండి", off: "అన్ని లింక్‌లు ఆపండి", active: "పనిచేస్తున్న లింక్‌లు", call: "లెక్కల లైన్‌కు ఫోన్ చేయండి",
+    share: "రికార్డు లింక్ చేయండి", off: "అన్ని లింక్‌లు ఆపండి", active: "పనిచేస్తున్న లింక్‌లు", call: "లెక్కల లైన్‌కు ఫోన్ చేయండి", guide: "లెక్కలు వాడటంలో సహాయం కోసం ఫోన్ చేయండి",
     callHint: "అడగండి: నాకు ఎంత బాకీ ఉంది?", credit: "అప్పుకు దరఖాస్తు చేసేటప్పుడు ఈ రికార్డు వాడండి.",
     other: "ఇతర నగల వ్యాపారులతో మీ పని", owedThere: "బాకీ" },
 };
@@ -108,6 +110,11 @@ export function KarigarHome() {
           <Card className="p-4"><p className="text-sm text-muted">{w.holds}</p><Weight mg={goldAll} size="lg" /></Card>
         </div>
 
+        {data.karigar.calls_consent && /^\+[1-9]\d{6,14}$/.test(phoneLine) && (
+          <a href={`tel:${phoneLine}`} className="flex items-center gap-3 rounded-xl border p-4 font-semibold">
+            <PhoneCall aria-hidden /> {w.guide} · {phoneLine}
+          </a>
+        )}
         {data.karigar.calls_consent && (
           <button onClick={dial} disabled={busy === "call"} className="flex w-full items-center gap-4 rounded-[var(--radius-card)] bg-ok p-4 text-left text-white shadow-lift disabled:opacity-70">
             <span className="flex size-12 items-center justify-center rounded-xl bg-white/15"><PhoneCall className="size-6" aria-hidden /></span>

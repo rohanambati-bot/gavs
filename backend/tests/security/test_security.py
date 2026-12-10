@@ -73,7 +73,9 @@ def test_owner_cannot_reach_another_shops_job(owner, app_ctx, demo_job):
 
 def test_parchi_tokens_are_unguessable_and_scoped(anon, demo_job):
     assert anon.get("/api/p/not-a-real-token").status_code == 404
-    assert anon.get(f"/api/p/{demo_job['token'][:-1]}x").status_code == 404
+    token = demo_job["token"]
+    altered = token[:-1] + ("y" if token.endswith("x") else "x")
+    assert anon.get(f"/api/p/{altered}").status_code == 404
     assert anon.get(f"/api/p/{'a' * 500}").status_code == 404
     assert len(demo_job["token"]) >= 32
     assert demo_job["id"] not in demo_job["token"]
@@ -197,3 +199,71 @@ def test_prod_settings_refuse_unsafe_config(tmp_path):
 def test_chain_cannot_be_rewritten_through_the_app(app_ctx, shop_id, demo_job):
     assert "append-only" in ledger.try_app_edit(app_ctx, shop_id, 1)
     assert ledger.verify(app_ctx, shop_id)["ok"]
+
+
+def test_production_requires_explicit_signing_key(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    with pytest.raises(ValueError, match="SECRET_KEY"):
+        Settings(_env_file=None, app_env="prod", demo_mode=False, session_cookie_secure=True)
+
+
+@pytest.mark.parametrize("command", ["seed-demo", "demo-reset"])
+def test_demo_cli_refuses_before_connecting(command, tmp_path, monkeypatch):
+    from app import cli
+
+    monkeypatch.setattr(cli, "get_settings", lambda: make_settings(tmp_path, demo_mode=False))
+    monkeypatch.setattr(cli, "build_context", lambda _: pytest.fail("unexpected database access"))
+    assert cli.main([command]) == 2
+
+
+def test_production_startup_and_demo_boundaries(tmp_path):
+    s = make_settings(tmp_path, app_env="prod", demo_mode=False, session_cookie_secure=True,
+                      public_api_url="https://shop.test", public_web_url="https://shop.test",
+                      cors_origins=["https://shop.test"])
+    from app.db import init_db, make_engine
+
+    with pytest.raises(RuntimeError, match="Schema incomplete"), TestClient(create_app(s)):
+        pass
+    engine = make_engine(s.database_url)
+    init_db(engine)
+    engine.dispose()
+    with TestClient(create_app(s), base_url="https://shop.test") as client:
+        health = client.get("/api/health")
+        assert health.json()["demo"] is False
+        assert "no-store" in health.headers["cache-control"]
+        assert client.post("/api/demo/reset").status_code == 404
+        assert client.post("/api/sim/whatsapp/test/send", json={"text": "hello"}).status_code == 404
+        assert client.post("/api/auth/login", json={"shop_id": "shop_sharma", "passcode": "2026"}).status_code == 401
+
+
+def test_restore_practice_ledger_into_production_profile(tmp_path):
+    import sqlite3
+
+    from app.context import build_context
+
+    # Explicit paths isolate this exercise even when the suite is run against Postgres.
+    original = tmp_path / "original.db"
+    restored = tmp_path / "restored.db"
+    source = build_context(make_settings(tmp_path, database_url=f"sqlite:///{original}"))
+    seed_demo(source, demo_pins=False, second_shop=False)
+    before = ledger.verify(source, "shop_sharma")
+    assert before["ok"] and before["checked"] > 0
+    source.engine.dispose()
+    with sqlite3.connect(original) as src, sqlite3.connect(restored) as dest:
+        src.backup(dest)
+    src.close()
+    dest.close()
+
+    s = make_settings(tmp_path, app_env="prod", demo_mode=False, session_cookie_secure=True,
+                      database_url=f"sqlite:///{restored}", public_web_url="https://shop.test",
+                      public_api_url="https://shop.test", cors_origins=["https://shop.test"])
+    recovered = build_context(s)
+    with TestClient(create_app(s, ctx=recovered), base_url=s.public_web_url) as client:
+        assert client.get("/api/health").json()["demo"] is False
+        report = ledger.verify(recovered, "shop_sharma")
+        assert report["ok"]
+        assert report["head_hash"] == before["head_hash"]
+        assert report["checked"] == before["checked"]
+    recovered.engine.dispose()

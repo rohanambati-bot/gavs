@@ -43,6 +43,7 @@ export function JobScreen() {
   const [topUp, setTopUp] = useState(false);
   const [correct, setCorrect] = useState(false);
   const [calling, setCalling] = useState(false);
+  const [demoPhoneUrl, setDemoPhoneUrl] = useState<string | null>(null);
 
   if (error) return <Empty title={errorText(error)}><Link href="/jobs" className="font-semibold text-bahi">{t("nav.jobs")}</Link></Empty>;
   if (!job) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-80" /></div>;
@@ -64,7 +65,8 @@ export function JobScreen() {
   async function callNow() {
     setCalling(true);
     try {
-      await api(`/api/jobs/${job!.id}/calls`, { body: { purpose: "manual" } });
+      const r = await api<{ call_id: string; transport: string; phone_url?: string }>(`/api/jobs/${job!.id}/calls`, { body: { purpose: "manual" } });
+      if (r.phone_url) setDemoPhoneUrl(r.phone_url.replace(/^https?:\/\/[^/]+/, ""));
       toast(t("job.detail.calling", { name: job!.karigar.name }), "info");
       mutate();
     } catch (e) {
@@ -102,6 +104,14 @@ export function JobScreen() {
         </div>
         <Stepper status={job.status} />
       </div>
+
+      {demoPhoneUrl && (
+        <div className="no-print flex flex-wrap items-center gap-3 rounded-xl border border-ok/30 bg-ok-soft/60 px-4 py-2.5 text-sm">
+          <PhoneCall className="size-4 text-ok" aria-hidden />
+          <span className="font-semibold text-ok">{t("job.detail.calling", { name: job.karigar.name })}</span>
+          <Link href={demoPhoneUrl} target="_blank" className="font-semibold text-bahi hover:underline">{t("job.detail.open_phone")} ↗</Link>
+        </div>
+      )}
 
       {pending && <DateChangeCard jobId={job.id} jobNo={job.job_no} karigar={job.karigar.name} proposal={pending} />}
 

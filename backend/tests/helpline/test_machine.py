@@ -267,3 +267,13 @@ def test_silence_timer_runs_from_the_end_of_the_prompt(drive):
     assert d.s.on_idle() == []
     d.clock.tick(1)  # the PIN prompt waits 8 s
     assert d.keys(d.s.on_idle()) == ["enter_pin"]
+
+
+
+def test_callback_needs_signin_and_only_requests_once(menu_driver):
+    unsigned = Driver()
+    unsigned.press("6")
+    assert not any(c[0] == "keypad_callback" for c in unsigned.b.calls)
+    assert menu_driver.keys(menu_driver.press("6")) == ["callback_saved", "Hangup"]
+    assert menu_driver.press("6") == []
+    assert menu_driver.b.calls.count(("keypad_callback", menu_driver.s.k.id)) == 1

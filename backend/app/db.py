@@ -34,6 +34,12 @@ from sqlalchemy import (
 
 metadata = MetaData()
 
+request_counts = Table(
+    "request_counts", metadata,
+    Column("key", String(60), primary_key=True),
+    Column("n", Integer, nullable=False),
+)
+
 shops = Table(
     "shops", metadata,
     Column("id", String(40), primary_key=True),
@@ -46,6 +52,17 @@ shops = Table(
     Column("loss_tolerance_mg", Integer, nullable=False, default=20),
     Column("created_at", String(32), nullable=False),
     Column("gstin", String(15)),  # for the job-work challan and the ITC-04 draft
+)
+
+staff_accounts = Table(
+    "staff_accounts", metadata,
+    Column("id", String(40), primary_key=True),
+    Column("shop_id", String(40), ForeignKey("shops.id"), nullable=False),
+    Column("username", String(40), nullable=False),
+    Column("name", String(120), nullable=False),
+    Column("passcode_hash", String(200), nullable=False),
+    Column("revoked_at", String(32)),
+    UniqueConstraint("shop_id", "username", name="uq_staff_shop_username"),
 )
 
 karigars = Table(
@@ -171,6 +188,9 @@ messages = Table(
     Column("receipt_code", String(9)),
     Column("provider", String(20), nullable=False),
     Column("provider_message_id", String(120)),
+    Column("template_text", Text),
+    Column("language", String(8)),
+    Column("attempted_at", String(32)),
     Column("status", String(20), nullable=False),  # queued | sent | delivered | read | failed | window_closed
     Column("error", Text),
     Column("created_at", String(32), nullable=False),
@@ -222,6 +242,7 @@ idempotency_keys = Table(
     Column("key", String(80), primary_key=True),
     Column("shop_id", String(40), nullable=False),
     Column("route", String(80), nullable=False),
+    Column("request_hash", String(64)),
     Column("status", Integer, nullable=False),
     Column("response", JSON, nullable=False),
     Column("created_at", String(32), nullable=False),
@@ -335,9 +356,34 @@ def init_db(engine: Engine) -> None:
     metadata.create_all(engine)
     _add_missing_columns(engine, karigars, ("pin_hash", "pin_salt", "pin_set_at", "failed_pin_attempts",
                                             "locked_until", "upi_id"))
+    _add_missing_columns(engine, idempotency_keys, ("request_hash",))
     _add_missing_columns(engine, calls, ("trace",))
+    _add_missing_columns(engine, messages, ("template_text", "language", "attempted_at"))
     _add_missing_columns(engine, shops, ("gstin",))
     install_append_only(engine)
+
+
+def verify_schema(engine: Engine) -> None:
+    """Read-only startup check for a production runtime with no schema ownership."""
+    inspector = inspect(engine)
+    present = set(inspector.get_table_names())
+    for table in metadata.sorted_tables:
+        columns = {c["name"] for c in inspector.get_columns(table.name)} if table.name in present else set()
+        if set(table.c.keys()) - columns:
+            raise RuntimeError(f"Schema incomplete at {table.name}. Run init-db with the migration role.")
+    with engine.connect() as conn:
+        if conn.dialect.name == "postgresql":
+            triggers = conn.execute(text(
+                "SELECT tgname FROM pg_trigger WHERE tgrelid = 'events'::regclass AND tgenabled IN ('O', 'A')"
+            )).scalars()
+            required = {"events_append_only", "events_no_truncate"}
+        else:
+            triggers = conn.execute(text(
+                "SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='events'"
+            )).scalars()
+            required = {"events_no_update", "events_no_delete"}
+        if required - set(triggers):
+            raise RuntimeError("Ledger protection is missing. Inspect the database before resuming writes.")
 
 
 def postgres_ddl() -> str:

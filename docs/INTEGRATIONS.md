@@ -10,7 +10,7 @@ Every integration is optional and switched on by environment variables in `backe
 | AI (primary): voice extraction, loss note, call agent, WhatsApp answers | `LYZR_API_KEY`, then `uv run python -m app.cli lyzr-setup` (see below) | Gemini if set, otherwise the rows below |
 | Scale photo, and AI backup when Lyzr is unavailable | `GEMINI_API_KEY`, optional `GEMINI_API_KEY_SECONDARY` (used on HTTP 429), `GEMINI_MODEL`, `GEMINI_FAST_MODEL` | Rule-based Hinglish parser, template note, typed weights, scripted agent |
 | WhatsApp | `WHATSAPP_PROVIDER=meta`, `META_WA_TOKEN`, `META_WA_PHONE_NUMBER_ID`, `META_WA_APP_SECRET`, `META_WA_VERIFY_TOKEN`, optional `META_WA_TEMPLATE_NAME` | Simulator (messages on the demo phone page) |
-| Phone calls | `TELEPHONY_PROVIDER=browser` (default): the demo phone page rings; the karigar picks his language, says it is him and types his PIN on the keypad, then the agent takes the call on the call screen. `PIN_PEPPER` (dev keeps one in `data/pin_pepper.key`). `CALL_BRAIN=lyzr` (default), `gemini` or `script` | Optional `TELEPHONY_PROVIDER=plivo` with `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN`, `PLIVO_NUMBER`, `PUBLIC_API_URL`: written, not run live. Vobiz was removed on 4 Dec 2026. |
+| Phone calls | `TELEPHONY_PROVIDER=browser` (default): the demo phone page rings; the karigar picks his language, says it is him and types his PIN on the keypad, then the agent takes the call on the call screen. `PIN_PEPPER` (dev keeps one in `data/pin_pepper.key`). `CALL_BRAIN=lyzr` (default), `gemini` or `script` | Optional `TELEPHONY_PROVIDER=plivo` with `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN`, `PLIVO_NUMBER`, `PUBLIC_API_URL`: written, not run live. |
 
 Model names change often; they are config, not code. Re-check them on build day.
 
@@ -108,3 +108,17 @@ For a real shop later:
 - **Web** (Vercel): set `API_URL=https://<backend>` **at build time** (it becomes the `/api/*`
   rewrite). Everything else is static or client-side.
 - Free tiers sleep: open the app and place one test call 10 minutes before presenting.
+
+### Phones with physical keys
+
+The browser helpline accepts digits, star and hash from a physical keyboard or the on-screen pad. To offer an ordinary dial-in number, assign an inbound number to a Lyzr Voice Agent and test it with a real handset. Set NEXT_PUBLIC_LYZR_HELPLINE_NUMBER to that verified number in international format when building the web app. The worker portal then displays the number and a dial button. This link opens the telephone dialler. Connecting the hosted agent to private ledger data requires a verified caller identity and a tested DTMF integration. Keep that line limited to general assistance until both checks pass. Confirm number availability and carrier charges in the Studio account. [Lyzr voice and telephony guide](https://docs.lyzr.ai/enterprise/learn/cookbooks/voice-agent-knowledge-base)
+
+For field acceptance, ask a first-time caller to choose a language, recover from a wrong key and request assistance without looking at the screen. Check that a user who pauses can hear the prompt again. [W3C accessible voice menus](https://www.w3.org/WAI/WCAG2/supplemental/patterns/o6p04-voice-menus/)
+
+### Lyzr job dictation
+
+Set `LYZR_DICTATION_ENABLED=true` on the backend to enable the microphone on New job through Lyzr. The shop owner chooses the screen language before recording. The web app sends up to 30 seconds of audio to the signed-in API, which starts a Lyzr voice session with Saaras v4 in the selected Indian locale. This uses the existing Lyzr key. Only the caller's words return to the editable transcript. The owner can listen, correct the text and fill the draft before issuing the job. Weight and purity are read back with their units.
+
+The default daily limit is 25 attempts across shops. Set `LYZR_DICTATION_DAILY_CAP` to change it. A started attempt counts even when the provider fails. This limits sessions, while dollar usage depends on provider billing. Audio recording is disabled in the session configuration. Lyzr still generates a session transcript. Review the workspace's transcript retention and access settings before enabling this for real customer records. [Lyzr transcript documentation](https://docs.lyzr.ai/agent-apis/voiceagents/get-transcript)
+
+The Studio agent **Har Gram Hisab Voice Guide** gives general spoken help. Its configuration lives in `backend/app/integrations/lyzr_voice_guide.json`. For a shop callback, a worker can instead open the practice keypad helpline, enter their PIN and press **6**. The request appears on the shop's Today desk.

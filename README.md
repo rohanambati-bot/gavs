@@ -1,5 +1,7 @@
 # Har Gram Hisab
 
+New operators can start with the [beginner runbook](docs/RUN_LOCALLY.md) and review the [production release gates](docs/PRODUCTION_REVIEW.md) before using real shop data.
+
 One shared, confirmed record of every gram of gold that moves between a jeweller and a karigar,
 plus an AI agent that chases deadlines and dues. The karigar gets his own copy, both sides
 confirm, and he can use it by voice or keypad in his language. *Every gram accounted for. Every
@@ -22,7 +24,7 @@ labelled so on every screen.
 
 | | |
 | --- | --- |
-| **Jeweller app** (Next.js 16) | Today with the **agent desk** and **Ask your book**, New job by voice, the job page (digital parchi and QR, the next step first, UPI pay, the refiner's report, a GST job-work challan when printed), Return and loss check (with hallmark HUID), two-sided settlement, payments, Karigars (UPI ID, JanAI Café assisted sign-up), the tamper-evident ledger with Verify, Settings (rates, GSTIN, ITC-04 draft), Demo controls. English, हिन्दी, ಕನ್ನಡ, తెలుగు. Installable; issue and return keep working offline. |
+| **Jeweller app** (Next.js 16) | Today with the **agent desk** and **Ask your book**, New job by voice, the job page (digital parchi and QR, the next step first, UPI pay, the refiner's report, a GST job-work challan when printed), Return and loss check (with hallmark HUID), two-sided settlement, payments, Karigars (UPI ID, JanAI Café assisted sign-up), the tamper-evident ledger with Verify, Settings (rates, GSTIN, ITC-04 draft), Demo controls. English, हिन्दी, ಕನ್ನಡ, తెలుగు. Installable. Demo shops can queue issues and returns offline. Real-shop entries require a connection. |
 | **Karigar side** (no app, no login) | WhatsApp parchi with Confirm / Something's wrong, his own page with his work at **every jeweller**, a work record with a **lender's view**, the receipt-code checker, and a phone line: keypad PIN, then the agent. |
 | **Refiner** | A no-login link to report the fine gold recovered from dust, with the assay slip; the owner applies it and the loss check re-runs. |
 | **Backend** (FastAPI) | Append-only, hash-chained event log; loss engine in milligrams and paise; job state machine; the call agent (**Lyzr first**, then Gemini, then a fixed script, with tools and code-enforced guardrails); the keypad helpline state machine; scheduler; live updates over SSE; idempotent writes for offline queues. |
@@ -58,8 +60,8 @@ float ever reaches the record. See `backend/tests/unit/test_loss.py`.
 
 | Suite | Command | What it covers |
 | --- | --- | --- |
-| Backend, 534 tests | `cd backend && uv run pytest` | Units and rounding; loss engine and the weight rules; hash chain (edit, delete, reorder, rewrite vs receipt codes); job state machine; Hinglish parser; call agent, grounding rule and fallbacks; keypad helpline, PINs and the browser call hand-over; several jewellers per karigar; agent desk; UPI; refiner; idempotent offline writes; owner questions; GST challan and ITC-04 draft; HUID; nightly reset; HTTP API; security. |
-| Frontend unit, 29 tests | `cd web && npm test` | Formatting parity with the backend, translations (every key in four languages, placeholders, scripts, glossary), parchi slip, loss card, language switcher, UPI link, offline outbox. |
+| Backend, 547 tests | `cd backend && uv run pytest` | Units and rounding; loss engine and the weight rules; hash chain (edit, delete, reorder, rewrite vs receipt codes); job state machine; Hinglish parser; call agent, grounding rule and fallbacks; keypad helpline, PINs and the browser call hand-over; several jewellers per karigar; agent desk; UPI; refiner; idempotent offline writes; owner questions; GST challan and ITC-04 draft; HUID; nightly reset; HTTP API; security. |
+| Frontend unit, 30 tests | `cd web && npm test` | Formatting parity with the backend, translations (every key in four languages, placeholders, scripts, glossary), parchi slip, loss card, language switcher, UPI link, offline outbox. |
 | End to end, 34 tests | `cd web && npm run test:e2e` | Production build + fresh backend: the whole demo story with two browsers and the keypad call, the helpline, the agent desk, UPI pay, the refiner's link, a karigar across two jewellers, the lender's view, the café slip, an issue made offline and sent once, every owner screen at phone, tablet and laptop width in four languages, security headers, the welcome tour and intro videos on phones. Uses your installed Chrome. |
 
 Also: `npm run lint`, `npm run typecheck`, `uv run ruff check app tests`.
@@ -79,7 +81,7 @@ docs/      FEATURES · ARCHITECTURE · INTEGRATIONS · DEMO · EVALS; team/ hold
 - **Lyzr:** live-tested with a real key (`lyzr-check`, `lyzr-eval`, the browser walkthrough, `brain-eval` in
   Kannada; see [docs/EVALS_LYZR_KN.md](docs/EVALS_LYZR_KN.md)).
 - **Written to documented APIs but not run live here:** Sarvam speech, Gemini, WhatsApp Cloud API, Plivo. Each has a
-  tested fallback, and turning one on is a `.env` change. Vobiz was removed on 4 Dec 2026; calls run on the browser
+  tested fallback, and turning one on is a `.env` change. Calls run on the browser
   phone.
 - **Machine translations:** Hindi, Kannada and Telugu were written by Claude and must be checked by a native speaker
   before any real karigar sees them ([docs/team/REVIEW_TRANSLATIONS.md](docs/team/REVIEW_TRANSLATIONS.md)).

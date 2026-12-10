@@ -2,7 +2,7 @@
 
 import { AlertTriangle, Check, CheckCircle2, Mic, Printer, Square } from "lucide-react";
 import { useParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { PublicHeader } from "@/components/karigar/public-header";
 import { LossCard } from "@/components/parchi/loss-card";
@@ -63,14 +63,14 @@ const W = {
 
 export function ParchiScreen() {
   const { token } = useParams<{ token: string }>();
-  const { lang } = useT();
+  const { lang, t } = useT();
   const w = W[lang];
   const { data, error, mutate } = useSWR<ParchiView>(`/api/p/${token}`, fetcher);
   usePreferLang(data?.karigar.language);
   useLive(`/api/stream/p/${token}`, () => mutate());
   const [busy, setBusy] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
-  const [dispute, setDispute] = useState<null | "parchi" | "settlement">(null);
+  const [dispute, setDispute] = useState<{ kind: "parchi" | "settlement"; seq: number } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   if (error) {
@@ -91,7 +91,7 @@ export function ParchiScreen() {
       const r = await api<{ result: string; parchi: ParchiView }>(path, { body });
       mutate(r.parchi, { revalidate: false });
       if (r.result === "already_confirmed") setFlash(w.already);
-      else if (r.result === "stale_version") setProblem(w.stale);
+      else if (["stale_version", "stale_proposal"].includes(r.result)) setProblem(w.stale);
       else if (ok) setFlash(ok);
       return r.result;
     } catch (e) {
@@ -133,7 +133,7 @@ export function ParchiScreen() {
               onClick={() => act("confirm", `/api/p/${token}/confirm`, { version_seq: data.version_seq }, w.done)}>
               {w.confirm}
             </Button>
-            <Button size="lg" variant="secondary" full icon={<AlertTriangle className="size-5 text-warn" />} onClick={() => setDispute("parchi")}>
+            <Button size="lg" variant="secondary" full icon={<AlertTriangle className="size-5 text-warn" />} onClick={() => setDispute({ kind: "parchi", seq: data.version_seq })}>
               {w.wrong}
             </Button>
           </Card>
@@ -171,7 +171,7 @@ export function ParchiScreen() {
                 <Button size="lg" variant="ok" loading={busy === "settle"} onClick={() => act("settle", `/api/p/${token}/settlement`, { approve: true, proposal_seq: s.seq }, w.settled)}>
                   {w.approve}
                 </Button>
-                <Button size="lg" variant="secondary" onClick={() => setDispute("settlement")}>{w.disagree}</Button>
+                <Button size="lg" variant="secondary" onClick={() => setDispute({ kind: "settlement", seq: s.seq })}>{w.disagree}</Button>
               </div>
             ) : s.karigar_approved && s.owner_approved ? (
               <p className="flex items-center gap-2 font-semibold text-ok"><CheckCircle2 className="size-5" aria-hidden /> {w.settled}</p>
@@ -188,12 +188,23 @@ export function ParchiScreen() {
             <p className="mb-3 font-semibold">{w.payments}</p>
             <ul className="space-y-2">
               {data.payments.map((p) => (
-                <li key={p.seq} className="flex items-center justify-between gap-3 rounded-xl bg-paper-deep/50 px-3 py-2.5">
-                  <span className="text-sm">{fmtDate(p.date, lang)} · {p.method.toUpperCase()}</span>
-                  <span className="flex items-center gap-2">
+                <li key={p.seq} className="space-y-2 rounded-xl bg-paper-deep/50 px-3 py-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-sm">{fmtDate(p.date, lang)} · {p.method.toUpperCase()}</span>
                     <Money paise={p.amount_paise} />
+                  </div>
+                  <p className="text-xs text-muted">{[t("pay.recorded_shop"), p.confirmed && t("pay.confirmed_worker"),
+                    p.bank_matched && t("pay.bank_matched")].filter(Boolean).join(" · ")}</p>
+                  <span className="flex items-center gap-2">
+                    {!p.confirmed && !p.disputed && (
+                      <button type="button" className="no-print rounded-lg px-2 py-2 text-xs font-semibold text-ok hover:bg-ok-soft"
+                        disabled={busy !== null}
+                        onClick={() => act(`pay${p.seq}`, `/api/p/${token}/payment-confirm`, { payment_seq: p.seq })}>
+                        {t("pay.received")}
+                      </button>
+                    )}
                     {p.disputed ? <span className="text-xs font-bold text-bad">{w.disputedPay}</span> : (
-                      <button className="no-print rounded-lg px-2 py-1 text-xs font-semibold text-bad hover:bg-bad-soft" disabled={busy === `pay${p.seq}`}
+                      <button className="no-print rounded-lg px-2 py-1 text-xs font-semibold text-bad hover:bg-bad-soft" disabled={busy !== null}
                         onClick={() => act(`pay${p.seq}`, `/api/p/${token}/payment-dispute`, { payment_seq: p.seq, text: "not received" })}>
                         {w.notReceived}
                       </button>
@@ -208,6 +219,7 @@ export function ParchiScreen() {
         <Card className="flex items-center justify-between p-5">
           <div>
             <p className="text-sm text-muted">{w.owed}</p>
+            {data.payments.some((p) => p.disputed) && <p className="text-xs text-bad">{t("pay.disputed_balance")}</p>}
             <Money paise={data.total_owed_paise} className="text-2xl" />
           </div>
           <button onClick={() => window.print()} className="no-print inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold text-muted hover:bg-ink/5">
@@ -222,14 +234,14 @@ export function ParchiScreen() {
         )}
       </main>
 
-      <DisputeSheet open={dispute !== null} title={w.disputeTitle} hint={w.disputeHint} sendLabel={w.send} speakLabel={w.speak} stopLabel={w.stop}
+      {dispute !== null && <DisputeSheet key={`${dispute.kind}-${dispute.seq}`} open title={w.disputeTitle} hint={w.disputeHint} sendLabel={w.send} speakLabel={w.speak} stopLabel={w.stop}
         token={token} lang={lang} onClose={() => setDispute(null)}
         onSend={async (text, audioId) => {
-          const r = dispute === "settlement"
-            ? await act("dispute", `/api/p/${token}/settlement`, { approve: false, proposal_seq: s?.seq, text })
-            : await act("dispute", `/api/p/${token}/dispute`, { text, audio_id: audioId });
-          if (r) setDispute(null);
-        }} busy={busy === "dispute"} />
+          const r = dispute.kind === "settlement"
+            ? await act("dispute", `/api/p/${token}/settlement`, { approve: false, proposal_seq: dispute.seq, text, audio_id: audioId })
+            : await act("dispute", `/api/p/${token}/dispute`, { version_seq: dispute.seq, text, audio_id: audioId });
+          if (r === "disputed") setDispute(null);
+        }} busy={busy === "dispute"} />}
     </div>
   );
 }
@@ -238,48 +250,81 @@ function DisputeSheet({ open, onClose, onSend, title, hint, sendLabel, speakLabe
   open: boolean; onClose: () => void; onSend: (text: string, audioId?: string) => void; title: string; hint: string;
   sendLabel: string; speakLabel: string; stopLabel: string; token: string; lang: string; busy: boolean;
 }) {
+  const { t } = useT();
   const [text, setText] = useState("");
+  const [working, setWorking] = useState(false);
+  const [failure, setFailure] = useState(false);
+  const active = useRef(false);
   const [audioId, setAudioId] = useState<string | undefined>();
   const [rec, setRec] = useState(false);
   const recorder = useRef<Awaited<ReturnType<typeof startRecording>> | null>(null);
   const stopRecog = useRef<null | (() => void)>(null);
 
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      recorder.current?.cancel();
+      stopRecog.current?.();
+    };
+  }, []);
+
   async function toggle() {
+    setFailure(false);
+    setWorking(true);
     if (rec) {
       setRec(false);
       stopRecog.current?.();
       const r = recorder.current;
       recorder.current = null;
-      if (!r) return;
-      const blob = await r.stop();
-      const form = new FormData();
-      form.append("audio", blob, "note.webm");
       try {
+        if (!r) return;
+        const blob = await r.stop();
+        if (!active.current) return;
+        const form = new FormData();
+        form.append("audio", blob, "note.webm");
+        form.append("language", lang);
         const res = await api<{ audio_id: string; text: string }>(`/api/p/${token}/voice-note`, { form });
+        if (!active.current) return;
         setAudioId(res.audio_id);
-        if (res.text) setText((t) => t || res.text);
-      } catch { /* keep the typed text */ }
+        if (res.text) setText((current) => current || res.text.slice(0, 500));
+      } catch {
+        if (active.current) setFailure(true);
+      } finally {
+        if (active.current) setWorking(false);
+      }
       return;
     }
-    if (!recordingAvailable()) return;
     try {
-      recorder.current = await startRecording();
+      const capture = await startRecording();
+      if (!active.current) { capture.cancel(); return; }
+      recorder.current = capture;
+      setAudioId(undefined);
       setRec(true);
-      if (browserRecognitionAvailable()) stopRecog.current = startRecognition(lang, (t) => setText(t), () => {});
-    } catch { /* microphone blocked: typing still works */ }
+      if (browserRecognitionAvailable()) {
+        stopRecog.current = startRecognition(lang, (words) => {
+          if (active.current) setText(words.slice(0, 500));
+        }, () => { stopRecog.current = null; });
+      }
+    } catch {
+      if (active.current) setFailure(true);
+    } finally {
+      if (active.current) setWorking(false);
+    }
   }
 
   return (
     <Sheet open={open} onClose={onClose} title={title} description={hint}
-      footer={<Button full size="lg" loading={busy} disabled={!text.trim() && !audioId} onClick={() => onSend(text.trim(), audioId)}>{sendLabel}</Button>}>
+      footer={<Button full size="lg" loading={busy} disabled={rec || working || (!text.trim() && !audioId)} onClick={() => onSend(text.trim(), audioId)}>{sendLabel}</Button>}>
       <div className="space-y-3 pt-2">
         <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={500} aria-label={title}
           placeholder={{ en: "e.g. I got 62 grams, not 62.4", hi: "जैसे: 62 ग्राम ही मिला, 62.4 नहीं", kn: "ಉದಾ: ನನಗೆ 62 ಗ್ರಾಂ ಮಾತ್ರ ಸಿಕ್ಕಿದೆ, 62.4 ಅಲ್ಲ", te: "ఉదా: నాకు 62 గ్రాములే వచ్చాయి, 62.4 కాదు" }[lang as "en" | "hi" | "kn" | "te"]} />
-        <Button type="button" variant={rec ? "ok" : "secondary"} full onClick={toggle}
+        <Button type="button" variant={rec ? "ok" : "secondary"} full onClick={toggle} disabled={working || busy || !recordingAvailable()}
           icon={rec ? <Square className="size-4 fill-current" /> : <Mic className="size-5" />}>
           {rec ? stopLabel : speakLabel}
         </Button>
-        {audioId && <p className="text-center text-xs text-ok">🎙 ✓</p>}
+        {audioId && <p role="status" className="text-center text-sm text-ok">{t("dispute.audio_saved")}</p>}
+        {failure && <p role="alert" className="text-sm text-bad">{t("dispute.audio_failed")}</p>}
       </div>
     </Sheet>
   );

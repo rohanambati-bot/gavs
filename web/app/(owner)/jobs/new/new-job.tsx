@@ -44,6 +44,7 @@ export function NewJobScreen() {
   const [form, setForm] = useState<Form>(EMPTY);
   const [filled, setFilled] = useState<Set<keyof Form>>(new Set());
   const [heard, setHeard] = useState<ParsedJob | null>(null);
+  const [dictationMode, setDictationMode] = useState<"new" | "correct">("new");
   const [parsing, setParsing] = useState(false);
   const [issuing, setIssuing] = useState(false);
   const [photoIds, setPhotoIds] = useState<string[]>([]);
@@ -77,10 +78,15 @@ export function NewJobScreen() {
       if (p.wastage_pct) next.wastage_pct = p.wastage_pct;
       if (p.labour_rupees) next.labour_rupees = p.labour_rupees;
       if (p.due_date) next.due_date = p.due_date;
-      setForm((f) => ({ ...f, ...next }));
+      const correction = dictationMode === "correct" && (!next.karigar_id || next.karigar_id === form.karigar_id);
+      const draft = { ...(correction ? form : EMPTY), ...next };
+      if (!correction) setPhotoIds([]);
+      setErrors({});
+      setForm(draft);
+      setDictationMode("new");
       setFilled(new Set(Object.keys(next) as (keyof Form)[]));
       setTimeout(() => setFilled(new Set()), 2400);
-      readBack(p.readback);
+      readBack(draft);
     } catch (e) {
       toast(errorText(e), "bad");
     } finally {
@@ -88,15 +94,19 @@ export function NewJobScreen() {
     }
   }
 
-  function readbackText() {
-    const k = karigar ? (karigar.name_local ?? karigar.name ?? "").split(" ")[0] : "";
-    return `${k} जी को ${form.weight_g} ग्राम, ${form.karat} कैरेट, ${itemName(form.item, "hi")} के लिए। वेस्टेज ${form.wastage_pct} प्रतिशत। वापसी ${fmtDate(form.due_date, "hi")} तक। सही है?`;
-  }
-
-  function readBack(text?: string) {
-    const line = text ?? readbackText();
-    say(line, "hi", me?.integrations.speech
-      ? () => fetch("/api/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: line, language: "hi" }) })
+  function readBack(draft = form) {
+    const person = active.find((k) => k.id === draft.karigar_id);
+    const line = [
+      lang === "en" ? person?.name : person?.name_local || person?.name,
+      draft.item && itemName(draft.item, lang),
+      draft.weight_g && `${t("job.new.weight")} ${draft.weight_g} ${t("voice.grams")}`,
+      `${t("job.new.karat")} ${draft.karat} ${t("voice.karat")}`,
+      draft.labour_rupees && `${t("job.new.labour")} ₹${draft.labour_rupees}`,
+      draft.wastage_pct && `${t("job.new.wastage")} ${draft.wastage_pct}%`,
+      draft.due_date && `${t("job.new.due")} ${fmtDate(draft.due_date, lang)}`,
+    ].filter(Boolean).join(". ");
+    say(line, lang, me?.integrations.speech
+      ? () => fetch("/api/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: line, language: lang }) })
         .then((r) => (r.ok ? r.blob() : Promise.reject(new Error("tts"))))
       : undefined);
   }
@@ -117,7 +127,7 @@ export function NewJobScreen() {
 
   async function issue(ev: React.FormEvent) {
     ev.preventDefault();
-    if (!validate()) return;
+    if (parsing || issuing || !validate()) return;
     setIssuing(true);
     try {
       const body = {
@@ -126,7 +136,7 @@ export function NewJobScreen() {
         occasion: form.occasion ? { kind: "wedding", date: form.occasion_date } : null, photo_ids: photoIds, source,
       };
       const out = await sendOrQueue<JobDetail>("issue", "/api/jobs", body,
-        `${karigar?.name ?? ""} · ${form.weight_g} g · ${itemName(form.item, lang)}`);
+        `${karigar?.name ?? ""} · ${form.weight_g} g · ${itemName(form.item, lang)}`, me?.demo === true);
       mutate((k) => typeof k === "string" && (k === "/api/today" || k.startsWith("/api/jobs") || k === "/api/karigars" || k.startsWith("/api/agent/desk")));
       if (out.queued) {
         // No network: it waits on this phone (the banner shows it). Stay here, ready for the next one.
@@ -169,7 +179,14 @@ export function NewJobScreen() {
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-6">
           <Card className="ruled p-6">
-            <VoiceCapture serverSpeech={Boolean(me?.integrations.speech)} onText={fromSpeech} busy={parsing} />
+            {Object.keys(form).some((key) => form[key as keyof Form] !== EMPTY[key as keyof Form]) && (
+              <fieldset disabled={parsing || issuing} className="mb-4">
+                <legend className="mb-2 text-sm font-semibold">{t("voice.draft_mode")}</legend>
+                <Segmented label={t("voice.draft_mode")} value={dictationMode} onChange={setDictationMode}
+                  options={[{ value: "new", label: t("voice.new_draft") }, { value: "correct", label: t("voice.correct_draft") }]} />
+              </fieldset>
+            )}
+            <VoiceCapture lyzrDictation={Boolean(me?.integrations.lyzr_dictation)} serverSpeech={Boolean(me?.integrations.speech)} onText={fromSpeech} busy={parsing || issuing} />
             {heard && heard.missing.length > 0 && (
               <p className="mt-4 rounded-xl bg-warn-soft px-3 py-2 text-center text-sm font-medium text-warn">
                 {t("job.new.missing")}: {heard.missing.join(", ")}
@@ -292,7 +309,7 @@ export function NewJobScreen() {
                 disabled={!form.karigar_id || !mg} onClick={() => readBack()}>
                 {t("job.new.readback")}
               </Button>
-              <Button type="submit" form="new-job" size="lg" full loading={issuing} icon={<Send className="size-4" />}>
+              <Button type="submit" form="new-job" size="lg" full loading={issuing} disabled={parsing} icon={<Send className="size-4" />}>
                 {issuing ? t("job.new.issuing") : t("job.new.issue")}
               </Button>
               <p className="text-center text-xs text-muted">

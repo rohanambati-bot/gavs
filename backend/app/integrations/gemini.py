@@ -60,9 +60,10 @@ class RequestMeter:
         self.s = settings
         db = engine.url.database if engine.dialect.name == "sqlite" else None
         self.engine = make_engine(f"sqlite:///{db}.requests") if db and db != ":memory:" else engine
-        with self.engine.begin() as conn:
-            conn.execute(text("CREATE TABLE IF NOT EXISTS request_counts "
-                              "(key VARCHAR(60) PRIMARY KEY, n INTEGER NOT NULL)"))
+        if self.engine.dialect.name == "sqlite":
+            with self.engine.begin() as conn:
+                conn.execute(text("CREATE TABLE IF NOT EXISTS request_counts "
+                                  "(key VARCHAR(60) PRIMARY KEY, n INTEGER NOT NULL)"))
 
     def _key(self) -> str:
         return f"gemini:{datetime.now(ZoneInfo(self.s.timezone)).date().isoformat()}"
@@ -73,13 +74,16 @@ class RequestMeter:
         return int(row[0]) if row else 0
 
     def reserve(self) -> None:
-        with write_begin(self.engine) as conn:  # one writer at a time
-            row = conn.execute(text("SELECT n FROM request_counts WHERE key = :k"), {"k": self._key()}).first()
-            n = int(row[0]) if row else 0
-            if n >= self.s.gemini_daily_cap:
+        cap = self.s.gemini_daily_cap
+        if cap <= 0:
+            raise LLMUnavailable("Gemini daily request cap reached")
+        with write_begin(self.engine) as conn:
+            updated = conn.execute(text(
+                "INSERT INTO request_counts (key, n) VALUES (:k, 1) "
+                "ON CONFLICT (key) DO UPDATE SET n = request_counts.n + 1 WHERE request_counts.n < :cap"
+            ), {"k": self._key(), "cap": cap})
+            if updated.rowcount != 1:
                 raise LLMUnavailable("Gemini daily request cap reached")
-            conn.execute(text("INSERT INTO request_counts (key, n) VALUES (:k, 1) "
-                              "ON CONFLICT (key) DO UPDATE SET n = request_counts.n + 1"), {"k": self._key()})
 
 
 class GeminiClient:

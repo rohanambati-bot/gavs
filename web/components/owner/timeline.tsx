@@ -55,7 +55,7 @@ function describe(e: TimelineEvent, karigar: string, lang: Lang): { title: strin
       return { title: t("tl.call", { outcome: OUTCOMES.includes(o) ? t(`outcome.${o}` as Key) : o.replaceAll("_", " ") }), detail: p.summary };
     }
     case "note_logged":
-      return { title: t("tl.note", { who: e.actor === "agent" ? t("tl.the_call") : karigar }), detail: `“${p.text}”` };
+      return { title: t("tl.note", { who: e.actor === "agent" ? t("tl.the_call") : karigar }), detail: p.text ? `“${p.text}”` : undefined };
     case "problem_reported":
       return { title: t("tl.problem", { kind: String(p.kind).replaceAll("_", " ") }), detail: `“${p.text}”` };
     case "callback_requested":
@@ -81,9 +81,13 @@ function describe(e: TimelineEvent, karigar: string, lang: Lang): { title: strin
     case "settlement_approved":
       return { title: t("tl.settle_approved", { who: p.side === "owner" ? t("settle.shop") : karigar }), detail: ch };
     case "settlement_disputed":
-      return { title: t("tl.settle_disputed", { name: karigar }), detail: `“${p.text}”` };
+      return { title: t("tl.settle_disputed", { name: karigar }), detail: p.text ? `“${p.text}”` : undefined };
     case "payment_recorded":
       return { title: t("tl.paid", { amount: formatPaise(p.amount_paise) }), detail: `${String(p.method).toUpperCase()} · ${fmtDate(p.date, lang)}${p.reference ? ` · ${p.reference}` : ""}` };
+    case "payment_confirmed":
+      return { title: t("pay.confirmed_worker") };
+    case "payment_matched":
+      return { title: t("pay.bank_matched") };
     case "payment_disputed":
       return { title: t("tl.pay_disputed", { name: karigar }) };
     default:
@@ -104,6 +108,7 @@ export function Timeline({ events, karigar, lang }: { events: TimelineEvent[]; k
       {[...events].reverse().map((e, i, arr) => {
         const a = ACTOR[e.actor] ?? ACTOR.system;
         const d = describe(e, karigar, lang);
+        const staff = e.payload.staff as { name?: string } | undefined;
         const warn = ["karigar_disputed", "settlement_disputed", "payment_disputed", "problem_reported"].includes(e.type);
         const ChannelIcon = e.channel === "whatsapp" ? MessageCircle : e.channel === "phone" ? Phone : null;
         return (
@@ -117,6 +122,11 @@ export function Timeline({ events, karigar, lang }: { events: TimelineEvent[]; k
                 <p className={`font-semibold ${warn ? "text-bad" : "text-ink"}`}>{d.title}</p>
                 <span className="text-xs text-faint">{fmtDateTime(e.created_at, lang)}</span>
               </div>
+              {typeof e.payload.audio_id === "string" && (
+                <audio className="mt-2 w-full max-w-sm" controls preload="none" aria-label={translate(lang, "dispute.play")}
+                  src={`/api/uploads/${encodeURIComponent(e.payload.audio_id)}`} />
+              )}
+              {staff?.name && <p className="text-sm text-muted">{staff.name}</p>}
               {d.detail && <p className="mt-0.5 text-sm text-ink-soft">{d.detail}</p>}
               <div className="mt-1.5 flex items-center gap-2 text-xs text-faint">
                 <span className="num">{translate(lang, "tl.entry", { n: e.seq })}</span>

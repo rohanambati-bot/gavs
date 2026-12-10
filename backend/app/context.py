@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -10,7 +11,7 @@ from sqlalchemy import Engine, select
 from app.config import Settings
 from app.core.clock import Clock
 from app.core.realtime import Hub
-from app.db import app_settings, init_db, make_engine, write_begin
+from app.db import app_settings, init_db, make_engine, verify_schema, write_begin
 from app.integrations.ai import AI
 from app.integrations.gemini import GeminiClient, RequestMeter
 from app.integrations.lyzr import LyzrClient
@@ -32,6 +33,7 @@ class AppContext:
     storage: LocalStorage
     lyzr: LyzrClient
     ai: AI
+    wake_whatsapp: Callable[[], None] | None = None
     telephony: Any = None  # a TelephonyProvider, or None for the browser phone
 
     def setting(self, key: str, default=None):
@@ -49,7 +51,10 @@ class AppContext:
 
 def build_context(settings: Settings, *, engine: Engine | None = None) -> AppContext:
     engine = engine or make_engine(settings.database_url)
-    init_db(engine)
+    if settings.app_env == "prod":
+        verify_schema(engine)
+    else:
+        init_db(engine)
     gemini = GeminiClient(settings, meter=RequestMeter(engine, settings))
     lyzr = LyzrClient(settings)
     ctx = AppContext(

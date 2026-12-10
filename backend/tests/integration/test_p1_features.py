@@ -182,10 +182,22 @@ def test_an_issue_sent_twice_with_the_same_key_is_recorded_once(owner, ramesh, a
     body = {"karigar_id": ramesh, "item": "chain", "karat": 22, "weight_g": "10", "wastage_pct": "5",
             "due_date": next_fifth(app_ctx.clock.today()).isoformat()}
     before = len(owner.get("/api/jobs").json())
-    a = owner.post("/api/jobs", json=body, headers={"Idempotency-Key": "offline-0001-abcd"})
-    b = owner.post("/api/jobs", json=body, headers={"Idempotency-Key": "offline-0001-abcd"})
-    assert a.status_code == b.status_code == 201 and a.json()["id"] == b.json()["id"]
-    assert b.headers.get("Idempotent-Replay") == "true"
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    gate = Barrier(2)
+    headers = {"Idempotency-Key": "offline-0001-abcd"}
+
+    def submit():
+        gate.wait(timeout=10)
+        return owner.post("/api/jobs", json=body, headers=headers)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        submissions = [pool.submit(submit) for _ in range(2)]
+        a, b = (future.result(timeout=30) for future in submissions)
+    assert a.status_code == b.status_code == 201 and a.json() == b.json()
+    assert sum(r.headers.get("Idempotent-Replay") == "true" for r in [a, b]) == 1
+    assert owner.post("/api/jobs", json={**body, "weight_g": "11"}, headers=headers).status_code == 409
     assert len(owner.get("/api/jobs").json()) == before + 1
     reused = owner.post(f"/api/jobs/{a.json()['id']}/returns", json={"piece_g": "9", "final": True},
                         headers={"Idempotency-Key": "offline-0001-abcd"})

@@ -5,11 +5,14 @@ from __future__ import annotations
 import threading
 import time
 from collections import defaultdict, deque
+from collections.abc import AsyncIterator
 
 from fastapi import Depends, HTTPException, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from app.context import AppContext
 from app.core.security import sign, unsign
+from app.services.staff import StaffIdentity, active_account, current_staff
 
 SESSION_COOKIE = "hgh_session"
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
@@ -24,8 +27,11 @@ def get_ctx(request: Request) -> AppContext:
     return request.app.state.ctx
 
 
-def set_session(response: Response, ctx: AppContext, shop_id: str) -> None:
-    value = sign({"shop": shop_id, "iat": int(time.time())}, ctx.settings.secret_key)
+def set_session(response: Response, ctx: AppContext, shop_id: str, *, staff_id: str | None = None) -> None:
+    payload = {"shop": shop_id, "iat": int(time.time())}
+    if staff_id is not None:
+        payload["staff"] = staff_id
+    value = sign(payload, ctx.settings.secret_key)
     response.set_cookie(SESSION_COOKIE, value, max_age=ctx.settings.session_max_age_s, httponly=True,
                         secure=ctx.settings.session_cookie_secure, samesite="lax", path="/")
 
@@ -46,13 +52,31 @@ def check_origin(request: Request, ctx: AppContext) -> None:
         raise ApiError(403, "bad_origin", "request from an unknown site")
 
 
-def owner_shop(request: Request, ctx: AppContext = Depends(get_ctx)) -> str:
+async def owner_shop(request: Request, ctx: AppContext = Depends(get_ctx)) -> AsyncIterator[str]:
     raw = request.cookies.get(SESSION_COOKIE)
     payload = unsign(raw, ctx.settings.secret_key, max_age_s=ctx.settings.session_max_age_s) if raw else None
     if not payload or not payload.get("shop"):
         raise ApiError(401, "login_required", "please log in")
     check_origin(request, ctx)
-    return payload["shop"]
+    shop_id = payload["shop"]
+    identity = None
+    if staff_id := payload.get("staff"):
+        row = await run_in_threadpool(active_account, ctx.engine, shop_id, staff_id)
+        if row is None:
+            raise ApiError(401, "login_required", "this staff sign-in has been revoked")
+        identity = StaffIdentity(row.id, shop_id, row.name)
+    request.state.staff = identity
+    marker = current_staff.set(identity)
+    try:
+        yield shop_id
+    finally:
+        current_staff.reset(marker)
+
+
+async def shop_admin(shop_id: str = Depends(owner_shop)) -> str:
+    if current_staff.get() is not None:
+        raise ApiError(403, "owner_required", "sign in with the shop owner account")
+    return shop_id
 
 
 class RateLimiter:
@@ -79,8 +103,8 @@ class RateLimiter:
 
 
 def client_key(request: Request) -> str:
-    fwd = request.headers.get("x-forwarded-for")
-    return (fwd.split(",")[0].strip() if fwd else None) or (request.client.host if request.client else "unknown")
+    # Uvicorn resolves the client address using its trusted proxy configuration.
+    return request.client.host if request.client else "unknown"
 
 
 def limit(bucket: str, per_minute: int | None = None, *, login: bool = False):

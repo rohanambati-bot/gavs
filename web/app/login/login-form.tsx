@@ -3,12 +3,12 @@
 import { LockKeyhole } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { useSWRConfig } from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { BrandMark } from "@/components/brand";
 import { HeaderTools } from "@/components/owner/shell";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
-import { api, errorText } from "@/lib/api";
+import { api, errorText, fetcher } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 
 export function LoginForm() {
@@ -16,7 +16,10 @@ export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const { mutate } = useSWRConfig();
-  const [shop, setShop] = useState("shop_sharma");
+  const { data: health } = useSWR<{ demo: boolean }>("/api/health", fetcher);
+  const [enteredShop, setShop] = useState<string | null>(null);
+  const shop = enteredShop ?? (health?.demo ? "shop_sharma" : "");
+  const [username, setUsername] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -26,7 +29,7 @@ export function LoginForm() {
     setBusy(true);
     setError(null);
     try {
-      await api("/api/auth/login", { body: { shop_id: shop.trim(), passcode: code } });
+      await api("/api/auth/login", { body: { shop_id: shop.trim(), username: username.trim() || undefined, passcode: code } });
       // Forget everything cached while logged out (the 401s), then load the session fresh.
       await mutate(() => true, undefined, { revalidate: false });
       await mutate("/api/auth/me");
@@ -71,17 +74,21 @@ export function LoginForm() {
             <Field label={t("login.shop")} htmlFor="shop">
               <Input id="shop" value={shop} onChange={(e) => setShop(e.target.value)} autoComplete="username" required />
             </Field>
+            <Field label={t("login.staff_user")} htmlFor="staff-username">
+              <Input id="staff-username" value={username} onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username" autoCapitalize="none" maxLength={40} />
+            </Field>
             <Field label={t("login.passcode")} htmlFor="code" error={error}>
-              <Input id="code" type="password" inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)}
+              <Input id="code" type="password" value={code} onChange={(e) => setCode(e.target.value)}
                 autoComplete="current-password" required autoFocus invalid={Boolean(error)} />
             </Field>
             <Button type="submit" size="lg" full loading={busy} icon={<LockKeyhole className="size-4" />}>
               {t("login.submit")}
             </Button>
           </form>
-          <p className="mt-6 rounded-xl border border-dashed border-gold/50 bg-gold-soft/40 px-3 py-2 text-center text-sm text-ink-soft">
+          {health?.demo && <p className="mt-6 rounded-xl border border-dashed border-gold/50 bg-gold-soft/40 px-3 py-2 text-center text-sm text-ink-soft">
             {t("login.demo_hint")}
-          </p>
+          </p>}
         </div>
       </div>
     </div>

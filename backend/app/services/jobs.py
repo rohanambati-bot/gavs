@@ -4,6 +4,7 @@ WhatsApp copy, and publish live updates after commit. The AI prepares; people ap
 from __future__ import annotations
 
 import logging
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
@@ -13,7 +14,7 @@ from sqlalchemy import select
 from app.context import AppContext
 from app.core.realtime import job_topic, karigar_topic, shop_topic
 from app.core.security import new_id
-from app.db import jobs, karigars
+from app.db import jobs, karigars, uploads
 from app.domain.job import (
     Actor,
     EventType,
@@ -91,7 +92,8 @@ def _check_weight(mg: int, label: str) -> None:
 
 def issue_job(ctx: AppContext, *, shop_id: str, karigar_id: str, item: str, karat: int, gross_mg: int,
               wastage_bp: int, labour_paise: int, due_date: date, occasion: dict | None = None,
-              photo_ids: list[str] | None = None, channel: str = "app") -> Outcome:
+              photo_ids: list[str] | None = None, channel: str = "app",
+              transaction: UnitOfWork | None = None) -> Outcome:
     if karat not in KARAT_FINENESS:
         raise CommandError("bad_karat", "choose a supported karat")
     _check_weight(gross_mg, "weight")
@@ -106,7 +108,7 @@ def issue_job(ctx: AppContext, *, shop_id: str, karigar_id: str, item: str, kara
     if occasion and occasion.get("date") and date.fromisoformat(occasion["date"]) < due_date:
         raise CommandError("bad_occasion", "the occasion is before the due date")
 
-    with unit_of_work(ctx.engine) as uow:
+    with (nullcontext(transaction) if transaction else unit_of_work(ctx.engine)) as uow:
         try:
             k = get_karigar(uow.conn, karigar_id, shop_id=shop_id)
         except DirectoryError as exc:
@@ -144,7 +146,8 @@ def top_up(ctx: AppContext, *, shop_id: str, job_id: str, gross_mg: int, karat: 
     return Outcome(state, event)
 
 
-def correct(ctx: AppContext, *, shop_id: str, job_id: str, target_seq: int, changes: dict, reason: str) -> Outcome:
+def correct(ctx: AppContext, *, shop_id: str, job_id: str, target_seq: int, changes: dict, reason: str,
+            transaction: UnitOfWork | None = None) -> Outcome:
     reason = (reason or "").strip()
     if not reason:
         raise CommandError("reason_needed", "say why the entry is being corrected")
@@ -158,7 +161,7 @@ def correct(ctx: AppContext, *, shop_id: str, job_id: str, target_seq: int, chan
     for key in ("stones_mg", "scrap_mg", "dust_mg", "dust_recovered_fine_mg"):
         if key in changes and not 0 <= changes[key] <= MAX_GROSS_MG:
             raise CommandError("bad_weight", f"{key.replace('_mg', '')} weight looks wrong")
-    with unit_of_work(ctx.engine) as uow:
+    with (nullcontext(transaction) if transaction else unit_of_work(ctx.engine)) as uow:
         job = _job_for_shop(uow, job_id, shop_id)
         was_closed = job["state"]["closed_seq"] is not None
         event, state = _record(uow, ctx, job_id, EventType.CORRECTION,
@@ -220,6 +223,15 @@ def karigar_mark_ready(ctx: AppContext, *, job_id: str, karigar_id: str, channel
     return Outcome(state, event, "marked")
 
 
+def _attach_dispute_audio(uow: UnitOfWork, job: dict, payload: dict, audio_id: str) -> None:
+    upload = uow.conn.execute(select(uploads.c.reading, uploads.c.sha256).where(
+        uploads.c.id == audio_id, uploads.c.shop_id == job["shop_id"], uploads.c.kind == "voice_note",
+    )).first()
+    if upload is None or (upload.reading or {}).get("job_id") != job["id"]:
+        raise CommandError("bad_audio", "record a voice note for this parchi")
+    payload.update(audio_id=audio_id, audio_sha256=upload.sha256)
+
+
 def karigar_dispute(ctx: AppContext, *, job_id: str, version_seq: int | None, text: str, channel: str,
                     audio_id: str | None = None, karigar_id: str | None = None) -> Outcome:
     text = (text or "").strip()[:500]
@@ -232,7 +244,7 @@ def karigar_dispute(ctx: AppContext, *, job_id: str, version_seq: int | None, te
         state = job["state"]
         payload = {"version_seq": state["version_seq"] if version_seq is None else version_seq, "text": text}
         if audio_id:
-            payload["audio_id"] = audio_id
+            _attach_dispute_audio(uow, job, payload, audio_id)
         try:
             event, state = _record(uow, ctx, job_id, EventType.KARIGAR_DISPUTED, payload, Actor.KARIGAR, channel)
         except CommandError as exc:
@@ -344,7 +356,8 @@ def agent_record(ctx: AppContext, *, job_id: str, etype: EventType, payload: dic
 
 def log_return(ctx: AppContext, *, shop_id: str, job_id: str, piece_mg: int, stones_mg: int, scrap_mg: int,
                dust_mg: int, karat: int | None, final: bool, photo_ids: dict[str, str] | None = None,
-               huid: str | None = None) -> Outcome:
+               huid: str | None = None,
+               transaction: UnitOfWork | None = None) -> Outcome:
     for v, label in ((piece_mg, "piece"), (stones_mg, "stones"), (scrap_mg, "scrap"), (dust_mg, "dust")):
         if not 0 <= v <= MAX_GROSS_MG:
             raise CommandError("bad_weight", f"{label} weight looks wrong")
@@ -352,7 +365,7 @@ def log_return(ctx: AppContext, *, shop_id: str, job_id: str, piece_mg: int, sto
         raise CommandError("bad_weight", "enter at least one weight")
     if stones_mg > piece_mg:
         raise CommandError("bad_weight", "stones cannot weigh more than the piece")
-    with unit_of_work(ctx.engine) as uow:
+    with (nullcontext(transaction) if transaction else unit_of_work(ctx.engine)) as uow:
         job = _job_for_shop(uow, job_id, shop_id)
         fineness = KARAT_FINENESS.get(karat) if karat else job["state"]["fineness"]
         if fineness is None:
@@ -440,7 +453,7 @@ def propose_settlement(ctx: AppContext, *, shop_id: str, job_id: str, option: st
 
 
 def karigar_settlement(ctx: AppContext, *, job_id: str, approve: bool, proposal_seq: int | None, channel: str,
-                       text: str = "", karigar_id: str | None = None) -> Outcome:
+                       text: str = "", karigar_id: str | None = None, audio_id: str | None = None) -> Outcome:
     with unit_of_work(ctx.engine) as uow:
         job = _job_for_shop(uow, job_id, None)
         if karigar_id is not None and job["karigar_id"] != karigar_id:
@@ -462,17 +475,19 @@ def karigar_settlement(ctx: AppContext, *, job_id: str, approve: bool, proposal_
                                 owed=notify.format_paise(owed_paise(state) or 0))
             return Outcome(state, event, "approved")
         text = (text or "").strip()[:500]
-        if not text:
+        if not text and not audio_id:
             raise CommandError("text_needed", "say what looks wrong")
+        payload = {"proposal_seq": seq, "text": text}
+        if audio_id:
+            _attach_dispute_audio(uow, job, payload, audio_id)
         try:
-            event, state = _record(uow, ctx, job_id, EventType.SETTLEMENT_DISPUTED,
-                                   {"proposal_seq": seq, "text": text}, Actor.KARIGAR, channel)
+            event, state = _record(uow, ctx, job_id, EventType.SETTLEMENT_DISPUTED, payload, Actor.KARIGAR, channel)
         except CommandError as exc:
             if exc.code in ("already_approved", "already_settled", "stale_proposal", "disputed"):
                 return Outcome(state, None, exc.code)
             raise
-        notify.karigar_text(uow, ctx, state, "settlement_dispute_ack", event=event, text=text)
-        notify.owner_message(uow, ctx, state, "settlement_dispute", text=text)
+        notify.karigar_text(uow, ctx, state, "settlement_dispute_ack", event=event, text=text or "🎙")
+        notify.owner_message(uow, ctx, state, "settlement_dispute", text=text or "🎙")
         return Outcome(state, event, "disputed")
 
 
@@ -480,18 +495,39 @@ def karigar_settlement(ctx: AppContext, *, job_id: str, approve: bool, proposal_
 
 
 def record_payment(ctx: AppContext, *, shop_id: str, job_id: str, amount_paise: int, on: date, method: str,
-                   reference: str | None = None, channel: str = "app") -> Outcome:
+                   reference: str | None = None, channel: str = "app",
+                   transaction: UnitOfWork | None = None) -> Outcome:
     if method not in ("cash", "upi", "bank", "other"):
         raise CommandError("bad_method", "choose cash, UPI, bank or other")
     if on > ctx.clock.today():
         raise CommandError("bad_date", "the payment date cannot be in the future")
-    with unit_of_work(ctx.engine) as uow:
+    with (nullcontext(transaction) if transaction else unit_of_work(ctx.engine)) as uow:
         _job_for_shop(uow, job_id, shop_id)
         payload = {"amount_paise": amount_paise, "date": on.isoformat(), "method": method}
         if reference:
             payload["reference"] = reference.strip()[:60]
         event, state = _record(uow, ctx, job_id, EventType.PAYMENT_RECORDED, payload, Actor.OWNER, channel)
         notify.payment_message(uow, ctx, state, event)
+    return Outcome(state, event)
+
+
+def verify_payment(ctx: AppContext, *, job_id: str, payment_seq: int, shop_id: str | None = None,
+                   statement_reference: str | None = None) -> Outcome:
+    matching = shop_id is not None
+    with unit_of_work(ctx.engine) as uow:
+        job = _job_for_shop(uow, job_id, shop_id)
+        payload = {"payment_seq": payment_seq}
+        if matching:
+            payload["statement_reference"] = (statement_reference or "").strip()
+        try:
+            event, state = _record(
+                uow, ctx, job_id, EventType.PAYMENT_MATCHED if matching else EventType.PAYMENT_CONFIRMED,
+                payload, Actor.OWNER if matching else Actor.KARIGAR, "app" if matching else "parchi_link",
+            )
+        except CommandError as exc:
+            if exc.code == "already_verified":
+                return Outcome(job["state"], None, exc.code)
+            raise
     return Outcome(state, event)
 
 

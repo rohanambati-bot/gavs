@@ -37,6 +37,9 @@ class FakeBackend:
     def request_callback(self, k, call_ref):
         self.calls.append(("callback",))
 
+    def ask_shop_to_call(self, k):
+        self.calls.append(("keypad_callback", k))
+
     def set_language(self, k, lang):
         self.calls.append(("set_language", lang))
         self.saved_language = lang

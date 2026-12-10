@@ -14,6 +14,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // Voice dictation replays up to 30 seconds of audio and waits for the final transcript.
+  experimental: { proxyTimeout: 100_000 },
   poweredByHeader: false,
   devIndicators: false,
   // Phones on the same Wi-Fi (the judge scanning the QR, the team phone) reach the dev server by IP.

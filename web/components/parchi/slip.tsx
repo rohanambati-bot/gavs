@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Hourglass, ShieldAlert } from "lucide-react";
+import { Check, Hourglass, ShieldAlert, Square, Volume2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { ReceiptCode, Weight } from "@/components/ui/primitives";
 import { fmtDate, fmtDateTime, formatPaise, itemName, pct } from "@/lib/format";
 import type { Lang } from "@/lib/format";
@@ -28,16 +29,16 @@ export type SlipData = {
 };
 
 const L: Record<Lang, Record<string, string>> = {
-  kn: { parchi: "ಡಿಜಿಟಲ್ ಪರ್ಚಿ", job: "ಕೆಲಸ", gold: "ಕೊಟ್ಟ ಚಿನ್ನ", purity: "ಶುದ್ಧತೆ", fine: "ಶುದ್ಧ ಚಿನ್ನ", wastage: "ಒಪ್ಪಿದ ವೇಸ್ಟೇಜ್",
+  kn: { listen: "ಪರ್ಚಿ ಕೇಳಿ", stop: "ನಿಲ್ಲಿಸಿ", unavailable: "ಈ ಸಾಧನದಲ್ಲಿ ಧ್ವನಿ ಲಭ್ಯವಿಲ್ಲ.", grams: "ಗ್ರಾಂ", karat: "ಕ್ಯಾರೆಟ್", parchi: "ಡಿಜಿಟಲ್ ಪರ್ಚಿ", job: "ಕೆಲಸ", gold: "ಕೊಟ್ಟ ಚಿನ್ನ", purity: "ಶುದ್ಧತೆ", fine: "ಶುದ್ಧ ಚಿನ್ನ", wastage: "ಒಪ್ಪಿದ ವೇಸ್ಟೇಜ್",
     upto: "ಗರಿಷ್ಠ", labour: "ಕೂಲಿ", due: "ವಾಪಸ್ ಬರುವುದು", owner: "ಅಂಗಡಿ", karigar: "ಕಾರಿಗರ", issued: "ಕೊಟ್ಟಿದೆ", confirmed: "ದೃಢಪಡಿಸಿದ್ದಾರೆ",
     waiting: "ಕಾಯುತ್ತಿದೆ", disputed: "ಆಕ್ಷೇಪ", code: "ರಸೀದಿ ಕೋಡ್", topup: "ಹೆಚ್ಚುವರಿ ಚಿನ್ನ ಸೇರಿ" },
-  te: { parchi: "డిజిటల్ పర్చీ", job: "పని", gold: "ఇచ్చిన బంగారం", purity: "స్వచ్ఛత", fine: "స్వచ్ఛమైన బంగారం", wastage: "ఒప్పుకున్న వేస్టేజ్",
+  te: { listen: "పర్చీ వినండి", stop: "ఆపండి", unavailable: "ఈ పరికరంలో వాయిస్ అందుబాటులో లేదు.", grams: "గ్రాములు", karat: "క్యారెట్లు", parchi: "డిజిటల్ పర్చీ", job: "పని", gold: "ఇచ్చిన బంగారం", purity: "స్వచ్ఛత", fine: "స్వచ్ఛమైన బంగారం", wastage: "ఒప్పుకున్న వేస్టేజ్",
     upto: "గరిష్టంగా", labour: "కూలీ", due: "తిరిగి రావడం", owner: "దుకాణం", karigar: "కారీగర్", issued: "ఇచ్చారు", confirmed: "ధృవీకరించారు",
     waiting: "ఎదురు చూస్తోంది", disputed: "అభ్యంతరం", code: "రసీదు కోడ్", topup: "అదనపు బంగారం కలిపి" },
-  en: { parchi: "Digital parchi", job: "Job", gold: "Gold given", purity: "Purity", fine: "Fine gold", wastage: "Agreed wastage",
+  en: { listen: "Listen to this parchi", stop: "Stop reading", unavailable: "This device could not play the receipt audio.", grams: "grams", karat: "karat", parchi: "Digital parchi", job: "Job", gold: "Gold given", purity: "Purity", fine: "Fine gold", wastage: "Agreed wastage",
     upto: "up to", labour: "Labour", due: "Due back", owner: "Shop", karigar: "Karigar", issued: "Issued", confirmed: "Confirmed",
     waiting: "Waiting for him", disputed: "Disputed", code: "Receipt code", topup: "incl. top-up" },
-  hi: { parchi: "डिजिटल पर्ची", job: "जॉब", gold: "दिया गया सोना", purity: "शुद्धता", fine: "शुद्ध सोना", wastage: "तय वेस्टेज",
+  hi: { listen: "पर्ची सुनें", stop: "रोकें", unavailable: "इस उपकरण पर आवाज़ उपलब्ध नहीं है।", grams: "ग्राम", karat: "कैरेट", parchi: "डिजिटल पर्ची", job: "जॉब", gold: "दिया गया सोना", purity: "शुद्धता", fine: "शुद्ध सोना", wastage: "तय वेस्टेज",
     upto: "ज़्यादा से ज़्यादा", labour: "मज़दूरी", due: "वापसी", owner: "दुकान", karigar: "कारीगर", issued: "दिया", confirmed: "पक्का किया",
     waiting: "इंतज़ार", disputed: "आपत्ति", code: "रसीद कोड", topup: "और सोना मिलाकर" },
 };
@@ -62,6 +63,7 @@ export function ParchiSlip({ d, lang, compact }: { d: SlipData; lang: Lang; comp
           </div>
         </header>
 
+        {!compact && <ReadSlip d={d} lang={lang} key={`${d.issueCode}-${lang}`} />}
         <div className="grid gap-x-6 py-4 @lg:grid-cols-[auto_1fr]">
           <Row label={itemName(d.item, lang)} value={<Weight mg={d.issuedMg} size={compact ? "lg" : "xl"} />} big
             sub={d.topUps && d.topUps.length > 1 ? s.topup : undefined} />
@@ -81,6 +83,72 @@ export function ParchiSlip({ d, lang, compact }: { d: SlipData; lang: Lang; comp
         </div>
       </div>
     </article>
+  );
+}
+
+function ReadSlip({ d, lang }: { d: SlipData; lang: Lang }) {
+  const s = L[lang];
+  const [speaking, setSpeaking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const active = useRef<SpeechSynthesisUtterance | null>(null);
+
+  function stop() {
+    active.current = null;
+    window.speechSynthesis?.cancel();
+    setSpeaking(false);
+  }
+
+  useEffect(() => () => {
+    if (active.current) {
+      active.current = null;
+      window.speechSynthesis?.cancel();
+    }
+  }, []);
+
+  function play() {
+    setFailed(false);
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      setFailed(true);
+      return;
+    }
+    const sentences = [
+      `${d.shopName}. ${s.job} ${d.jobNo}. ${d.karigarName}. ${itemName(d.item, lang)}.`,
+      `${s.gold} ${d.issuedMg / 1000} ${s.grams}. ${s.purity} ${d.karat} ${s.karat}.`,
+      `${s.wastage} ${pct(d.wastageBp)}. ${s.labour} ${formatPaise(d.labourPaise, { exact: true })}.`,
+      `${s.due} ${fmtDate(d.dueDate, lang, true)}. ${d.disputed ? s.disputed : d.confirmed ? s.confirmed : s.waiting}.`,
+    ];
+    function speakPart(index: number) {
+      const utterance = new SpeechSynthesisUtterance(sentences[index]);
+      active.current = utterance;
+      utterance.lang = `${lang}-IN`;
+      utterance.rate = 0.9;
+      utterance.onend = () => {
+        if (active.current !== utterance) return;
+        if (index + 1 < sentences.length) speakPart(index + 1);
+        else { active.current = null; setSpeaking(false); }
+      };
+      utterance.onerror = () => {
+        if (active.current !== utterance) return;
+        active.current = null;
+        setSpeaking(false);
+        setFailed(true);
+      };
+      window.speechSynthesis.speak(utterance);
+    }
+    window.speechSynthesis.cancel();
+    setSpeaking(true);
+    speakPart(0);
+  }
+
+  return (
+    <div className="no-print mt-3">
+      <button type="button" onClick={speaking ? stop : play} aria-pressed={speaking}
+        className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-paper-deep px-3 font-semibold">
+        {speaking ? <Square size={18} aria-hidden /> : <Volume2 size={20} aria-hidden />}
+        {speaking ? s.stop : s.listen}
+      </button>
+      {failed && <p role="status" className="text-sm text-muted">{s.unavailable}</p>}
+    </div>
   );
 }
 

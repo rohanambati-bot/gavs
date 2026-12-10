@@ -17,7 +17,7 @@ test("Today shows the agent's plan and how long karigars wait for pay", async ({
   await expect(page.getByText(/Paid in [\d.]+ days on average/)).toBeVisible();
 });
 
-test("the owner pays a karigar by UPI from the job, then records it", async ({ page, request }) => {
+test("the UPI record keeps bank evidence, worker confirmation and a later dispute", async ({ page, request, browser }) => {
   await ownerRequest(request);
   const [job] = await (await request.get("/api/jobs?status=settled")).json();
   expect((await request.put(`/api/karigars/${job.karigar.id}/upi`, { data: { upi_id: "salim.khan@oksbi" } })).ok()).toBeTruthy();
@@ -28,6 +28,29 @@ test("the owner pays a karigar by UPI from the job, then records it", async ({ p
   await page.getByRole("button", { name: "I paid by UPI: record it" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(/Recorded ₹[\d,]+\. A receipt went to the karigar\./)).toBeVisible();
+  const ownerPayments = page.locator('[data-tour="payments"]');
+  await ownerPayments.getByRole("button", { name: "Match bank statement" }).click();
+  await page.getByLabel("Bank statement reference").fill("PRACTICE-UTR-2041");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(ownerPayments.getByText(/Matched to bank statement/)).toBeVisible();
+
+  const worker = await browser.newContext();
+  try {
+    const receipt = await worker.newPage();
+    await skipWelcome(receipt);
+    await receipt.addInitScript(() => localStorage.setItem("hgh-lang", "en"));
+    const detail = await (await request.get(`/api/jobs/${job.id}`)).json();
+    await receipt.goto(new URL(detail.parchi_url).pathname);
+    await receipt.getByRole("button", { name: "I received it" }).click();
+    await expect(receipt.getByText(/Confirmed by karigar.*Matched to bank statement/)).toBeVisible();
+    await receipt.getByRole("button", { name: "Not received" }).click();
+    await expect(receipt.getByText("Disputed", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(ownerPayments.getByText(/Confirmed by karigar.*Matched to bank statement/)).toBeVisible();
+    await expect(ownerPayments.getByText("Disputed", { exact: true })).toBeVisible();
+  } finally {
+    await worker.close();
+  }
 });
 
 test("dust goes to a refiner, who reports on a link with no login, and the owner applies it", async ({ page, browser, request }) => {

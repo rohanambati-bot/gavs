@@ -145,6 +145,17 @@ export function KeypadCall({ token, caller, onEnded, call, onAi }: {
     setPressed((n) => n + 1);
   }
 
+  useEffect(() => {
+    if (state !== "calling") return;
+    function onKey(event: KeyboardEvent) {
+      if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || !/^[0-9*#]$/.test(event.key)) return;
+      event.preventDefault();
+      press(event.key);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   function hangUp() {
     ws.current?.close();
     stopAudio();

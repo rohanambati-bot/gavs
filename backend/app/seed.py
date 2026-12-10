@@ -58,6 +58,8 @@ def wipe(ctx: AppContext) -> None:
         else:
             conn.execute(text("ALTER TABLE events DISABLE TRIGGER USER"))
         for table in reversed(metadata.sorted_tables):
+            if table.name == "request_counts":
+                continue
             # spend counters (Sarvam characters) survive a demo reset, or it would refill the budget
             keep = table.name == "app_settings"
             conn.execute(table.delete().where(~table.c.key.like("sarvam_chars:%")) if keep else table.delete())

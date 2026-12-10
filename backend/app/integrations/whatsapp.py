@@ -31,6 +31,8 @@ class OutboundMessage:
     body: str
     buttons: list[tuple[str, str]] = field(default_factory=list)  # (id, title)
     template_text: str | None = None  # one-line summary used as the template parameter
+    language: str = "en"
+    callback_ref: str | None = None
 
 
 @dataclass
@@ -54,6 +56,8 @@ class InboundMessage:
 class StatusUpdate:
     provider_message_id: str
     status: str  # sent | delivered | read | failed
+    callback_ref: str | None = None
+    error: str | None = None
 
 
 class WhatsAppProvider(Protocol):
@@ -95,22 +99,31 @@ class MetaWhatsApp:
         return {"Authorization": f"Bearer {self.s.meta_wa_token}"}
 
     def build_payload(self, msg: OutboundMessage, *, window_open: bool) -> dict | None:
-        to = to_wa_number(msg.to_phone)
+        envelope = {"messaging_product": "whatsapp", "to": to_wa_number(msg.to_phone)}
+        if msg.callback_ref:
+            envelope["biz_opaque_callback_data"] = msg.callback_ref
         if not window_open:
-            if not self.s.meta_wa_template_name:
+            code = self.s.meta_wa_template_codes.get(msg.language)
+            legacy = self.s.meta_wa_template_lang
+            if not code and legacy.split("_")[0] == msg.language:
+                code = legacy
+            if not self.s.meta_wa_template_name or not code:
+                return None
+            summary = " ".join((msg.template_text or msg.body).split())
+            if len(summary) > BODY_LIMIT:
                 return None
             return {
-                "messaging_product": "whatsapp", "to": to, "type": "template",
+                **envelope, "type": "template",
                 "template": {
                     "name": self.s.meta_wa_template_name,
-                    "language": {"code": self.s.meta_wa_template_lang},
+                    "language": {"code": code},
                     "components": [{"type": "body", "parameters": [
-                        {"type": "text", "text": _clip(msg.template_text or msg.body.split("\n")[0], 200)}]}],
+                        {"type": "text", "text": summary}]}],
                 },
             }
         if msg.buttons:
             return {
-                "messaging_product": "whatsapp", "to": to, "type": "interactive",
+                **envelope, "type": "interactive",
                 "interactive": {
                     "type": "button",
                     "body": {"text": _clip(msg.body, BODY_LIMIT)},
@@ -120,25 +133,25 @@ class MetaWhatsApp:
                     ]},
                 },
             }
-        return {"messaging_product": "whatsapp", "to": to, "type": "text",
+        return {**envelope, "type": "text",
                 "text": {"body": _clip(msg.body, 4096), "preview_url": True}}
 
     def send(self, msg: OutboundMessage, *, window_open: bool) -> SendResult:
         payload = self.build_payload(msg, window_open=window_open)
         if payload is None:
-            return SendResult("window_closed", error="outside the 24-hour window and no template is configured")
+            return SendResult("window_closed", error="no approved template fits this message and recipient language")
         try:
             r = self.http.post(f"{self.base}/{self.s.meta_wa_phone_number_id}/messages",
                                headers=self._headers(), json=payload)
         except httpx.HTTPError as exc:
-            log.warning("whatsapp send failed: %s", exc)
-            return SendResult("failed", error=f"network: {exc.__class__.__name__}")
+            log.warning("whatsapp provider request did not complete: %s", type(exc).__name__)
+            return SendResult("unknown", error="provider response unavailable")
         if r.status_code >= 400:
-            log.warning("whatsapp send rejected: %s %s", r.status_code, r.text[:300])
-            return SendResult("failed", error=f"{r.status_code}: {r.text[:300]}")
+            log.warning("whatsapp send rejected: HTTP %s", r.status_code)
+            return SendResult("failed" if r.status_code < 500 else "unknown", error=f"provider HTTP {r.status_code}")
         data = r.json()
         mid = (data.get("messages") or [{}])[0].get("id")
-        return SendResult("sent", mid)
+        return SendResult("accepted", mid) if mid else SendResult("unknown", error="missing provider message ID")
 
     def download_media(self, media_id: str) -> tuple[bytes, str]:
         meta = self.http.get(f"{self.base}/{media_id}", headers=self._headers())
@@ -175,7 +188,10 @@ def parse_meta_webhook(payload: dict) -> tuple[list[InboundMessage], list[Status
                     inbound.append(InboundMessage(kind="other", **base))
             for st in value.get("statuses", []) or []:
                 if st.get("id") and st.get("status"):
-                    statuses.append(StatusUpdate(st["id"], st["status"]))
+                    errors = st.get("errors") or []
+                    code = errors[0].get("code") if errors else None
+                    statuses.append(StatusUpdate(st["id"], st["status"], st.get("biz_opaque_callback_data"),
+                                                 f"provider error {code}" if isinstance(code, int) else None))
     return inbound, statuses
 
 

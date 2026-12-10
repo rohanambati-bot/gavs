@@ -74,8 +74,11 @@ test("keypad helpline in the browser: set a PIN, wrong PIN, then jobs, dues, con
   await expect(line(phone, "readback_ready")).toBeVisible();
   await keys(phone, "1");
   await expect(line(phone, "done_ready")).toBeVisible();
-  await keys(phone, "0");
-  await phone.getByRole("button", { name: "Hang up" }).click();
+  await phone.keyboard.press("0");
+  await phone.keyboard.press("6");
+  await expect(line(phone, "callback_saved")).toBeVisible();
+  const desk = await (await owner.get("/api/agent/desk")).json();
+  expect(desk.waiting).toContainEqual(expect.objectContaining({ kind: "keypad_callback", karigar_id: RAMESH }));
 
   // What is now in the record: the job is confirmed and marked ready through the keypad, and the chain verifies.
   const detail = JSON.stringify(await (await owner.get(`/api/jobs/${made.job_id}`)).json());

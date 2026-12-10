@@ -531,3 +531,50 @@ def test_call_now_opens_with_what_is_true_of_the_job():
     for lang in ("hi", "en", "kn", "te"):
         line = S.line(lang, "state_due_on", item="x", weight="1", due="16")
         assert "16" in line and "{" not in line
+
+
+@pytest.mark.parametrize(("lang", "lang_name", "reply_text"), [
+    ("te", "Telugu", "సరే, నేను యజమానికి చెప్తాను."),
+    ("kn", "Kannada", "ಸರಿ, ನಾನು ಮಾಲೀಕರಿಗೆ ಹೇಳುತ್ತೇನೆ."),
+])
+def test_lyzr_policy_speaks_telugu_and_kannada_and_runs_tool_before_end(lang, lang_name, reply_text):
+    lz = FakeLyzr([
+        {"say": reply_text, "tool": {"name": "request_callback", "args": {}},
+         "end": {"outcome": "callback_requested", "summary": "asked owner"}},
+    ])
+    p, st, tools, f = LyzrPolicy(lz), {}, FakeTools(), facts(lang=lang)
+    p.opening(st, f, tools)
+    r = p.respond(st, f, "ok", tools)
+    assert lang_name in lz.sent[0] and '"Hindi"' not in lz.sent[0]
+    assert ("callback",) in tools.done and r.end and r.end[0] == "callback_requested"
+    assert r.lines == [reply_text]
+
+
+def test_lyzr_policy_continues_if_tool_with_end_fails():
+    lz = FakeLyzr([
+        {"say": "done", "tool": {"name": "propose_due_date", "args": {"date": "2026-12-07", "reason": "x"}},
+         "end": {"outcome": "new_date_proposed", "summary": "moved"}},
+        {"say": "क्या 7 दिसंबर ठीक है?", "tool": None, "end": None},
+    ])
+    tools = FakeTools()
+    tools.propose_due_date = lambda date, reason, job_no=None: {"saved": False, "reason": "read it back first"}
+    p, st, f = LyzrPolicy(lz), {}, facts()
+    p.opening(st, f, tools)
+    r = p.respond(st, f, "do din aur", tools)
+    assert r.end is None and "7 दिसंबर" in r.lines[0]
+
+
+def test_whatsapp_helper_supports_kannada_and_rejects_hindi_for_kannada_karigar(demo_job, app_ctx, ramesh):
+    from sqlalchemy import update
+
+    from app.db import karigars, write_begin
+
+    with write_begin(app_ctx.engine) as conn:
+        conn.execute(update(karigars).where(karigars.c.id == ramesh).values(language="kn"))
+    app_ctx.ai = AI(FakeLyzr(["ನಿಮ್ಮ ಬಳಿ 62.400 g ಚಿನ್ನ ಇದೆ."]), FakeGemini(enabled=False))
+    out = _ask(app_ctx, RAMESH_PHONE, "ನನ್ನ ಬಳಿ ಎಷ್ಟು ಚಿನ್ನ ಇದೆ?")
+    assert out["result"] == "ai_answer"
+    assert "62.400" in karigar_messages(app_ctx, ramesh)[-1]["body"]
+    app_ctx.ai = AI(FakeLyzr(["आपके पास 62.400 g सोना है।"]), FakeGemini(enabled=False))
+    out2 = _ask(app_ctx, RAMESH_PHONE, "ನನ್ನ ಬಳಿ ಎಷ್ಟು ಚಿನ್ನ ಇದೆ?")
+    assert out2["result"] == "help"

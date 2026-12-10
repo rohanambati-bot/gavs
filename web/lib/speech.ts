@@ -46,8 +46,8 @@ export function startRecognition(
   rec.interimResults = true;
   rec.continuous = false;
   rec.maxAlternatives = 1;
-  let finalText = "";
   rec.onresult = (e) => {
+    let finalText = "";
     let interim = "";
     for (let i = 0; i < e.results.length; i++) {
       const r = e.results[i] as unknown as ArrayLike<{ transcript: string }> & { isFinal?: boolean };
@@ -56,9 +56,19 @@ export function startRecognition(
     }
     onText((finalText + " " + interim).trim(), Boolean(finalText) && !interim);
   };
-  rec.onerror = (e) => onEnd(e.error);
-  rec.onend = () => onEnd();
-  rec.start();
+  let ended = false;
+  function finish(error?: string) {
+    if (ended) return;
+    ended = true;
+    onEnd(error);
+  }
+  rec.onerror = (e) => finish(e.error);
+  rec.onend = () => finish();
+  try {
+    rec.start();
+  } catch {
+    finish("unavailable");
+  }
   return () => rec.stop();
 }
 
@@ -155,4 +165,37 @@ export function useSpeechSupport(): { recognition: boolean; recording: boolean }
   const recognition = useSyncExternalStore(noop, browserRecognitionAvailable, () => false);
   const recording = useSyncExternalStore(noop, recordingAvailable, () => false);
   return { recognition, recording };
+}
+
+/** Convert a MediaRecorder clip into the mono PCM format used by Lyzr job dictation. */
+export async function dictationWav(blob: Blob): Promise<Blob> {
+  const rate = 24000;
+  const decoder = new OfflineAudioContext(1, 1, rate);
+  const decoded = await decoder.decodeAudioData(await blob.arrayBuffer());
+  // MediaRecorder can pad the last packet after the 30-second stop timer.
+  const frames = Math.min(Math.ceil(decoded.duration * rate), rate * 30);
+  const mixer = new OfflineAudioContext(1, frames, rate);
+  const source = mixer.createBufferSource();
+  source.buffer = decoded;
+  source.connect(mixer.destination);
+  source.start();
+  const samples = (await mixer.startRendering()).getChannelData(0);
+  const buf = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buf);
+  const label = (offset: number, value: string) =>
+    new Uint8Array(buf, offset, value.length).set(new TextEncoder().encode(value));
+  label(0, "RIFF");
+  view.setUint32(4, buf.byteLength - 8, true);
+  label(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  label(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  samples.forEach((s, i) => view.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, s)) * (s < 0 ? 32768 : 32767)), true));
+  return new Blob([buf], { type: "audio/wav" });
 }

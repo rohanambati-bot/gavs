@@ -46,6 +46,8 @@ class EventType(StrEnum):
     SETTLEMENT_APPROVED = "settlement_approved"
     SETTLEMENT_DISPUTED = "settlement_disputed"
     PAYMENT_RECORDED = "payment_recorded"
+    PAYMENT_CONFIRMED = "payment_confirmed"
+    PAYMENT_MATCHED = "payment_matched"
     PAYMENT_DISPUTED = "payment_disputed"
     HELPLINE_SIGNIN = "helpline_signin"
     HELPLINE_LOCKOUT = "helpline_lockout"
@@ -83,6 +85,8 @@ ALLOWED_ACTORS: dict[EventType, frozenset[Actor]] = {
     EventType.SETTLEMENT_APPROVED: frozenset({Actor.OWNER, Actor.KARIGAR}),
     EventType.SETTLEMENT_DISPUTED: frozenset({Actor.KARIGAR}),
     EventType.PAYMENT_RECORDED: frozenset({Actor.OWNER}),
+    EventType.PAYMENT_CONFIRMED: frozenset({Actor.KARIGAR}),
+    EventType.PAYMENT_MATCHED: frozenset({Actor.OWNER}),
     EventType.PAYMENT_DISPUTED: frozenset({Actor.KARIGAR}),
     EventType.HELPLINE_SIGNIN: frozenset({Actor.KARIGAR}),
     EventType.HELPLINE_LOCKOUT: frozenset({Actor.SYSTEM}),
@@ -439,6 +443,8 @@ def _apply_followup(s: dict, etype: EventType, ev: Event, p: dict) -> None:
         _require(st["approvals"]["karigar"] is None, "already_approved", "already approved")
         _require(st["dispute"] is None, "disputed", "already disputed")
         st["dispute"] = {"seq": ev.seq, "text": p.get("text", ""), "at": ev.created_at}
+        if p.get("audio_id"):
+            st["dispute"]["audio_id"] = p["audio_id"]
 
     elif etype is EventType.PAYMENT_RECORDED:
         _require(status in (Status.SETTLED, Status.PAID), "not_settled", "record payments after settlement")
@@ -450,6 +456,23 @@ def _apply_followup(s: dict, etype: EventType, ev: Event, p: dict) -> None:
                               "date": p["date"], "method": p["method"], "reference": p.get("reference"),
                               "dispute": None, "at": ev.created_at})
         _maybe_paid(s, ev)
+
+    elif etype in (EventType.PAYMENT_CONFIRMED, EventType.PAYMENT_MATCHED):
+        payment = next((x for x in s["payments"] if x["seq"] == p.get("payment_seq")), None)
+        _require(payment is not None, "no_payment", "no such payment")
+        field = "confirmed" if etype is EventType.PAYMENT_CONFIRMED else "bank_match"
+        _require(payment.get(field) is None, "already_verified", "payment verification is already recorded")
+        if etype is EventType.PAYMENT_CONFIRMED:
+            _require(payment["dispute"] is None, "disputed", "this payment is disputed")
+        evidence = {"seq": ev.seq, "at": ev.created_at}
+        if etype is EventType.PAYMENT_MATCHED:
+            _require(payment["method"] in ("upi", "bank"), "bad_method", "only UPI and bank payments can be matched")
+            reference = p.get("statement_reference")
+            _require(bool(reference), "reference_needed", "enter the bank statement reference")
+            _require(not payment["reference"] or payment["reference"].casefold() == reference.casefold(),
+                     "wrong_reference", "bank statement reference differs from the recorded payment")
+            evidence["statement_reference"] = reference
+        payment[field] = evidence
 
     elif etype is EventType.PAYMENT_DISPUTED:
         match = [x for x in s["payments"] if x["seq"] == p.get("payment_seq")]

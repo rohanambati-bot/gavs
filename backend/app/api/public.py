@@ -19,7 +19,7 @@ from sqlalchemy import insert, select
 from app.agent import calls as agent_calls
 from app.agent.script import line
 from app.api.deps import ApiError, get_ctx, limit
-from app.api.schemas import ConfirmIn, DisputeIn, PaymentDisputeIn, SayIn, SettleDecisionIn
+from app.api.schemas import ConfirmIn, DisputeIn, PaymentConfirmIn, PaymentDisputeIn, SayIn, SettleDecisionIn
 from app.context import AppContext
 from app.core.security import new_id
 from app.db import calls, jobs, uploads, write_begin
@@ -64,13 +64,14 @@ def parchi_confirm(token: str, body: ConfirmIn, ctx: AppContext = Depends(get_ct
 @router.post("/p/{token}/dispute", dependencies=PUBLIC_LIMIT)
 def parchi_dispute(token: str, body: DisputeIn, ctx: AppContext = Depends(get_ctx)):
     job = _job(ctx, token)
-    out = cmd.karigar_dispute(ctx, job_id=job["id"], version_seq=None, text=body.text, channel="parchi_link",
-                              audio_id=body.audio_id)
+    out = cmd.karigar_dispute(ctx, job_id=job["id"], version_seq=body.version_seq, text=body.text,
+                              channel="parchi_link", audio_id=body.audio_id)
     return {"result": out.result, "parchi": _parchi(ctx, job["id"])}
 
 
 @router.post("/p/{token}/voice-note", status_code=201, dependencies=PUBLIC_LIMIT)
-async def parchi_voice_note(token: str, audio: UploadFile = File(...), ctx: AppContext = Depends(get_ctx)):
+async def parchi_voice_note(token: str, audio: UploadFile = File(...), language: str | None = Form(None),
+                           ctx: AppContext = Depends(get_ctx)):
     """A karigar who would rather speak than type: keep the recording, and transcribe it if we can."""
     job = _job(ctx, token)
     data = await audio.read(ctx.settings.max_upload_bytes + 1)
@@ -80,12 +81,13 @@ async def parchi_voice_note(token: str, audio: UploadFile = File(...), ctx: AppC
         raise ApiError(415, "bad_upload", str(exc)) from exc
     text = ""
     with contextlib.suppress(SpeechUnavailable):
-        text = (await asyncio.to_thread(ctx.sarvam.transcribe, data, stored.content_type)).text
+        text = (await asyncio.to_thread(ctx.sarvam.transcribe, data, stored.content_type, language=language)).text
     upload_id = new_id("up")
     with write_begin(ctx.engine) as conn:
         conn.execute(insert(uploads).values(id=upload_id, shop_id=job["shop_id"], kind="voice_note",
                                             content_type=stored.content_type, path=stored.path, sha256=stored.sha256,
-                                            size=stored.size, reading={"text": text}, created_at=ctx.clock.now_iso()))
+                                            size=stored.size, reading={"text": text, "job_id": job["id"]},
+                                            created_at=ctx.clock.now_iso()))
     return {"audio_id": upload_id, "text": text}
 
 
@@ -93,7 +95,14 @@ async def parchi_voice_note(token: str, audio: UploadFile = File(...), ctx: AppC
 def parchi_settlement(token: str, body: SettleDecisionIn, ctx: AppContext = Depends(get_ctx)):
     job = _job(ctx, token)
     out = cmd.karigar_settlement(ctx, job_id=job["id"], approve=body.approve, proposal_seq=body.proposal_seq,
-                                 channel="parchi_link", text=body.text)
+                                 channel="parchi_link", text=body.text, audio_id=body.audio_id)
+    return {"result": out.result, "parchi": _parchi(ctx, job["id"])}
+
+
+@router.post("/p/{token}/payment-confirm", dependencies=PUBLIC_LIMIT)
+def parchi_payment_confirm(token: str, body: PaymentConfirmIn, ctx: AppContext = Depends(get_ctx)):
+    job = _job(ctx, token)
+    out = cmd.verify_payment(ctx, job_id=job["id"], payment_seq=body.payment_seq)
     return {"result": out.result, "parchi": _parchi(ctx, job["id"])}
 
 
@@ -182,6 +191,7 @@ def portal_call_line(token: str, ctx: AppContext = Depends(get_ctx)):
 @router.get("/k/{token}/calls/active", dependencies=PUBLIC_LIMIT)
 def portal_active_call(token: str, ctx: AppContext = Depends(get_ctx)):
     k = _karigar(ctx, token)
+    agent_calls.expire_unanswered(ctx)
     with ctx.engine.connect() as conn:
         row = conn.execute(select(calls).where(calls.c.karigar_id == k["id"], calls.c.status == "ringing")
                            .order_by(calls.c.created_at.desc()).limit(1)).mappings().first()

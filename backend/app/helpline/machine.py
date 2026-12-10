@@ -320,6 +320,9 @@ class HelplineSession:
             self._invalid = 0
             self.state = "pick"
             return [self._prompt()]
+        if digit == "6":
+            self.b.ask_shop_to_call(k.id)
+            return self._end("callback_saved", "callback_requested")
         if digit == "9":
             call_id = self.b.start_ai_call(k.id, self.phone)
             self.mode, self.state = "ai", "ai"

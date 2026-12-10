@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import and_, insert, select, update
+from sqlalchemy import insert, select, update
 
 from app.context import AppContext
 from app.core.realtime import shop_topic
@@ -20,6 +20,7 @@ from app.domain.job import Status
 from app.domain.units import UnitError, format_mg, grams_to_mg
 from app.services import jobs as cmd
 from app.services.links import refiner_token, refiner_url
+from app.services.store import unit_of_work
 
 
 class RefinerError(ValueError):
@@ -68,12 +69,11 @@ def create_request(ctx: AppContext, *, shop_id: str, job_id: str) -> dict[str, A
     return {"id": rid, "url": refiner_url(ctx.settings, token), "dust_mg": ret["dust_mg"]}
 
 
-def for_job(ctx: AppContext, job_id: str) -> list[dict[str, Any]]:
+def for_job(ctx: AppContext, job_id: str, conn) -> list[dict[str, Any]]:
     """The job's refiner links (the owner can show one again: tokens are derived, not stored) and their reports."""
-    with ctx.engine.connect() as conn:
-        rows = conn.execute(select(refiner_requests).where(refiner_requests.c.job_id == job_id)
-                            .order_by(refiner_requests.c.created_at)).mappings().all()
-        state = conn.execute(select(jobs.c.state).where(jobs.c.id == job_id)).scalar()
+    rows = conn.execute(select(refiner_requests).where(refiner_requests.c.job_id == job_id)
+                        .order_by(refiner_requests.c.created_at)).mappings().all()
+    state = conn.execute(select(jobs.c.state).where(jobs.c.id == job_id)).scalar()
     dust = {r["seq"]: r.get("dust_mg", 0) for r in (state or {}).get("returns", [])}
     return [{**_view(dict(r)), "url": refiner_url(ctx.settings, refiner_token(ctx.settings, r["id"])),
              "dust_mg": dust.get(r["return_seq"], 0)} for r in rows]
@@ -129,28 +129,32 @@ def submit(ctx: AppContext, token: str, *, fine_g: str, note: str = "", photo: t
                                                 sha256=stored.sha256, size=stored.size, reading=None,
                                                 created_at=ctx.clock.now_iso()))
     with write_begin(ctx.engine) as conn:
-        conn.execute(update(refiner_requests).where(refiner_requests.c.id == req["id"]).values(
+        changed = conn.execute(update(refiner_requests).where(
+            refiner_requests.c.id == req["id"], refiner_requests.c.applied_at.is_(None)).values(
             fine_mg=fine_mg, note=(note or "").strip()[:300] or None, upload_id=upload_id or req["upload_id"],
             reported_at=ctx.clock.now_iso()))
+        if changed.rowcount != 1:
+            raise RefinerError("already_applied", "the shop has already used this report", 409)
     ctx.hub.publish(shop_topic(req["shop_id"]), {"kind": "refiner", "job_id": req["job_id"]})
     return {"ok": True, "fine_mg": fine_mg}
 
 
 def apply_report(ctx: AppContext, *, shop_id: str, job_id: str, request_id: str) -> dict[str, Any]:
-    with ctx.engine.connect() as conn:
+    with unit_of_work(ctx.engine) as uow:
+        conn = uow.conn
         _job(conn, job_id, shop_id)
-        req = conn.execute(select(refiner_requests).where(and_(refiner_requests.c.id == request_id,
-                                                               refiner_requests.c.job_id == job_id))).mappings().first()
-    if req is None:
-        raise RefinerError("not_found", "no such refiner report", 404)
-    if req["fine_mg"] is None:
-        raise RefinerError("not_reported", "the refiner has not reported yet", 409)
-    if req["applied_at"]:
-        raise RefinerError("already_applied", "this report is already applied", 409)
-    out = cmd.correct(ctx, shop_id=shop_id, job_id=job_id, target_seq=req["return_seq"],
-                      changes={"dust_recovered_fine_mg": req["fine_mg"]},
-                      reason=f"Refiner's report: {format_mg(req['fine_mg'])} fine gold recovered from the dust")
-    with write_begin(ctx.engine) as conn:
+        query = select(refiner_requests).where(refiner_requests.c.id == request_id, refiner_requests.c.job_id == job_id)
+        req = conn.execute(query.with_for_update()).mappings().first()
+        if req is None:
+            raise RefinerError("not_found", "no such refiner report", 404)
+        if req["fine_mg"] is None:
+            raise RefinerError("not_reported", "the refiner has not reported yet", 409)
+        if req["applied_at"]:
+            raise RefinerError("already_applied", "this report is already applied", 409)
+        out = cmd.correct(ctx, shop_id=shop_id, job_id=job_id, target_seq=req["return_seq"],
+                          changes={"dust_recovered_fine_mg": req["fine_mg"]},
+                          transaction=uow,
+                          reason=f"Refiner's report: {format_mg(req['fine_mg'])} fine gold recovered from the dust")
         conn.execute(update(refiner_requests).where(refiner_requests.c.id == request_id)
                      .values(applied_seq=out.event["seq"], applied_at=ctx.clock.now_iso()))
     return {"ok": True, "status": out.job["status"], "loss": out.job.get("loss")}

@@ -25,6 +25,7 @@ from app.integrations.whatsapp import InboundMessage, parse_meta_webhook
 from app.services import directory, notify
 from app.services import jobs as cmd
 from app.services.inbound import handle_inbound
+from app.services.staff import active_account
 from app.telephony.bridge import Bridge
 from app.telephony.browser import BrowserProvider
 
@@ -58,7 +59,7 @@ async def wa_receive(request: Request, ctx: AppContext = Depends(get_ctx)):
         raise ApiError(400, "bad_json", "body is not JSON") from exc
     inbound, statuses = parse_meta_webhook(payload)
     for st in statuses:
-        await asyncio.to_thread(_update_status, ctx, st.provider_message_id, st.status)
+        await asyncio.to_thread(notify.apply_status, ctx, st)
     for msg in inbound:
         try:
             await asyncio.to_thread(handle_inbound, ctx, msg)
@@ -67,19 +68,13 @@ async def wa_receive(request: Request, ctx: AppContext = Depends(get_ctx)):
     return {"ok": True}
 
 
-def _update_status(ctx: AppContext, provider_id: str, status: str) -> None:
-    from app.db import write_begin
-
-    with write_begin(ctx.engine) as conn:
-        conn.execute(messages.update().where(messages.c.provider_message_id == provider_id).values(status=status))
-
 
 # ------------------------------------------------- WhatsApp simulator (demo phone)
 
 
 def _require_simulator(ctx: AppContext) -> None:
-    if ctx.whatsapp.name != "simulator":
-        raise ApiError(404, "not_found", "the WhatsApp simulator is off; real WhatsApp is configured")
+    if not ctx.settings.demo_mode or ctx.whatsapp.name != "simulator":
+        raise ApiError(404, "not_found", "the WhatsApp simulator is off")
 
 
 def _thread(ctx: AppContext, *, karigar_id: str | None = None, shop_id: str | None = None) -> list[dict]:
@@ -170,6 +165,13 @@ async def _sse(request: Request, ctx: AppContext, *topics: str) -> StreamingResp
                 try:
                     msg = await asyncio.wait_for(queue.get(), timeout=KEEPALIVE_S)
                 except TimeoutError:
+                    msg = None
+                staff = getattr(request.state, "staff", None)
+                if staff is not None and not await asyncio.to_thread(
+                    active_account, ctx.engine, staff.shop_id, staff.id,
+                ):
+                    break
+                if msg is None:
                     yield ": keepalive\n\n"
                     continue
                 yield f"event: update\ndata: {json.dumps(msg, ensure_ascii=False)}\n\n"

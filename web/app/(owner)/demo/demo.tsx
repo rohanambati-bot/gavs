@@ -89,7 +89,7 @@ export function DemoScreen() {
           </Step>
           <Step n={3} title={t("demo.s3")} icon={PhoneCall}>
             <p>{t("demo.s3_text")}</p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" icon={<FastForward className="size-4" />} loading={busy === "jump"} disabled={!job}
                 onClick={() => run("jump", "/api/demo/jump", { job_id: job?.id, days_before_due: 1 }, (r) => t("demo.jumped", { time: String(r.local).replace("T", " ") }))}>
                 {t("demo.jump")}
@@ -98,7 +98,13 @@ export function DemoScreen() {
                 onClick={() => run("ring", "/api/demo/ring", {}, () => t("demo.ringing"))}>
                 {t("demo.ring")}
               </Button>
+              {phoneUrl && <Link href={local(phoneUrl)} target="_blank" className="inline-flex h-9 items-center rounded-lg px-3 text-sm font-semibold text-bahi hover:bg-bahi-soft">{t("demo.open_phone")} ↗</Link>}
             </div>
+            {data?.ringing && (
+              <p className="inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-2.5 py-1 text-xs font-semibold text-ok">
+                <PhoneCall className="size-3.5" aria-hidden /> {t("demo.ringing")}
+              </p>
+            )}
           </Step>
           <Step n={4} title={t("demo.s4")} icon={Sparkles}>
             <p>{t("demo.s4_text")}</p>

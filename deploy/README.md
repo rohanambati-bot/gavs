@@ -4,7 +4,7 @@ One small Ubuntu server runs everything behind Caddy: the FastAPI backend on `12
 app on `127.0.0.1:3000`, and Caddy on 443 with an automatic Let's Encrypt certificate. This replaces the
 Vercel + EC2 split in [docs/team/DEPLOY_PLAN.md](../docs/team/DEPLOY_PLAN.md): the browser phone opens a
 WebSocket on the page's own host (`/api/telephony/browser/call/...`), and Vercel rewrites do not carry
-WebSockets, so the web app and the API must share a host. Vobiz is gone, so there are no phone webhooks.
+WebSockets, so the web app and the API must share a host.
 
 | File | What it is |
 | --- | --- |

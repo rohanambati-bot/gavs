@@ -9,10 +9,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
 from app.agent import calls as agent_calls
-from app.api.deps import ApiError, get_ctx, owner_shop, require_demo
+from app.api.deps import ApiError, get_ctx, owner_shop, require_demo, shop_admin
 from app.api.schemas import JumpIn, TamperIn
 from app.context import AppContext
-from app.db import jobs
+from app.core.clock import parse_iso
+from app.db import calls, jobs
 from app.domain.job import Status
 from app.domain.units import grams_to_mg
 from app.seed import RAMESH, demo_job_defaults
@@ -44,12 +45,16 @@ def _demo_job(ctx: AppContext, shop_id: str, job_id: str | None) -> dict:
 
 @router.get("/state")
 def state(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    agent_calls.expire_unanswered(ctx)
     with ctx.engine.connect() as conn:
         # Step 2 on the Demo page points at the job made in step 1, never at an old paid one from the seed.
         latest = conn.execute(select(jobs.c.id, jobs.c.state).where(jobs.c.shop_id == shop_id,
                                                                     jobs.c.karigar_id == RAMESH,
                                                                     jobs.c.status != Status.PAID.value)
                               .order_by(jobs.c.job_no.desc()).limit(1)).first()
+        ringing = conn.execute(select(calls.c.id, calls.c.job_id, calls.c.purpose).where(
+            calls.c.karigar_id == RAMESH, calls.c.status == "ringing")
+            .order_by(calls.c.created_at.desc()).limit(1)).mappings().first()
     return {
         "now": ctx.clock.now_iso(), "local": ctx.clock.local_now().isoformat(timespec="minutes"),
         "offset_s": ctx.clock.offset_s,
@@ -58,6 +63,7 @@ def state(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)
         "demo_job": None if latest is None else {
             "id": latest.id, "job_no": latest.state["job_no"], "status": latest.state["status"],
             "due_date": latest.state["due_date"], "parchi_url": parchi_url(ctx.settings, latest.id)},
+        "ringing": dict(ringing) if ringing else None,
         "tamper_target": ledger.demo_tamper_target(ctx, shop_id),
     }
 
@@ -89,6 +95,14 @@ def jump(body: JumpIn, shop_id: str = Depends(owner_shop), ctx: AppContext = Dep
 def clock_reset(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
     ctx.clock.set_offset(0)
     ctx.put_setting("clock_offset_s", 0)
+    now = ctx.clock.now()
+    with ctx.engine.connect() as conn:
+        future_ringing = conn.execute(select(calls.c.id, calls.c.created_at)
+                                      .where(calls.c.status == "ringing")).all()
+    for row in future_ringing:
+        if parse_iso(row.created_at) > now:
+            agent_calls.hang_up(ctx, row.id)
+    agent_calls.expire_unanswered(ctx)
     return {"local": ctx.clock.local_now().isoformat(timespec="minutes")}
 
 
@@ -97,11 +111,23 @@ def ring(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx))
     job = _demo_job(ctx, shop_id, None)
     if job["state"]["status"] not in (Status.ISSUED, Status.CONFIRMED):
         raise ApiError(409, "job_not_open", "the demo job is already back")
+    agent_calls.expire_unanswered(ctx)
+    with ctx.engine.connect() as conn:
+        active = conn.execute(select(calls.c.id, calls.c.job_id, calls.c.status).where(
+            calls.c.karigar_id == job["karigar_id"],
+            calls.c.status.in_(("ringing", "in_progress")))
+            .order_by(calls.c.created_at.desc()).limit(1)).mappings().first()
+    if active:
+        if active["status"] == "ringing" and active["job_id"] == job["id"]:
+            agent_calls.re_ring(ctx, active["id"])
+            return {"call_id": active["id"], "already_ringing": True}
+        agent_calls.hang_up(ctx, active["id"])
     try:
-        placed = agent_calls.place_call(ctx, job_id=job["id"], purpose="due_tomorrow", enforce_hours=False)
+        placed = agent_calls.place_call(ctx, job_id=job["id"], purpose="due_tomorrow",
+                                        enforce_hours=False, bypass_attempt_cap=True)
     except agent_calls.CallRefused as exc:
         raise ApiError(409, exc.code, exc.message) from exc
-    return {"call_id": placed["call_id"]}
+    return {"call_id": placed["call_id"], "already_ringing": False}
 
 
 @router.post("/tick")
@@ -110,7 +136,7 @@ def run_tick(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_c
 
 
 @router.post("/reset")
-def reset(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+def reset(shop_id: str = Depends(shop_admin), ctx: AppContext = Depends(get_ctx)):
     from app.services.demo_reset import reset_demo
 
     out = reset_demo(ctx)
@@ -118,7 +144,7 @@ def reset(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)
 
 
 @router.post("/tamper/app-edit")
-def tamper_app(body: TamperIn, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+def tamper_app(body: TamperIn, shop_id: str = Depends(shop_admin), ctx: AppContext = Depends(get_ctx)):
     seq = body.seq or ledger.demo_tamper_target(ctx, shop_id)
     if seq is None:
         raise ApiError(409, "nothing_to_edit", "log a return first")
@@ -126,7 +152,7 @@ def tamper_app(body: TamperIn, shop_id: str = Depends(owner_shop), ctx: AppConte
 
 
 @router.post("/tamper/insider-edit")
-def tamper_insider(body: TamperIn, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+def tamper_insider(body: TamperIn, shop_id: str = Depends(shop_admin), ctx: AppContext = Depends(get_ctx)):
     seq = body.seq or ledger.demo_tamper_target(ctx, shop_id)
     if seq is None:
         raise ApiError(409, "nothing_to_edit", "log a return first")

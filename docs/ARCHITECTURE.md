@@ -114,7 +114,7 @@ browser phone (HTTP) or the Plivo media stream. On the browser phone a call star
 (`/api/telephony/browser/call/{id}`) that runs the keypad part through the same `Bridge` and helpline state
 machine as a phone line: language menu, "am I speaking with", then the karigar's PIN. Only after the right PIN
 does the server send an `ai` frame, and the call continues on the call screen over HTTP with Lyzr as the brain
-(`CALL_BRAIN=lyzr`; Gemini and the script take turns it cannot). Vobiz was removed on 4 Dec 2026. The scripted policy is deterministic and tested;
+(`CALL_BRAIN=lyzr`; Gemini and the script take turns it cannot). The scripted policy is deterministic and tested;
 the Lyzr and Gemini policies use the same tools (Lyzr asks for a tool in JSON and our code runs it), and any reply with a number that did not come from the job
 facts or a tool result drops the call to the script mid-call. Guardrails: consent with a
 timestamp, call hours, two attempts a day then WhatsApp, automated-assistant disclosure in the

@@ -105,8 +105,12 @@ def test_story_end_to_end(owner, anon, demo_job, app_ctx, ramesh_portal):
     assert owner.get(f"/api/jobs/{job_id}").json()["status"] == "settled"
 
     # Payment.
-    r = owner.post(f"/api/jobs/{job_id}/payments", json={"amount_rupees": "5052.94", "date":
-                                                         app_ctx.clock.today().isoformat(), "method": "upi"})
+    payment = {"amount_rupees": "5052.94", "date": app_ctx.clock.today().isoformat(), "method": "upi"}
+    headers = {"Idempotency-Key": "payment-attempt-001"}
+    r = owner.post(f"/api/jobs/{job_id}/payments", json=payment, headers=headers)
+    replay = owner.post(f"/api/jobs/{job_id}/payments", json=payment, headers=headers)
+    assert replay.headers["Idempotent-Replay"] == "true"
+    assert replay.json() == r.json()
     assert r.json()["status"] == "paid" and r.json()["owed_paise"] == 0
 
     # Verify, then the tamper demo.
@@ -243,3 +247,31 @@ def test_demo_create_job_and_reset(owner):
     assert owner.get("/api/demo/state").json()["demo_job"]["id"] == r["job_id"]
     assert owner.post("/api/demo/reset").json()["ok"]
     assert owner.get("/api/ledger/verify").json()["ok"]
+
+
+def test_demo_ring_reuses_active_ring_and_clears_stale_calls(owner, anon, app_ctx, ramesh_portal):
+    made = owner.post("/api/demo/create-job").json()
+    job_id = made["job_id"]
+    owner.post("/api/demo/jump", json={"job_id": job_id, "days_before_due": 1})
+    state = owner.get("/api/demo/state").json()
+    assert state["ringing"] and state["ringing"]["job_id"] == job_id
+
+    # Clicking Ring now right after Jump clock re-rings the open call instead of failing with 409.
+    r1 = owner.post("/api/demo/ring")
+    assert r1.status_code == 200
+    assert r1.json()["already_ringing"] is True and r1.json()["call_id"] == state["ringing"]["id"]
+
+    # After 60 s without an answer, polling or placing a new call expires the stale ring automatically.
+    app_ctx.clock.set_offset(app_ctx.clock.offset_s + 70)
+    assert anon.get(f"/api/k/{ramesh_portal}/calls/active").json()["ringing"] is None
+    manual = owner.post(f"/api/jobs/{job_id}/calls", json={"purpose": "manual"})
+    assert manual.status_code == 200 and "/phone/" in manual.json()["phone_url"]
+
+    # An abandoned in-progress call or prior attempts do not block Demo Ring now.
+    agent_calls.open_verified(app_ctx, manual.json()["call_id"])
+    r2 = owner.post("/api/demo/ring")
+    assert r2.status_code == 200 and r2.json()["already_ringing"] is False
+
+    # Resetting the demo clock cleans up future-dated ringing calls placed under the jumped clock.
+    owner.post("/api/demo/clock/reset")
+    assert anon.get(f"/api/k/{ramesh_portal}/calls/active").json()["ringing"] is None

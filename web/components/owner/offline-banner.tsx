@@ -4,12 +4,14 @@ import { CloudOff, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useSWRConfig } from "swr";
 import { toast } from "@/components/ui/toast";
+import { useMe } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { flush, useOnline, useOutbox } from "@/lib/offline";
 
 /** Registers the service worker, says when the phone is offline, and sends the outbox when the network is back. */
 export function OfflineBanner() {
   const { t } = useT();
+  const { data: me } = useMe();
   const online = useOnline();
   const queued = useOutbox();
   const { mutate } = useSWRConfig();
@@ -35,10 +37,10 @@ export function OfflineBanner() {
   useEffect(() => {
     // Back online with something waiting: send it, oldest first.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (online && queued.length) void send();
-  }, [online, queued.length, send]);
+    if (me?.demo && online && queued.length) void send();
+  }, [me?.demo, online, queued.length, send]);
 
-  if (online && !queued.length) return null;
+  if (!me?.demo || (online && !queued.length)) return null;
   return (
     <div role="status" className="no-print sticky top-0 z-40 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-warn/30 bg-warn-soft px-4 py-2 text-sm font-semibold text-warn md:top-0">
       <CloudOff className="size-4" aria-hidden />

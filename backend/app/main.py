@@ -20,11 +20,13 @@ from app.context import AppContext, build_context
 from app.services.demo_reset import NightlyReset
 from app.services.directory import DirectoryError
 from app.services.jobs import CommandError
+from app.services.notify import Outbox
 from app.services.scheduler import Scheduler
 
 log = logging.getLogger("hgh")
 
-_SECRET_IN_PATH = re.compile(r"([?&](?:k|token|sig)=)[^&\s\"]*|(/telephony/plivo/stream/)[^\s\"?]*")
+_SECRET_IN_PATH = re.compile(
+    r"([?&](?:k|token|sig)=)[^&\s\"]*|(/(?:telephony/plivo/stream|sim/whatsapp|p|k|r|f|phone)/)[^/\s\"?]*")
 
 
 class _RedactAccessLog(logging.Filter):
@@ -37,7 +39,8 @@ class _RedactAccessLog(logging.Filter):
         return True
 
 
-logging.getLogger("uvicorn.access").addFilter(_RedactAccessLog())
+for logger_name in ("uvicorn.access", "uvicorn.error"):
+    logging.getLogger(logger_name).addFilter(_RedactAccessLog())
 
 
 def create_app(settings: Settings | None = None, *, ctx: AppContext | None = None) -> FastAPI:
@@ -55,12 +58,15 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
         for warning in settings.gemini_ladder_warnings():
             log.warning(warning)
         _maybe_seed(app.state.ctx)
+        outbox = Outbox(app.state.ctx)
+        outbox.start()
         log.info("Har Gram Hisab ready: whatsapp=%s telephony=%s speech=%s llm=%s demo=%s",
                  app.state.ctx.whatsapp.name, settings.telephony_provider, app.state.ctx.sarvam.enabled,
-                 app.state.ctx.gemini.enabled, settings.demo_mode)
+                 app.state.ctx.ai.available("extract"), settings.demo_mode)
         try:
             yield
         finally:
+            outbox.stop()
             sched.stop()
             nightly.stop()
 
@@ -75,7 +81,8 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")  # link tokens never leak via Referer
         response.headers.setdefault("X-Frame-Options", "DENY")
-        if request.url.path.startswith(("/api/p/", "/api/k/", "/api/r/", "/api/calls/")):
+        if settings.app_env == "prod" or request.url.path.startswith(("/api/p/", "/api/k/", "/api/r/", "/api/f/",
+                                                                      "/api/calls/")):
             response.headers.setdefault("Cache-Control", "no-store")
         return response
 
@@ -110,7 +117,8 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
     def health():
         c: AppContext = app.state.ctx
         return {"ok": True, "demo": c.settings.demo_mode, "whatsapp": c.whatsapp.name,
-                "telephony": c.settings.telephony_provider, "speech": c.sarvam.enabled, "llm": c.gemini.enabled}
+                "telephony": c.settings.telephony_provider, "speech": c.sarvam.enabled,
+                "llm": c.ai.available("extract"), "lyzr": c.lyzr.ready("call")}
 
     for r in (owner.router, public.router, channels.router):
         app.include_router(r)

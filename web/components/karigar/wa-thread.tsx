@@ -25,8 +25,8 @@ function Body({ text }: { text: string }) {
  * The karigar's WhatsApp, simulated for the demo. Taps and replies go through the same inbound
  * handler as the real Cloud API webhook.
  */
-export function WaThread({ token, messages, onSent, shopName }: {
-  token: string; messages: WaMessage[]; onSent: () => void; shopName: string;
+export function WaThread({ token, messages, onSent, shopName, language }: {
+  token: string; messages: WaMessage[]; onSent: () => void; shopName: string; language: string;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -83,7 +83,7 @@ export function WaThread({ token, messages, onSent, shopName }: {
       heard.current = "";
       rec.current = await startRecording();
       setRecording(true);
-      if (browserRecognitionAvailable()) stopRecog.current = startRecognition("hi", (t) => { heard.current = t; }, () => {});
+      if (browserRecognitionAvailable()) stopRecog.current = startRecognition(language, (t) => { heard.current = t; }, () => {});
     } catch {
       setError("Microphone blocked.");
     }
@@ -91,7 +91,7 @@ export function WaThread({ token, messages, onSent, shopName }: {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#efe7da]">
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-4 [background-image:radial-gradient(rgb(33_25_21/0.05)_1px,transparent_1px)] [background-size:14px_14px]" lang="hi">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-4 [background-image:radial-gradient(rgb(33_25_21/0.05)_1px,transparent_1px)] [background-size:14px_14px]" lang={language}>
         <p className="mx-auto w-fit rounded-lg bg-white/80 px-3 py-1 text-center text-[11px] font-semibold text-muted">
           WhatsApp (simulated for the demo) · {shopName}
         </p>

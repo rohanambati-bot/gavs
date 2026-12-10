@@ -8,12 +8,13 @@ export type Me = {
   name: string;
   name_local: string | null;
   owner_name: string | null;
+  staff_name?: string | null;
   language: Lang;
   loss_tolerance_mg: number;
   demo: boolean;
   gstin?: string | null;
   integrations: {
-    whatsapp: string; telephony: string; speech: boolean; llm: boolean;
+    whatsapp: string; telephony: string; speech: boolean; lyzr_dictation?: boolean; llm: boolean;
     ai?: Record<"extract" | "note" | "call" | "chat" | "photo", "lyzr" | "gemini" | null>;
     lyzr?: { configured: boolean; agents: Record<string, boolean>; model: string; runs_today: number; daily_cap: number;
              last_error: string | null; last_latency_ms: number | null };
@@ -87,7 +88,7 @@ export type Settlement = {
   gold_back_mg: number;
   loss_seq: number;
   approvals: { owner: number | null; karigar: number | null };
-  dispute: { seq: number; text: string; at: string } | null;
+  dispute: { seq: number; text: string; at: string; audio_id?: string } | null;
   at: string;
 };
 
@@ -99,6 +100,8 @@ export type Payment = {
   method: "cash" | "upi" | "bank" | "other";
   reference: string | null;
   dispute: { text: string; at: string } | null;
+  confirmed?: { seq: number; at: string };
+  bank_match?: { seq: number; at: string; statement_reference: string };
   at: string;
 };
 
@@ -190,6 +193,7 @@ export type PayDays = { avg_days: number | null; paid_jobs: number; longest_unpa
 
 /** One line on the agent desk. Which fields are set depends on the kind. */
 export type DeskItem = {
+  karigar_id?: string;
   kind: string;
   job_id: string | null;
   job_no: number | null;
@@ -283,7 +287,7 @@ export type ParchiView = {
     seq: number; option: Settlement["option"]; adjust_paise: number; gold_back_mg: number;
     owner_approved: boolean; karigar_approved: boolean; disputed: boolean; owed_after_paise: number;
   } | null;
-  payments: { seq: number; amount_paise: number; date: string; method: string; disputed: boolean }[];
+  payments: { seq: number; amount_paise: number; date: string; method: string; disputed: boolean; confirmed: boolean; bank_matched: boolean }[];
   owed_paise: number | null;
   total_owed_paise: number;
   can_confirm: boolean;
@@ -351,6 +355,7 @@ export type DemoState = {
   ramesh_phone_url: string;
   ramesh_portal_url: string;
   demo_job: { id: string; job_no: number; status: Status; due_date: string; parchi_url: string } | null;
+  ringing?: { id: string; job_id: string | null; purpose: string } | null;
   tamper_target: number | null;
 };
 

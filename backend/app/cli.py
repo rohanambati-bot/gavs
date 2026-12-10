@@ -3,7 +3,10 @@
   init-db          create tables and the append-only lock
   print-sql        print Postgres DDL for the Supabase SQL editor
   seed-demo        load simulated demo data (wipes the database first)
-  create-shop      create a real shop:  create-shop <shop_id> "<name>" <passcode> [owner_phone]
+  create-shop      create a real shop:  create-shop <shop_id> "<name>" [passcode [owner_phone]]
+  staff-add SHOP USER NAME     create an individual staff login with a prompted password
+  staff-list SHOP             list staff accounts and revocation status
+  staff-revoke SHOP USER      revoke a staff account and its existing sessions
   verify <shop>    verify a shop's chain
   rebuild <shop>   rebuild job summaries from events and report any drift
   backup <shop>    export a shop's events to the backup folder
@@ -19,14 +22,68 @@
 
 from __future__ import annotations
 
+import getpass
 import json
+import re
 import sys
 
-from sqlalchemy import select, update
+from sqlalchemy import insert, select, update
+from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
 from app.context import build_context
-from app.db import jobs, postgres_ddl, write_begin
+from app.core.security import hash_passcode, new_id
+from app.db import init_db, jobs, make_engine, postgres_ddl, shops, staff_accounts, write_begin
+
+
+def staff_command(ctx, cmd: str, args: list[str]) -> int:
+    expected = {"staff-add": 3, "staff-list": 1, "staff-revoke": 2}
+    if len(args) != expected[cmd]:
+        print("Usage: staff-add SHOP USER NAME | staff-list SHOP | staff-revoke SHOP USER")
+        return 2
+    shop_id = args[0]
+    scope = staff_accounts.c.shop_id == shop_id
+    with ctx.engine.connect() as conn:
+        if conn.execute(select(shops.c.id).where(shops.c.id == shop_id)).first() is None:
+            print("Shop not found")
+            return 2
+        if cmd == "staff-list":
+            for row in conn.execute(select(staff_accounts.c.username, staff_accounts.c.name,
+                                           staff_accounts.c.revoked_at).where(scope).order_by(staff_accounts.c.username)):
+                print(f"{row.username} — {row.name} — {'revoked' if row.revoked_at else 'active'}")
+            return 0
+    username = args[1].lower()
+    if not re.fullmatch(r"[a-z0-9_.-]{1,40}", username):
+        print("Use 1–40 letters, digits, periods, underscores or hyphens for the username")
+        return 2
+    if cmd == "staff-revoke":
+        with write_begin(ctx.engine) as conn:
+            count = conn.execute(update(staff_accounts).where(
+                scope, staff_accounts.c.username == username, staff_accounts.c.revoked_at.is_(None),
+            ).values(revoked_at=ctx.clock.now_iso())).rowcount
+        print("Staff sign-in revoked" if count else "No active staff account with that username")
+        return 0 if count else 2
+
+    name = args[2].strip()
+    if not 1 <= len(name) <= 120 or not name.isprintable():
+        print("Enter a display name between 1 and 120 characters")
+        return 2
+    passcode = getpass.getpass("New staff password: ")
+    if not 16 <= len(passcode) <= 64 or passcode != passcode.strip():
+        print("Use 16–64 characters with no leading or trailing whitespace")
+        return 2
+    if getpass.getpass("Repeat staff password: ") != passcode:
+        print("Passwords differ")
+        return 2
+    try:
+        with write_begin(ctx.engine) as conn:
+            conn.execute(insert(staff_accounts).values(id=new_id("staff"), shop_id=shop_id, username=username,
+                                                      name=name, passcode_hash=hash_passcode(passcode)))
+    except IntegrityError:
+        print("That username is already reserved in this shop")
+        return 2
+    print(f"Created {username} for {shop_id}")
+    return 0
 
 
 def main(argv: list[str]) -> int:
@@ -37,10 +94,20 @@ def main(argv: list[str]) -> int:
     if cmd == "print-sql":
         print(postgres_ddl())
         return 0
-    ctx = build_context(get_settings())
+    settings = get_settings()
+    if cmd in {"seed-demo", "demo-reset"} and not settings.demo_mode:
+        print("refused: DEMO_MODE is off")
+        return 2
     if cmd == "init-db":
+        engine = make_engine(settings.database_url)
+        try:
+            init_db(engine)
+        finally:
+            engine.dispose()
         print("ok")
-    elif cmd == "seed-demo":
+        return 0
+    ctx = build_context(settings)
+    if cmd == "seed-demo":
         from app.seed import seed_demo, wipe
 
         wipe(ctx)
@@ -48,15 +115,26 @@ def main(argv: list[str]) -> int:
     elif cmd == "create-shop":
         from app.services.directory import create_shop
 
-        shop_id, name, passcode = args[0], args[1], args[2]
+        if not 2 <= len(args) <= 4:
+            print('usage: create-shop SHOP_ID "Shop name" [passcode [owner_phone]]')
+            return 2
+        shop_id, name = args[:2]
+        passcode = args[2] if len(args) >= 3 else getpass.getpass("New shop password: ")
+        if settings.app_env == "prod" and not 16 <= len(passcode) <= 64:
+            print("Use a shop password between 16 and 64 characters")
+            return 2
         with write_begin(ctx.engine) as conn:
             create_shop(conn, ctx.clock, shop_id=shop_id, name=name, passcode=passcode,
                         owner_phone=args[3] if len(args) > 3 else None)
         print(f"created {shop_id}")
+    elif cmd in {"staff-add", "staff-list", "staff-revoke"}:
+        return staff_command(ctx, cmd, args)
     elif cmd == "verify":
         from app.services.ledger import verify
 
-        print(json.dumps(verify(ctx, args[0]), indent=2, ensure_ascii=False))
+        report = verify(ctx, args[0])
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0 if report["ok"] else 1
     elif cmd == "rebuild":
         from app.services.store import rebuild_job_state
 
@@ -74,9 +152,6 @@ def main(argv: list[str]) -> int:
         for role in ("extract", "note", "call", "chat"):
             print(f"LYZR_AGENT_{role.upper()}={saved.get(role) or ''}")
     elif cmd == "demo-reset":
-        if not ctx.settings.demo_mode:
-            print("refused: DEMO_MODE is off")
-            return 2
         from app.services.demo_reset import reset_demo
 
         print(json.dumps(reset_demo(ctx)))

@@ -76,10 +76,12 @@ def attempts_today(ctx: AppContext, job_id: str, purpose: str) -> int:
             calls.c.attempt_date == ctx.clock.today().isoformat()))).scalar() or 0
 
 
-def place_call(ctx: AppContext, *, job_id: str, purpose: str, enforce_hours: bool = True) -> dict[str, Any]:
+def place_call(ctx: AppContext, *, job_id: str, purpose: str, enforce_hours: bool = True,
+               bypass_attempt_cap: bool = False) -> dict[str, Any]:
     """Create the call and ring the karigar. Returns {"call_id", "token"} for the browser transport."""
     if purpose not in PURPOSES or purpose == "inbound":
         raise CallRefused("bad_purpose", "unknown call purpose")
+    expire_unanswered(ctx)
     with ctx.engine.connect() as conn:
         job = conn.execute(select(jobs).where(jobs.c.id == job_id)).mappings().first()
         if job is None:
@@ -93,7 +95,7 @@ def place_call(ctx: AppContext, *, job_id: str, purpose: str, enforce_hours: boo
         raise CallRefused("no_consent", "this karigar has not agreed to agent calls")
     if enforce_hours and not _within_hours(ctx):
         raise CallRefused("outside_hours", "agent calls only run during working hours")
-    if attempts_today(ctx, job_id, purpose) >= ctx.settings.call_max_attempts_per_day:
+    if not bypass_attempt_cap and attempts_today(ctx, job_id, purpose) >= ctx.settings.call_max_attempts_per_day:
         raise CallRefused("too_many_attempts", "two tries today already; a WhatsApp message goes instead")
     if busy:
         raise CallRefused("line_busy", "a call with this karigar is already in progress")
@@ -120,6 +122,20 @@ def place_call(ctx: AppContext, *, job_id: str, purpose: str, enforce_hours: boo
     ctx.hub.publish(shop_topic(job["shop_id"]), {"kind": "call", "call_id": call_id, "status": "ringing",
                                                  "job_id": job_id})
     return {"call_id": call_id, "token": token, "transport": transport}
+
+
+def re_ring(ctx: AppContext, call_id: str) -> dict[str, Any]:
+    """Re-send the live ring notification for an active ringing call (used by Demo controls)."""
+    call = _load(ctx, call_id)
+    if call["status"] != "ringing":
+        raise CallRefused("not_ringing", "this call is not ringing")
+    token = call_token(ctx, call_id)
+    ring = {"kind": "call_ringing", "call_id": call_id, "token": token,
+            "purpose": call["purpose"], "job_id": call["job_id"]}
+    ctx.hub.publish(karigar_topic(call["karigar_id"]), ring)
+    ctx.hub.publish(shop_topic(call["shop_id"]), {"kind": "call", "call_id": call_id, "status": "ringing",
+                                                 "job_id": call["job_id"]})
+    return {"call_id": call_id, "token": token, "transport": call["transport"]}
 
 
 def start_inbound(ctx: AppContext, *, from_phone: str, transport: str = "browser",
@@ -368,4 +384,4 @@ def call_view(ctx: AppContext, call: dict[str, Any]) -> dict[str, Any]:
 
 
 __all__ = ["CallRefused", "Turn", "answer", "call_by_token", "call_view", "date", "datetime", "expire_unanswered",
-           "hang_up", "place_call", "say", "start_inbound"]
+           "hang_up", "place_call", "re_ring", "say", "start_inbound"]

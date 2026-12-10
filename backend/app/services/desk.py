@@ -77,6 +77,17 @@ def agent_desk(ctx: AppContext, shop_id: str, *, job_id: str | None = None, limi
 
     plan: list[dict[str, Any]] = []
     waiting: list[dict[str, Any]] = []
+    if not job_id:
+        requested = set()
+        for message in msgs:
+            kid = message["karigar_id"]
+            if message["kind"] != "keypad_callback" or kid in requested:
+                continue
+            at = _local(ctx, message["created_at"])
+            if (now - at).days < 7:
+                waiting.append({"kind": "keypad_callback", "job_id": None, "job_no": None, "karigar_id": kid,
+                                "karigar": names.get(kid, ""), "at": _fmt(at)})
+                requested.add(kid)
     for r in rows:
         st, status = r.state, r.status
         open_ = st["closed_seq"] is None

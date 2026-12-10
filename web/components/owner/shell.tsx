@@ -121,6 +121,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
           <div className="leading-tight">
             <div className="font-display text-[16px] font-semibold">Har Gram Hisab</div>
             <div className="text-xs text-muted">{shopName}</div>
+            {me.data?.staff_name && <div className="text-xs text-muted">{me.data.staff_name}</div>}
           </div>
         </Link>
         <Link href="/jobs/new"

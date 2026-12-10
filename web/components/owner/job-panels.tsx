@@ -2,7 +2,7 @@
 
 import { CheckCircle2, Coins, Hourglass, ShieldAlert, Smartphone } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { Button } from "@/components/ui/button";
 import { Field, GramsInput, Input, RupeesInput, Segmented, Select, Textarea } from "@/components/ui/field";
@@ -13,6 +13,7 @@ import { toast } from "@/components/ui/toast";
 import { api, errorText } from "@/lib/api";
 import { daysBetween, formatMg, formatPaise, istDate } from "@/lib/format";
 import { useT } from "@/lib/i18n";
+import { newIdempotencyKey } from "@/lib/offline";
 import type { JobDetail } from "@/lib/types";
 
 function useRefresh(jobId: string) {
@@ -120,6 +121,8 @@ export function PaymentsPanel({ job, today }: { job: JobDetail; today: string })
   const { t } = useT();
   const refresh = useRefresh(job.id);
   const [open, setOpen] = useState(false);
+  const [match, setMatch] = useState<{ seq: number; reference: string } | null>(null);
+  const [matching, setMatching] = useState(false);
   const owed = job.owed_paise;
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today);
@@ -129,11 +132,19 @@ export function PaymentsPanel({ job, today }: { job: JobDetail; today: string })
   const [error, setError] = useState<string | null>(null);
   const st = job.state.settlement;
 
+  const paymentAttempt = useRef<{ payload: string; key: string } | null>(null);
+
   async function pay() {
     setBusy(true);
     setError(null);
     try {
-      await api(`/api/jobs/${job.id}/payments`, { body: { amount_rupees: amount, date, method, reference: reference || null } });
+      const body = { amount_rupees: amount, date, method, reference: reference || null };
+      const payload = JSON.stringify([job.id, body]);
+      if (paymentAttempt.current?.payload !== payload) {
+        paymentAttempt.current = { payload, key: newIdempotencyKey() };
+      }
+      await api(`/api/jobs/${job.id}/payments`, { body, headers: { "Idempotency-Key": paymentAttempt.current.key } });
+      paymentAttempt.current = null;
       toast(t("pay.recorded", { amount: formatPaise(Math.round(Number(amount) * 100)) }));
       setOpen(false);
       refresh();
@@ -141,6 +152,22 @@ export function PaymentsPanel({ job, today }: { job: JobDetail; today: string })
       setError(errorText(e));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function matchStatement() {
+    if (!match) return;
+    setMatching(true);
+    try {
+      await api(`/api/jobs/${job.id}/payments/${match.seq}/bank-match`, {
+        body: { statement_reference: match.reference },
+      });
+      setMatch(null);
+      refresh();
+    } catch (err) {
+      toast(errorText(err), "bad");
+    } finally {
+      setMatching(false);
     }
   }
 
@@ -178,16 +205,31 @@ export function PaymentsPanel({ job, today }: { job: JobDetail; today: string })
       {job.state.payments.length > 0 && (
         <ul className="mt-3 space-y-1.5">
           {job.state.payments.map((p) => (
-            <li key={p.seq} className="flex items-center justify-between rounded-lg bg-paper-deep/50 px-3 py-2 text-sm">
-              <span>#{p.payment_no} · {p.method.toUpperCase()} · {p.date}</span>
-              <span className="flex items-center gap-2">
-                {p.dispute && <span className="rounded bg-bad-soft px-1.5 py-0.5 text-xs font-bold text-bad">{t("pay.disputed")}</span>}
+            <li key={p.seq} className="space-y-2 rounded-lg bg-paper-deep/50 px-3 py-2 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>#{p.payment_no} · {p.method.toUpperCase()} · {p.date}</span>
                 <Money paise={p.amount_paise} />
-              </span>
+              </div>
+              <p className="text-xs text-muted">{[t("pay.recorded_shop"), p.confirmed && t("pay.confirmed_worker"),
+                p.bank_match && t("pay.bank_matched")].filter(Boolean).join(" · ")}</p>
+              {p.dispute && <p className="text-xs font-bold text-bad">{t("pay.disputed")}</p>}
+              {!p.bank_match && (p.method === "upi" || p.method === "bank") && (
+                <Button size="sm" variant="secondary" onClick={() => setMatch({ seq: p.seq, reference: "" })}>
+                  {t("pay.match")}
+                </Button>
+              )}
             </li>
           ))}
         </ul>
       )}
+      <Sheet open={match !== null} onClose={() => { if (!matching) setMatch(null); }} title={t("pay.match")}
+        description={t("pay.match_hint")}
+        footer={<Button full loading={matching} disabled={!match?.reference.trim()} onClick={matchStatement}>{t("common.save")}</Button>}>
+        <Field label={t("pay.statement_reference")} htmlFor="statement-reference">
+          <Input id="statement-reference" value={match?.reference ?? ""} maxLength={60}
+            onChange={(e) => setMatch((current) => current && { ...current, reference: e.target.value })} />
+        </Field>
+      </Sheet>
       <Sheet open={open} onClose={() => setOpen(false)} title={t("job.detail.record_payment")}
         description={`#${job.job_no} · ${job.karigar.name}`}
         footer={<Button full size="lg" loading={busy} onClick={pay} disabled={!amount || !date}>{t("common.save")}</Button>}>

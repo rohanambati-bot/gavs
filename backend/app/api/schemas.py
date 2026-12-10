@@ -32,6 +32,7 @@ def _mg(v: str | int | None, *, allow_zero: bool = True) -> int | None:
 
 class LoginIn(Strict):
     shop_id: str = Field(min_length=1, max_length=40)
+    username: str | None = Field(default=None, max_length=40, pattern=r"^[a-zA-Z0-9_.-]+$")
     passcode: str = Field(min_length=1, max_length=64)
 
 
@@ -242,6 +243,7 @@ class SpeakIn(Strict):
 
 
 class DisputeIn(Strict):
+    version_seq: int | None = None
     text: str = Field(default="", max_length=500)
     audio_id: str | None = Field(default=None, max_length=40)
 
@@ -254,6 +256,15 @@ class SettleDecisionIn(Strict):
     approve: bool
     proposal_seq: int | None = None
     text: str = Field(default="", max_length=500)
+    audio_id: str | None = Field(default=None, max_length=40)
+
+
+class PaymentConfirmIn(Strict):
+    payment_seq: int = Field(gt=0)
+
+
+class PaymentMatchIn(Strict):
+    statement_reference: str = Field(min_length=1, max_length=60)
 
 
 class PaymentDisputeIn(Strict):

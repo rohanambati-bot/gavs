@@ -1,33 +1,45 @@
 "use client";
 
 import { Keyboard, Mic, Square, Wand2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { api, ApiError, errorText } from "@/lib/api";
+import { LANG_NAMES } from "@/lib/format";
 import { useT } from "@/lib/i18n";
-import { startRecognition, startRecording, useSpeechSupport } from "@/lib/speech";
+import { dictationWav, speakInBrowser, startRecognition, startRecording, useSpeechSupport } from "@/lib/speech";
 
-type Phase = "idle" | "listening" | "transcribing";
+type Phase = "idle" | "starting" | "listening" | "transcribing";
 
 /**
- * The owner speaks the job. With Sarvam configured, the recording goes to the server (code-mixed
- * Hinglish). Without it, the browser's own Hindi recognition is used. Typing always works.
+ * The owner speaks the job. Server dictation and browser recognition both use the selected language. Typing always works.
  */
-export function VoiceCapture({ serverSpeech, onText, busy }: {
-  serverSpeech: boolean; onText: (text: string) => void; busy: boolean;
+export function VoiceCapture({ serverSpeech, lyzrDictation, onText, busy }: {
+  serverSpeech: boolean; lyzrDictation: boolean; onText: (text: string) => void; busy: boolean;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [phase, setPhase] = useState<Phase>("idle");
   const [live, setLive] = useState("");
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
   const stopper = useRef<null | (() => void)>(null);
+  const recordingLanguage = useRef(lang);
   const recorder = useRef<Awaited<ReturnType<typeof startRecording>> | null>(null);
 
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      clearTimeout(timer.current);
+      recorder.current?.cancel();
+      stopper.current?.();
+    };
+  }, []);
   const support = useSpeechSupport();
-  const canServer = serverSpeech && support.recording;
+  const canServer = (lyzrDictation || serverSpeech) && support.recording;
   const canBrowser = support.recognition;
   const canSpeak = canServer || canBrowser;
 
@@ -35,9 +47,14 @@ export function VoiceCapture({ serverSpeech, onText, busy }: {
     setLive("");
     if (canServer) {
       try {
+        setPhase("starting");
+        recordingLanguage.current = lang;
         recorder.current = await startRecording();
+        if (!active.current) { recorder.current.cancel(); return; }
+        if (lyzrDictation) timer.current = setTimeout(() => void stop(), 30_000);
         setPhase("listening");
       } catch {
+        setPhase("idle");
         toast(t("voice.blocked"), "bad");
       }
       return;
@@ -45,16 +62,18 @@ export function VoiceCapture({ serverSpeech, onText, busy }: {
     if (canBrowser) {
       setPhase("listening");
       let last = "";
-      stopper.current = startRecognition("hi", (text) => { last = text; setLive(text); }, (err) => {
+      stopper.current = startRecognition(lang, (text) => { last = text; setLive(text); }, (err) => {
         setPhase("idle");
         stopper.current = null;
         if (err && err !== "no-speech" && err !== "aborted") toast(t("voice.heard_err", { err }), "bad");
-        if (last.trim()) onText(last.trim());
+        if (!err && last.trim()) onText(last.trim());
+        else if (err === "no-speech") toast(t("voice.missed"), "info");
       });
     }
   }
 
   async function stop() {
+    clearTimeout(timer.current);
     if (recorder.current) {
       const rec = recorder.current;
       recorder.current = null;
@@ -62,12 +81,16 @@ export function VoiceCapture({ serverSpeech, onText, busy }: {
       try {
         const blob = await rec.stop();
         const form = new FormData();
-        form.append("audio", blob, "job.webm");
-        form.append("language", "hi");
-        const res = await api<{ text: string }>("/api/voice/transcribe", { form });
-        setLive(res.text);
-        if (res.text) onText(res.text);
-        else toast(t("voice.missed"), "info");
+        form.append("audio", lyzrDictation ? await dictationWav(blob) : blob, lyzrDictation ? "job.wav" : "job.webm");
+        form.append("language", recordingLanguage.current);
+        const res = await api<{ text: string }>(lyzrDictation ? "/api/voice/dictate" : "/api/voice/transcribe", { form });
+        if (!active.current) return;
+        setLive(lyzrDictation ? "" : res.text);
+        if (res.text && lyzrDictation) {
+          setTyped(res.text);
+          setTyping(true);
+        } else if (res.text) onText(res.text);
+        else { setTyping(true); toast(t("voice.missed"), "info"); }
       } catch (e) {
         if (e instanceof ApiError && e.code === "speech_unavailable") setTyping(true);
         toast(errorText(e), "bad");
@@ -84,17 +107,18 @@ export function VoiceCapture({ serverSpeech, onText, busy }: {
     <div className="flex flex-col items-center gap-4 text-center">
       {canSpeak ? (
         <>
-          <button type="button" onClick={listening ? stop : start} disabled={phase === "transcribing" || busy}
+          <button type="button" onClick={listening ? stop : start} disabled={phase === "transcribing" || phase === "starting" || busy}
             aria-pressed={listening} aria-label={listening ? t("job.new.listening") : t("job.new.mic")}
             className={`relative flex size-24 items-center justify-center rounded-full text-white shadow-lift transition active:scale-95 disabled:opacity-60 ${listening ? "bg-ok" : "bg-bahi hover:bg-bahi-deep"}`}>
             {listening && <span className="absolute inset-0 rounded-full animate-pulse-soft" aria-hidden />}
             {listening ? <Square className="size-8 fill-current" aria-hidden /> : <Mic className="size-10" aria-hidden />}
           </button>
           <p className="min-h-6 text-sm font-semibold text-ink-soft" aria-live="polite">
-            {phase === "transcribing" || busy ? t("job.new.thinking") : listening ? t("job.new.listening") : t("job.new.mic")}
+            {phase === "transcribing" || busy ? t("job.new.thinking") : listening ? t("job.new.listening") : t("job.new.mic")} · {LANG_NAMES[lang]}
           </p>
+          {lyzrDictation && canServer && <p className="text-xs text-muted">{t("voice.lyzr")}</p>}
           {live && (
-            <p className="max-w-md rounded-2xl bg-paper-deep/70 px-4 py-2.5 text-[15px] italic text-ink" lang="hi">“{live}”</p>
+            <p className="max-w-md rounded-2xl bg-paper-deep/70 px-4 py-2.5 text-[15px] italic text-ink" lang={lang}>“{live}”</p>
           )}
         </>
       ) : (
@@ -109,10 +133,11 @@ export function VoiceCapture({ serverSpeech, onText, busy }: {
         <form className="w-full max-w-lg space-y-2 text-left"
           onSubmit={(e) => { e.preventDefault(); if (typed.trim()) onText(typed.trim()); }}>
           <Textarea value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={t("job.new.example")}
-            aria-label={t("job.new.type_instead")} rows={2} lang="hi" />
+            aria-label={t("job.new.type_instead")} rows={2} lang={lang} />
+          {lyzrDictation && typed && <Button type="button" variant="secondary" size="sm" onClick={() => void speakInBrowser(typed, lang)}>{t("voice.listen")}</Button>}
           <div className="flex justify-between gap-2">
             <button type="button" className="text-xs font-semibold text-gold hover:underline" onClick={() => setTyped(t("job.new.example"))}>
-              Use the example
+              {t("voice.example")}
             </button>
             <Button type="submit" size="sm" variant="gold" icon={<Wand2 className="size-4" />} loading={busy} disabled={!typed.trim()}>
               {t("job.new.fill")}

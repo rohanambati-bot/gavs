@@ -73,6 +73,7 @@ export function PhoneScreen() {
       setPushed({ call_id: m.call_id, token: m.token, purpose: m.purpose ?? "manual" });
     } else if (m.kind === "call_ended" && m.call_id) {
       finish(m.call_id);
+      setPushed((p) => (p?.call_id === m.call_id ? null : p));
       repoll();
     } else {
       mutate();
@@ -84,7 +85,9 @@ export function PhoneScreen() {
   async function decline() {
     if (!ring) return;
     finish(ring.call_id);
+    setPushed(null);
     await api(`/api/calls/${ring.call_id}/hangup?token=${encodeURIComponent(ring.token)}&decline=true`, { body: {} }).catch(() => {});
+    repoll();
   }
 
   async function callLine() {
@@ -127,7 +130,7 @@ export function PhoneScreen() {
           {error ? (
             <p className="p-6 text-center text-muted">{errorText(error)}</p>
           ) : tab === "wa" ? (
-            data ? <WaThread token={token} messages={data.messages} onSent={() => mutate()} shopName={shopName} /> : <p className="p-6 text-muted">Loading…</p>
+            data ? <WaThread language={data.language} token={token} messages={data.messages} onSent={() => mutate()} shopName={shopName} /> : <p className="p-6 text-muted">Loading…</p>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
               <PhoneCall className="size-10 text-gold" aria-hidden />
@@ -153,28 +156,28 @@ export function PhoneScreen() {
             </div>
             <div className="flex w-full items-center justify-around">
               <button onClick={decline} aria-label="Decline" className="flex size-18 items-center justify-center rounded-full bg-[#c0392b] shadow-lift"><PhoneOff className="size-8" aria-hidden /></button>
-              <button onClick={() => { setAnswered(ring); finish(ring.call_id); }} aria-label="Answer"
+              <button onClick={() => { setAnswered(ring); finish(ring.call_id); setPushed(null); }} aria-label="Answer"
                 className="flex size-18 items-center justify-center rounded-full bg-[#2f9e5b] shadow-lift animate-pulse-soft"><Phone className="size-8" aria-hidden /></button>
             </div>
           </div>
         )}
         {keypad && (
           <div className="absolute inset-0 z-30">
-            <KeypadCall token={token} caller={shopName} onEnded={() => { setKeypad(false); setTab("wa"); mutate(); }}
+            <KeypadCall token={token} caller={shopName} onEnded={() => { setKeypad(false); setTab("wa"); mutate(); repoll(); }}
               onAi={(a: AiHandoff) => { setKeypad(false); setActive({ ...a, caller: shopName }); }} />
           </div>
         )}
         {answered && (
           <div className="absolute inset-0 z-30">
             <KeypadCall token={token} caller={shopName} call={{ id: answered.call_id, token: answered.token }}
-              onEnded={() => { setAnswered(null); setTab("wa"); mutate(); }}
+              onEnded={() => { setAnswered(null); setTab("wa"); mutate(); repoll(); }}
               onAi={(a: AiHandoff) => { setAnswered(null); setActive({ ...a, caller: shopName }); }} />
           </div>
         )}
         {active && (
           <div className="absolute inset-0 z-30">
             <CallScreen callId={active.call_id} token={active.token} purpose={active.purpose} opening={active.opening}
-              caller={active.caller} onEnded={() => { setActive(null); setTab("wa"); mutate(); }} />
+              caller={active.caller} onEnded={() => { setActive(null); setTab("wa"); mutate(); repoll(); }} />
           </div>
         )}
       </div>

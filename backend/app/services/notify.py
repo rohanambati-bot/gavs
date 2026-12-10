@@ -8,20 +8,20 @@ karigar that answers one of his actions ends with that event's receipt code.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
-from typing import Any
+import threading
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Connection, insert, select, update
+from sqlalchemy import Connection, insert, or_, select, update
 
 from app.context import AppContext
-from app.core.clock import parse_iso
+from app.core.clock import iso, parse_iso
 from app.core.realtime import karigar_topic, shop_topic
 from app.core.security import new_id
 from app.db import karigars, messages, shops, write_begin
 from app.domain.job import owed_paise
 from app.domain.units import format_mg, format_paise, receipt_code
 from app.i18n import fmt_date, item_name, owner_t, rate_rupees, t
-from app.integrations.whatsapp import OutboundMessage
+from app.integrations.whatsapp import OutboundMessage, StatusUpdate
 from app.services.directory import display_name
 from app.services.links import parchi_url
 from app.services.store import UnitOfWork
@@ -35,13 +35,21 @@ def queue(uow: UnitOfWork, ctx: AppContext, *, shop_id: str, to_role: str, kind:
           karigar_id: str | None = None, buttons: list[tuple[str, str]] | None = None, link: str | None = None,
           job_id: str | None = None, event: dict | None = None, template_text: str | None = None) -> str:
     mid = new_id("msg")
+    if karigar_id and to_role == "karigar":
+        language = uow.conn.execute(select(karigars.c.language).where(karigars.c.id == karigar_id)).scalar()
+    else:
+        language = uow.conn.execute(select(shops.c.language).where(shops.c.id == shop_id)).scalar()
     uow.conn.execute(insert(messages).values(
         id=mid, shop_id=shop_id, karigar_id=karigar_id, to_role=to_role, direction="out", kind=kind, body=body,
         buttons=[{"id": b, "title": tt} for b, tt in (buttons or [])] or None, link=link, job_id=job_id,
         event_seq=event["seq"] if event else None, receipt_code=receipt_code(event["hash"]) if event else None,
         provider=ctx.whatsapp.name, status="queued", created_at=ctx.clock.now_iso(),
+        template_text=template_text, language=language or "en",
     ))
-    uow.after_commit(lambda: dispatch(ctx, mid, template_text=template_text))
+    if ctx.wake_whatsapp is not None:
+        uow.after_commit(ctx.wake_whatsapp)
+    else:
+        uow.after_commit(lambda: dispatch(ctx, mid))
     return mid
 
 
@@ -62,46 +70,132 @@ def _window_open(last_inbound_at: str | None, now: datetime) -> bool:
     return now - parse_iso(last_inbound_at) < WINDOW
 
 
-def dispatch(ctx: AppContext, message_id: str, *, template_text: str | None = None) -> None:
-    """Send one queued message. Failures are recorded on the message, never raised into a request."""
-    with ctx.engine.connect() as conn:
-        m = conn.execute(select(messages).where(messages.c.id == message_id)).mappings().first()
-        if m is None or m["status"] != "queued":
+def _publish(ctx: AppContext, row, status: str) -> None:
+    data = {"kind": "message", "id": row["id"], "status": status,
+            "karigar_id": row["karigar_id"], "job_id": row["job_id"]}
+    if row["to_role"] == "karigar" and row["karigar_id"]:
+        ctx.hub.publish(karigar_topic(row["karigar_id"]), data)
+    else:
+        ctx.hub.publish(f"owner:{row['shop_id']}", data)
+    ctx.hub.publish(shop_topic(row["shop_id"]), data)
+
+
+def dispatch(ctx: AppContext, message_id: str) -> None:
+    """Claim once before sending. An uncertain response is kept for reconciliation."""
+    allowed = (messages.c.id == message_id, messages.c.status == "queued",
+               messages.c.provider == ctx.whatsapp.name, messages.c.direction == "out")
+    with write_begin(ctx.engine) as conn:
+        claim = conn.execute(update(messages).where(*allowed).values(
+            status="sending", attempted_at=iso(datetime.now(UTC)),
+        ))
+        if claim.rowcount != 1:
             return
-        if m["to_role"] == "karigar":
+        row = conn.execute(select(messages).where(messages.c.id == message_id)).mappings().one()
+        if row["to_role"] == "karigar":
             person = conn.execute(select(karigars.c.phone, karigars.c.last_inbound_at)
-                                  .where(karigars.c.id == m["karigar_id"])).first()
+                                  .where(karigars.c.id == row["karigar_id"])).first()
             phone, last_in = (person.phone, person.last_inbound_at) if person else (None, None)
         else:
-            phone = conn.execute(select(shops.c.owner_phone).where(shops.c.id == m["shop_id"])).scalar()
-            last_in = ctx.setting(f"owner_last_inbound:{m['shop_id']}")
-    if not phone:
-        _set_status(ctx, message_id, "failed", error="no phone number on record")
-        return
-    buttons = [(b["id"], b["title"]) for b in (m["buttons"] or [])]
-    body = m["body"] + (f"\n\n{m['link']}" if m["link"] and m["link"] not in m["body"] else "")
-    window = ctx.whatsapp.name == "simulator" or _window_open(last_in, ctx.clock.now())
-    try:
-        result = ctx.whatsapp.send(OutboundMessage(to_phone=phone, body=body, buttons=buttons,
-                                                   template_text=template_text), window_open=window)
-    except Exception as exc:  # a provider bug must not break the request that queued the message
-        log.exception("whatsapp dispatch crashed")
-        _set_status(ctx, message_id, "failed", error=f"{exc.__class__.__name__}")
-        return
-    _set_status(ctx, message_id, result.status, provider_id=result.provider_message_id, error=result.error)
-    topic = karigar_topic(m["karigar_id"]) if m["to_role"] == "karigar" else f"owner:{m['shop_id']}"
-    ctx.hub.publish(topic, {"kind": "message", "id": message_id})
-    ctx.hub.publish(shop_topic(m["shop_id"]), {"kind": "message", "id": message_id, "status": result.status,
-                                                "karigar_id": m["karigar_id"], "job_id": m["job_id"]})
-
-
-def _set_status(ctx: AppContext, message_id: str, status: str, *, provider_id: str | None = None,
-                error: str | None = None) -> None:
+            phone = conn.execute(select(shops.c.owner_phone).where(shops.c.id == row["shop_id"])).scalar()
+            last_in = None
+    if row["to_role"] == "owner":
+        last_in = ctx.setting(f"owner_last_inbound:{row['shop_id']}")
+    status, provider_id, error = "failed", None, "no phone number on record"
+    if phone:
+        buttons = [(b["id"], b["title"]) for b in (row["buttons"] or [])]
+        body = row["body"] + (f"\n\n{row['link']}" if row["link"] and row["link"] not in row["body"] else "")
+        window = ctx.whatsapp.name == "simulator" or _window_open(last_in, ctx.clock.now())
+        try:
+            result = ctx.whatsapp.send(OutboundMessage(
+                to_phone=phone, body=body, buttons=buttons, template_text=row["template_text"],
+                language=row["language"] or "en", callback_ref=message_id,
+            ), window_open=window)
+            status, provider_id, error = result.status, result.provider_message_id, result.error
+        except Exception as exc:
+            log.warning("whatsapp dispatch did not complete: %s", type(exc).__name__)
+            status, error = "unknown", "provider response unavailable"
     with write_begin(ctx.engine) as conn:
-        values: dict[str, Any] = {"status": status, "error": error}
-        if provider_id:
-            values["provider_message_id"] = provider_id
-        conn.execute(update(messages).where(messages.c.id == message_id).values(**values))
+        changed = conn.execute(update(messages).where(messages.c.id == message_id, messages.c.status == "sending")
+                               .values(status=status, error=error, provider_message_id=provider_id)).rowcount
+    if changed:
+        _publish(ctx, row, status)
+
+
+_PREVIOUS = {
+    "sent": ("sending", "unknown", "accepted"),
+    "delivered": ("sending", "unknown", "accepted", "sent", "failed"),
+    "read": ("sending", "unknown", "accepted", "sent", "delivered", "failed"),
+    "failed": ("sending", "unknown", "accepted", "sent"),
+}
+
+
+def apply_status(ctx: AppContext, update_: StatusUpdate) -> None:
+    previous = _PREVIOUS.get(update_.status)
+    if not previous:
+        return
+    match = messages.c.provider_message_id == update_.provider_message_id
+    if update_.callback_ref:
+        match = or_(match, (messages.c.id == update_.callback_ref) & messages.c.provider_message_id.is_(None))
+    with write_begin(ctx.engine) as conn:
+        updated = conn.execute(update(messages).where(
+            messages.c.provider == "meta", messages.c.direction == "out", match, messages.c.status.in_(previous),
+        ).values(status=update_.status, error=update_.error if update_.status == "failed" else None,
+                 provider_message_id=update_.provider_message_id).returning(
+                     messages.c.id, messages.c.shop_id, messages.c.karigar_id, messages.c.job_id, messages.c.to_role,
+                 )).mappings().all()
+    for row in updated:
+        _publish(ctx, row, update_.status)
+
+
+class Outbox:
+    """Wake on each commit. On restart, pick up any rows that were still queued."""
+
+    def __init__(self, ctx: AppContext):
+        self.ctx = ctx
+        self.wake = threading.Event()
+        self.stopping = threading.Event()
+        self.thread = threading.Thread(target=self._run, name="whatsapp-outbox", daemon=True)
+
+    def start(self) -> None:
+        if self.ctx.whatsapp.name == "meta":
+            self.ctx.wake_whatsapp = self.wake.set
+            self.wake.set()
+            self.thread.start()
+
+    def stop(self) -> None:
+        if self.thread.is_alive():
+            self.stopping.set()
+            self.wake.set()
+            self.thread.join(timeout=12)
+        self.ctx.wake_whatsapp = None
+
+    def _run(self) -> None:
+        while not self.stopping.is_set():
+            self.wake.wait(timeout=2)
+            self.wake.clear()
+            if self.stopping.is_set():
+                return
+            try:
+                with write_begin(self.ctx.engine) as conn:
+                    stale = iso(datetime.now(UTC) - timedelta(minutes=1))
+                    interrupted = conn.execute(update(messages).where(
+                        messages.c.provider == "meta", messages.c.status == "sending", messages.c.attempted_at < stale,
+                    ).values(status="unknown", error="send was interrupted").returning(
+                        messages.c.id, messages.c.shop_id, messages.c.karigar_id, messages.c.job_id, messages.c.to_role,
+                    )).mappings().all()
+                    queued = conn.execute(select(messages.c.id).where(
+                        messages.c.provider == "meta", messages.c.status == "queued", messages.c.direction == "out",
+                    ).order_by(messages.c.created_at, messages.c.event_seq, messages.c.id).limit(25)).scalars().all()
+                for row in interrupted:
+                    _publish(self.ctx, row, "unknown")
+                for mid in queued:
+                    if self.stopping.is_set():
+                        return
+                    dispatch(self.ctx, mid)
+                if len(queued) == 25:
+                    self.wake.set()
+            except Exception:
+                log.exception("whatsapp outbox cycle failed")
 
 
 # ------------------------------------------------------------------ composers
@@ -140,8 +234,7 @@ def parchi_message(uow: UnitOfWork, ctx: AppContext, state: dict, event: dict, *
     queue(uow, ctx, shop_id=state["shop_id"], to_role="karigar", karigar_id=k["id"], kind=f"parchi_{variant}",
           body=body, link=link, job_id=state["job_id"], event=event,
           buttons=[(f"c:{state['job_id']}:{version}", t(lang, "btn_confirm")),
-                   (f"d:{state['job_id']}:{version}", t(lang, "btn_dispute"))],
-          template_text=f"#{state['job_no']} {item_name(state['item'], lang)} {format_mg(gross)}")
+                   (f"d:{state['job_id']}:{version}", t(lang, "btn_dispute"))])
 
 
 def _pct(bp: int) -> str:
@@ -185,8 +278,7 @@ def settlement_message(uow: UnitOfWork, ctx: AppContext, state: dict, event: dic
     queue(uow, ctx, shop_id=state["shop_id"], to_role="karigar", karigar_id=k["id"], kind="settlement", body=body,
           link=link, job_id=state["job_id"], event=event,
           buttons=[(f"sa:{state['job_id']}:{st['seq']}", t(lang, "btn_approve")),
-                   (f"sd:{state['job_id']}:{st['seq']}", t(lang, "btn_disagree"))],
-          template_text=f"#{state['job_no']} {format_paise(owed_after)}")
+                   (f"sd:{state['job_id']}:{st['seq']}", t(lang, "btn_disagree"))])
 
 
 def payment_message(uow: UnitOfWork, ctx: AppContext, state: dict, event: dict) -> None:

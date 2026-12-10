@@ -29,9 +29,15 @@ describe("offline outbox", () => {
   beforeEach(() => window.localStorage.clear());
   afterEach(() => vi.unstubAllGlobals());
 
+  it("leaves real shop data off disk when the network fails", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    await expect(sendOrQueue("issue", "/api/jobs", { item: "ring" }, "ring")).rejects.toThrow();
+    expect(outbox()).toEqual([]);
+  });
+
   it("keeps a write made with no network, then sends it once, with the same Idempotency-Key", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
-    const out = await sendOrQueue("issue", "/api/jobs", { item: "haar" }, "Ramesh · 62.4 g");
+    const out = await sendOrQueue("issue", "/api/jobs", { item: "haar" }, "Ramesh · 62.4 g", true);
     expect(out.queued).toBe(true);
     const [queued] = outbox();
     expect(queued.path).toBe("/api/jobs");
@@ -47,8 +53,8 @@ describe("offline outbox", () => {
 
   it("stops on a network error and keeps the rest; drops a write the server refuses, with its reason", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
-    await sendOrQueue("issue", "/api/jobs", { n: 1 }, "first");
-    await sendOrQueue("return", "/api/jobs/j/returns", { n: 2 }, "second");
+    await sendOrQueue("issue", "/api/jobs", { n: 1 }, "first", true);
+    await sendOrQueue("return", "/api/jobs/j/returns", { n: 2 }, "second", true);
     expect(await flush()).toEqual({ sent: 0, failed: [] });
     expect(outbox()).toHaveLength(2);
 

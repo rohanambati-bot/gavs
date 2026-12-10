@@ -40,6 +40,14 @@ def test_access_log_hides_link_tokens_webhook_secrets_and_stream_refs(caplog):
                  "1.1", 200)
         log.info('%s - "%s %s HTTP/%s" %d', "1.2.3.4:5", "GET", "/api/telephony/plivo/stream/call_9?sig=STREAMSECRET",
                  "1.1", 101)
+        for route in ("p", "k", "r", "f", "sim/whatsapp", "stream/k"):
+            log.info("GET %s", f"/api/{route}/PRIVATE_LINK_VALUE/details")
+    socket_log = logging.getLogger("uvicorn.error")
+    with caplog.at_level(logging.INFO, logger=socket_log.name):
+        socket_log.info('%s - "WebSocket %s" [accepted]', "1.2.3.4:5",
+                        "/api/telephony/browser/call/call_1?token=SOCKETSECRET")
     text = "\n".join(r.getMessage() for r in caplog.records)
+    assert "PRIVATE_LINK_VALUE" not in text and "SOCKETSECRET" not in text
     assert "SECRETTOKEN123" not in text and "SIGSECRET" not in text and "STREAMSECRET" not in text
     assert "call_id=call_1" in text and "token=***" in text and "sig=***" in text
+    assert any("WebSocket" in r.getMessage() and "token=***" in r.getMessage() for r in caplog.records)

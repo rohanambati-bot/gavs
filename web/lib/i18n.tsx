@@ -86,7 +86,7 @@ export const DICT = {
     "job.new.listening": "Listening… tap to stop",
     "job.new.thinking": "Reading what you said…",
     "job.new.type_instead": "Or type it",
-    "job.new.example": "Ramesh ko 62.4 gram 22 carat haar diya, 8% wastage, 5 tareekh tak",
+    "job.new.example": "Give Ramesh 62.4 grams of 22 karat gold for a necklace, 8 percent wastage, due on the 5th",
     "job.new.heard": "Heard",
     "job.new.fill": "Fill the form",
     "job.new.karigar": "Karigar",

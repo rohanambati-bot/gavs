@@ -289,7 +289,7 @@ GOALS = {
                "using the tools, and note any message for the owner.",
 }
 
-LANG_NAMES = {"hi": "Hindi", "en": "English", "bn": "Bengali"}
+LANG_NAMES = {"hi": "Hindi", "en": "English", "te": "Telugu", "kn": "Kannada", "bn": "Bengali"}
 @dataclass
 class GeminiPolicy:
     client: GeminiClient
@@ -454,7 +454,10 @@ class LyzrPolicy:
                 say = str(out.get("say") or "").strip()
                 tool = out.get("tool") if isinstance(out.get("tool"), dict) else None
                 end = out.get("end") if isinstance(out.get("end"), dict) else None
-                if tool and not end:
+                if tool and str(tool.get("name", "")) == "end_call":
+                    end = end or (tool.get("args") if isinstance(tool.get("args"), dict) else {})
+                    tool = None
+                if tool:
                     name, args = str(tool.get("name", "")), tool.get("args") or {}
                     try:
                         result = tools.call(name, args if isinstance(args, dict) else {})
@@ -464,7 +467,8 @@ class LyzrPolicy:
                         result = {"error": f"bad arguments: {exc}"}
                     corpus += " " + json.dumps(result, ensure_ascii=False)
                     results.append({"tool": name, "args": args, "result": result})
-                    continue
+                    if not end or "error" in result or result.get("saved") is False:
+                        continue
                 if end:
                     outcome = end.get("outcome") if end.get("outcome") in OUTCOMES else "on_track"
                     closing = say if say and grounded(say, corpus) and _speaks(say, f.lang) else S.line(f.lang, "bye")
