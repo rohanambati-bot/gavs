@@ -20,15 +20,15 @@ test("tap to play: nothing before the tap, then the video advances", async ({ pa
   expect(await video.evaluate((v: HTMLVideoElement) => v.currentSrc)).toContain("/intro/quick-en.mp4");
 });
 
-test("Fast 3G: a placeholder is visible within 2 s (real poster measured, not blocking)", async ({ page, context }) => {
+test("Fast 3G: shop header is visible within 2 s and the demo poster loads", async ({ page, context }) => {
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
   await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 });
   await page.goto("/", { waitUntil: "commit" });
   const t0 = Date.now();
-  await page.locator("#lqip").waitFor({ state: "visible", timeout: 15000 });
+  await page.getByRole("banner").getByText("Har Gram Hisab", { exact: true }).waitFor({ state: "visible", timeout: 15000 });
   const seen = Date.now() - t0;
-  console.log(`placeholder visible ${seen} ms after the first byte`);
+  console.log(`shop header visible ${seen} ms after the first byte`);
   expect(seen).toBeLessThan(2000);
   // Not blocking: how long the real poster takes on the same link.
   await page.waitForFunction(() => performance.getEntriesByType("resource").some((e) => e.name.includes("quick-en.jpg") && (e as PerformanceResourceTiming).responseEnd > 0), undefined, { timeout: 20000 });

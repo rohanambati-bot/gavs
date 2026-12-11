@@ -90,6 +90,9 @@ def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__)
         return 1
+    if argv in (["--help"], ["-h"]):
+        print(__doc__)
+        return 0
     cmd, args = argv[0], argv[1:]
     if cmd == "print-sql":
         print(postgres_ddl())
@@ -107,6 +110,14 @@ def main(argv: list[str]) -> int:
         print("ok")
         return 0
     ctx = build_context(settings)
+    if cmd in {"verify", "backup", "rebuild"}:
+        if len(args) != 1:
+            print(f"usage: {cmd} SHOP_ID")
+            return 2
+        with ctx.engine.connect() as conn:
+            if conn.scalar(select(shops.c.id).where(shops.c.id == args[0])) is None:
+                print("Unknown shop ID")
+                return 2
     if cmd == "seed-demo":
         from app.seed import seed_demo, wipe
 

@@ -461,7 +461,7 @@ def ledger_backup(shop_id: str = Depends(shop_admin), ctx: AppContext = Depends(
 
 
 @router.post("/voice/transcribe", dependencies=[Depends(limit("voice", 20))])
-async def voice_transcribe(audio: UploadFile = File(...), language: str = Form("hi"),
+async def voice_transcribe(audio: UploadFile = File(...), language: str = Form("en"),
                            shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
     data = await audio.read(ctx.settings.max_upload_bytes + 1)
     if len(data) > ctx.settings.max_upload_bytes or not data:

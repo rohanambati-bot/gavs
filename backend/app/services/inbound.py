@@ -24,19 +24,26 @@ from app.integrations.sarvam import SpeechUnavailable
 from app.integrations.whatsapp import InboundMessage
 from app.services import jobs as job_cmds
 from app.services import notify, records
-from app.services.directory import display_name, find_by_phone, touch_inbound
+from app.services.directory import display_name, find_by_phone, set_karigar_language, touch_inbound
 from app.services.store import unit_of_work
 from app.services.views import karigar_dues
 
 log = logging.getLogger(__name__)
 
 STATE_TTL = timedelta(hours=6)
-BUTTON_RE = re.compile(r"^(c|d|sa|sd|pd|mp):(job_[0-9a-f]{12}):?(\d+)?$")
+BUTTON_RE = re.compile(r"^(c|d|sa|sd|pc|pd|mp):(job_[0-9a-f]{12}):?(\d+)?$")
 
-CMD_JOBS = re.compile(r"^\s*(kaam|kam|jobs?|काम)\s*[?.!]*\s*$", re.I)
-CMD_DUES = re.compile(r"^\s*(baaki|baki|dues?|बाकी|बाक़ी|पैसा)\s*[?.!]*\s*$", re.I)
-CMD_RECORD = re.compile(r"^\s*(record|रिकॉर्ड|रेकॉर्ड)\s*[?.!]*\s*$", re.I)
-CMD_RECORD_OFF = re.compile(r"^\s*(record\s*(band|off|stop)|रिकॉर्ड\s*बंद)\s*$", re.I)
+CMD_JOBS = re.compile(r"^\s*(kaam|kam|jobs?|काम|ಕೆಲಸ|ಕೆಲಸಗಳು|పని|పనులు)\s*[?.!]*\s*$", re.I)
+CMD_DUES = re.compile(r"^\s*(baaki|baki|dues?|बाकी|बाक़ी|पैसा|ಬಾಕಿ|బాకీ)\s*[?.!]*\s*$", re.I)
+CMD_RECORD = re.compile(r"^\s*(record|रिकॉर्ड|रेकॉर्ड|ದಾಖಲೆ|రికార్డు)\s*[?.!]*\s*$", re.I)
+CMD_RECORD_OFF = re.compile(r"^\s*(record\s*(band|off|stop)|रिकॉर्ड\s*बंद|ದಾಖಲೆ\s*ನಿಲ್ಲಿಸಿ|రికార్డు\s*ఆపు)\s*$", re.I)
+
+
+LANGUAGE_INPUT = {
+    "english": "en", "hindi": "hi", "हिंदी": "hi", "हिन्दी": "hi", "kannada": "kn", "ಕನ್ನಡ": "kn",
+    "telugu": "te", "తెలుగు": "te",
+}
+LANGUAGE_MENU = "Reply with a language · English / हिंदी / ಕನ್ನಡ / తెలుగు"
 
 
 def _reply(ctx: AppContext, karigar: dict, body: str, *, kind: str = "reply", link: str | None = None) -> None:
@@ -72,13 +79,19 @@ def handle_inbound(ctx: AppContext, msg: InboundMessage, *, audio: tuple[bytes, 
             return {"result": "unknown_sender"}
         role, person = who
         if role == "karigar":
+            logged = notify.log_inbound(
+                conn, ctx, shop_id=person["shop_id"], karigar_id=person["id"], to_role="karigar",
+                body=msg.text or ("🎙 voice note" if msg.kind == "audio" else msg.kind),
+                provider_message_id=msg.provider_message_id, button_id=msg.button_id,
+            )
+            if logged is None:
+                return {"result": "duplicate"}
             touch_inbound(conn, ctx.clock, person["id"])
-            notify.log_inbound(conn, ctx, shop_id=person["shop_id"], karigar_id=person["id"], to_role="karigar",
-                               body=msg.text or ("🎙 voice note" if msg.kind == "audio" else msg.kind),
-                               provider_message_id=msg.provider_message_id)
         else:
-            notify.log_inbound(conn, ctx, shop_id=person["id"], karigar_id=None, to_role="owner",
-                               body=msg.text or msg.kind, provider_message_id=msg.provider_message_id)
+            logged = notify.log_inbound(conn, ctx, shop_id=person["id"], karigar_id=None, to_role="owner",
+                                        body=msg.text or msg.kind, provider_message_id=msg.provider_message_id)
+            if logged is None:
+                return {"result": "duplicate"}
     if role == "owner":
         ctx.put_setting(f"owner_last_inbound:{person['id']}", ctx.clock.now_iso())
         return _owner(ctx, person, msg)
@@ -93,6 +106,16 @@ def handle_inbound(ctx: AppContext, msg: InboundMessage, *, audio: tuple[bytes, 
         if text is None:
             _reply(ctx, person, t(person["language"], "dispute_prompt"))
             return {"result": "audio_not_understood"}
+
+    language = text.casefold().removeprefix("language ").strip()
+    if language in LANGUAGE_INPUT:
+        chosen = LANGUAGE_INPUT[language]
+        set_karigar_language(ctx, person["id"], chosen)
+        _reply(ctx, person, t(chosen, "language_saved"))
+        return {"result": "language_changed", "language": chosen}
+    if language in ("language", "भाषा", "ಭಾಷೆ", "భాష"):
+        _reply(ctx, person, LANGUAGE_MENU)
+        return {"result": "language_menu"}
 
     pending = _pop_state(ctx, person["id"])
     if pending and text:
@@ -160,6 +183,10 @@ def _button(ctx: AppContext, person: dict, msg: InboundMessage) -> dict[str, Any
         _set_state(ctx, person["id"], "settlement_dispute", {"job_id": job_id, "proposal_seq": num})
         _reply(ctx, person, t(lang, "settlement_dispute_prompt"), kind="dispute_prompt")
         return {"result": "awaiting_dispute_text"}
+    if action == "pc" and num is not None:
+        out = job_cmds.verify_payment(ctx, job_id=job_id, payment_seq=num, karigar_id=person["id"],
+                                     channel="whatsapp")
+        return {"result": out.result}
     if action == "pd" and num is not None:
         out = job_cmds.karigar_dispute_payment(ctx, job_id=job_id, payment_seq=num, text="not received",
                                                channel="whatsapp", karigar_id=person["id"])

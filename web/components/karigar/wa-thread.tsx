@@ -3,7 +3,8 @@
 import { CheckCheck, ExternalLink, Mic, Send, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/lib/api";
-import { fmtTime } from "@/lib/format";
+import { fmtTime, type Lang } from "@/lib/format";
+import { translate } from "@/lib/i18n";
 import { browserRecognitionAvailable, recordingAvailable, startRecognition, startRecording } from "@/lib/speech";
 import type { WaMessage } from "@/lib/types";
 
@@ -25,9 +26,10 @@ function Body({ text }: { text: string }) {
  * The karigar's WhatsApp, simulated for the demo. Taps and replies go through the same inbound
  * handler as the real Cloud API webhook.
  */
-export function WaThread({ token, messages, onSent, shopName, language }: {
-  token: string; messages: WaMessage[]; onSent: () => void; shopName: string; language: string;
+export function WaThread({ token, messages, onSent, shopName, language, uiLanguage }: {
+  token: string; messages: WaMessage[]; onSent: () => void; shopName: string; language: string; uiLanguage: Lang;
 }) {
+  const word = (key: Parameters<typeof translate>[1]) => translate(uiLanguage, key);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +40,7 @@ export function WaThread({ token, messages, onSent, shopName, language }: {
   const bottom = useRef<HTMLDivElement>(null);
   // A button message counts as answered once a later reply from him matches one of its buttons.
   const answered = new Set(messages.filter((m, i) => m.buttons?.length && messages.slice(i + 1)
-    .some((r) => r.direction === "in" && m.buttons!.some((b) => b.title === r.body))).map((m) => m.id));
+    .some((r) => r.direction === "in" && m.buttons!.some((b) => b.id === r.buttons?.[0]?.id))).map((m) => m.id));
 
   useEffect(() => { bottom.current?.scrollIntoView({ block: "end" }); }, [messages.length]);
 
@@ -78,7 +80,7 @@ export function WaThread({ token, messages, onSent, shopName, language }: {
       }
       return;
     }
-    if (!recordingAvailable()) return setError("Voice notes need a microphone.");
+    if (!recordingAvailable()) return setError(word("voice.blocked"));
     try {
       heard.current = "";
       rec.current = await startRecording();
@@ -93,7 +95,7 @@ export function WaThread({ token, messages, onSent, shopName, language }: {
     <div className="flex h-full min-h-0 flex-col bg-[#efe7da]">
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-4 [background-image:radial-gradient(rgb(33_25_21/0.05)_1px,transparent_1px)] [background-size:14px_14px]" lang={language}>
         <p className="mx-auto w-fit rounded-lg bg-white/80 px-3 py-1 text-center text-[11px] font-semibold text-muted">
-          WhatsApp (simulated for the demo) · {shopName}
+          {word("wa.simulated")} · {shopName}
         </p>
         {messages.map((m) => {
           const mine = m.direction === "in";
@@ -103,7 +105,7 @@ export function WaThread({ token, messages, onSent, shopName, language }: {
                 <Body text={m.body} />
                 <p className="mt-1 flex items-center justify-end gap-1 text-[10.5px] text-muted">
                   {fmtTime(m.created_at)}
-                  {!mine && m.status === "failed" && <span className="font-semibold text-bad">· not sent</span>}
+                  {!mine && m.status === "failed" && <span className="font-semibold text-bad">· {word("wa.failed")}</span>}
                   {mine && <CheckCheck className="size-3.5 text-info" aria-hidden />}
                 </p>
               </div>
@@ -125,12 +127,12 @@ export function WaThread({ token, messages, onSent, shopName, language }: {
       {error && <p role="alert" className="bg-bad-soft px-3 py-1.5 text-sm text-bad">{error}</p>}
       <form className="flex items-center gap-2 border-t border-line bg-[#f6f1e8] px-2.5 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
         onSubmit={(e) => { e.preventDefault(); if (text.trim()) send({ text: text.trim() }); }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="संदेश लिखें · kaam / baaki / record"
-          aria-label="Message" className="h-11 min-w-0 flex-1 rounded-full border border-line bg-white px-4 text-[16px] focus:border-gold focus:outline-none" />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={word("phone.message_hint")}
+          aria-label={word("phone.message")} className="h-11 min-w-0 flex-1 rounded-full border border-line bg-white px-4 text-[16px] focus:border-gold focus:outline-none" />
         {text.trim() ? (
-          <button type="submit" disabled={busy} aria-label="Send" className="flex size-11 items-center justify-center rounded-full bg-ok text-white"><Send className="size-5" aria-hidden /></button>
+          <button type="submit" disabled={busy} aria-label={word("phone.send")} className="flex size-11 items-center justify-center rounded-full bg-ok text-white"><Send className="size-5" aria-hidden /></button>
         ) : (
-          <button type="button" onClick={voiceNote} aria-label={recording ? "Send voice note" : "Record voice note"}
+          <button type="button" onClick={voiceNote} aria-label={word(recording ? "phone.send_voice" : "phone.record_voice")}
             className={`flex size-11 items-center justify-center rounded-full text-white ${recording ? "bg-bad animate-pulse-soft" : "bg-ok"}`}>
             {recording ? <Square className="size-4 fill-current" aria-hidden /> : <Mic className="size-5" aria-hidden />}
           </button>

@@ -7,7 +7,7 @@ import pytest
 from app.helpline.language import KEY_OF, LanguagePicker, match_spoken
 from app.helpline.ports import Hangup, KarigarInfo, Say
 from app.helpline.prompts import PROMPTS, render
-from tests.helpline.conftest import Clock, Driver, FakeBackend
+from tests.helpline.conftest import PIN, Clock, Driver, FakeBackend
 
 
 def new_caller(**kw) -> Driver:
@@ -29,7 +29,10 @@ def test_the_menu_greets_in_the_shop_language_then_offers_four_languages_each_in
 def test_a_key_picks_the_language_saves_it_and_asks_who_is_on_the_line(key, lang):
     d = new_caller()
     outs = d.press(key)
-    assert d.b.saved_language == lang and d.s.lang == lang and d.s.state == "identity"
+    assert d.s.lang == lang and d.s.state == "identity"
+    assert not hasattr(d.b, "saved_language")
+    d.press(f"1{PIN}#")
+    assert d.b.saved_language == lang
     assert outs == [Say("confirm_identity", {"name": f"Ramesh-{lang}"})]  # his name in that language's script
 
 
@@ -46,7 +49,10 @@ def test_speaking_a_language_name_in_any_of_the_four_scripts_picks_it(said, lang
     d = new_caller()
     assert d.s.wants_speech  # only now is anything listened for
     d.out += d.s.on_speech(said)
-    assert d.b.saved_language == lang and d.s.lang == lang and not d.s.wants_speech
+    assert d.s.lang == lang and not d.s.wants_speech
+    assert not hasattr(d.b, "saved_language")
+    d.press(f"1{PIN}#")
+    assert d.b.saved_language == lang
 
 
 def test_speech_that_names_no_language_keeps_the_menu_open():
@@ -92,9 +98,11 @@ def test_key_9_switches_language_in_the_middle_of_the_call_before_the_pin():
     outs = d.press("9")
     assert [(o.key, o.lang) for o in outs] == [("lang_option", x) for x in ("en", "hi", "te", "kn")]
     outs = d.press("4")
-    assert d.b.saved_language == "kn" and d.s.lang == "kn" and outs == [Say("confirm_identity", {"name": "Ramesh-kn"})]
+    assert not hasattr(d.b, "saved_language") and d.s.lang == "kn" and outs == [Say("confirm_identity", {"name": "Ramesh-kn"})]
     d.press("1")  # only now the PIN is asked, in Kannada
     assert d.s.state == "enter_pin" and d.s.lang == "kn"
+    d.press(f"{PIN}#")
+    assert d.b.saved_language == "kn"
 
 
 def test_saying_no_at_the_identity_question_ends_the_call_politely():

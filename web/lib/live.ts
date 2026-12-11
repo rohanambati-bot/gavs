@@ -14,6 +14,7 @@ export type LiveMessage = {
   purpose?: string;
   outcome?: string;
   karigar_id?: string;
+  language?: import("./format").Lang;
 };
 
 /**
@@ -42,7 +43,7 @@ export function useLive(url: string | null, onMessage: (m: LiveMessage) => void,
     es.addEventListener("update", (ev) => {
       try {
         const msg = JSON.parse((ev as MessageEvent).data) as LiveMessage;
-        if (msg.kind === "call_ringing") {
+        if (["call_ringing", "call_ended", "call", "language"].includes(msg.kind)) {
           handler.current(msg); // a ringing phone must not wait
           return;
         }

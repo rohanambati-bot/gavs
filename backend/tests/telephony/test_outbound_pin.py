@@ -138,7 +138,7 @@ async def test_the_pin_is_never_spoken_or_kept(monkeypatch):
 async def test_language_by_speaking_works_on_a_call_we_placed(monkeypatch):
     r = await Run(monkeypatch, karigar=KarigarInfo("k1", "hi", "Ramesh"), heard="Kannada",
                   ws_msgs=[*loud(20), *loud(40, on=False)]).go()
-    assert r.backend.saved_language == "kn"
+    assert r.session.lang == "kn" and not hasattr(r.backend, "saved_language")
     assert [e[1] for e in r.log if e[0] == "prompt"][-1] == "confirm_identity"  # then the name, not the details
 
 

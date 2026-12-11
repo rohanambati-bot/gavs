@@ -61,21 +61,25 @@ Studio after `lyzr-eval` rather than trusting an estimate.
 
 ## WhatsApp Cloud API
 
-1. Meta developer app → WhatsApp → test number; add the karigar phone as a test recipient.
-2. Webhook URL: `https://<backend>/api/whatsapp/webhook`, verify token = `META_WA_VERIFY_TOKEN`;
-   subscribe to `messages`.
-3. Free-form and button messages only work within 24 hours of the karigar's last message. Before
-   the demo, send "hi" from the karigar phone. Outside the window the app sends
-   `META_WA_TEMPLATE_NAME` (one body parameter) if set, otherwise marks the message
-   `window_closed` and the job page tells the owner to share the parchi link instead.
+To use a dedicated linked-device account for a pilot, follow the [OpenWA setup guide](OPENWA_PILOT.md).
+
+For setup from scratch and the physical handset acceptance test, follow the [live phone pilot](LIVE_PHONE_PILOT.md).
+
+Set `WHATSAPP_PROVIDER=meta` and configure the Meta Business number, access token and webhook credentials in the backend environment. Subscribe the number to the messages webhook at `https://<backend>/api/whatsapp/webhook`. Use an authorised test recipient for the first live check. [Meta WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
+
+Issuing a job writes the parchi and the outbound notice together. Once the database commits, the outbox wakes and sends the notice. The shop can continue while Meta handles delivery. Issue, top-up, return, settlement, payment and date changes append their notices to the outbox. Update an existing database with the migration role using `uv run python -m app.cli init-db` before restarting. The app displays **queued**, **sending**, **accepted**, **sent**, **delivered**, **read**, or a delivery problem. An interrupted send stays unconfirmed until the provider reports its status. Check the provider before sending a second copy. Practice messages carry the simulator label.
+
+Inside the customer service window, the app sends the notice with supported WhatsApp reply buttons. Outside that window, approve a template with one text body parameter for the full notice and set `META_WA_TEMPLATE_NAME`. Set `META_WA_TEMPLATE_CODES` to the approved translation codes of that same template, such as `{"en":"en_US","kn":"kn"}`. The app will show a template problem if an approved translation for the recipient is unavailable. [Meta interactive templates](https://developers.facebook.com/docs/whatsapp/api/messages/message-templates/interactive-message-templates)
+
+The worker can reply `language` or send **English**, **हिंदी**, **ಕನ್ನಡ**, or **తెలుగు**. New messages use that language. Their saved preference also applies to the keypad call. Previous messages retain their original wording.
 
 ## Plivo
 
-Set the variables above; the backend's answer URL returns a bidirectional `<Stream>` to
-`wss://<backend>/api/telephony/plivo/stream/{call}`. The bridge does end-of-utterance detection on
-8 kHz mu-law, Sarvam STT, the agent, Sarvam TTS at 8 kHz, and `playAudio` back. **Not yet run
-against a live number** — test it early; the browser phone is the fallback. Indian numbers need
-business verification, which can take days.
+The inbound Answer URL is `POST /api/telephony/plivo/inbound`. It returns a bidirectional `<Stream>`
+with a short-lived ticket for `/api/telephony/plivo/inbound-stream/{call_ref}`. Owner-initiated calls
+use a separate stream route. The bridge handles 8 kHz mu-law, Sarvam speech recognition and synthesis,
+and the Lyzr assistant. Indian domestic numbers require business verification. Verify audio and keypad
+input on a physical phone during the pilot.
 
 ## Database
 
@@ -111,9 +115,11 @@ For a real shop later:
 
 ### Phones with physical keys
 
-The browser helpline accepts digits, star and hash from a physical keyboard or the on-screen pad. To offer an ordinary dial-in number, assign an inbound number to a Lyzr Voice Agent and test it with a real handset. Set NEXT_PUBLIC_LYZR_HELPLINE_NUMBER to that verified number in international format when building the web app. The worker portal then displays the number and a dial button. This link opens the telephone dialler. Connecting the hosted agent to private ledger data requires a verified caller identity and a tested DTMF integration. Keep that line limited to general assistance until both checks pass. Confirm number availability and carrier charges in the Studio account. [Lyzr voice and telephony guide](https://docs.lyzr.ai/enterprise/learn/cookbooks/voice-agent-knowledge-base)
+The physical-phone route uses a Plivo number as the carrier and keeps Lyzr as the configured call assistant. With `TELEPHONY_PROVIDER=plivo`, set the carrier credentials, number, `PIN_PEPPER` and `SARVAM_API_KEY` for call audio. Point the number’s Answer URL at `https://<backend>/api/telephony/plivo/inbound` using POST. The inbound webhook verifies the carrier signature. The subsequent stream accepts one connection per call and checks the worker’s PIN before revealing private records. [Plivo signature validation](https://docs.plivo.com/docs/voice/concepts/signature-validation) · [Plivo audio streaming](https://docs.plivo.com/docs/voice-agents/audio-streaming/concepts/audio-streaming-reference)
 
-For field acceptance, ask a first-time caller to choose a language, recover from a wrong key and request assistance without looking at the screen. Check that a user who pauses can hear the prompt again. [W3C accessible voice menus](https://www.w3.org/WAI/WCAG2/supplemental/patterns/o6p04-voice-menus/)
+A caller hears English first if they have no saved preference. On the first call they can press **1** for English, **2** for Hindi, **3** for Telugu or **4** for Kannada. After verifying their PIN, they can press **8** to change language. The verified keypad menu supports **1** open jobs, **2** dues, **3** mark ready, **4** confirm a parchi, **5** settlement, **6** request a person, **7** pay confirmation or objection, **9** voice assistant, and **0** repeat. Settlement and payment read back the recorded terms before accepting an action. The payment menu speaks the latest payment for the selected job.
+
+Keep the Lyzr Studio Voice Guide on its general-help line if it has one. Set `NEXT_PUBLIC_LYZR_HELPLINE_NUMBER` to that separately assigned number when building the web app. A connected carrier and an actual handset test are required to verify real delivery and keypad audio. [Lyzr phone setup](https://docs.lyzr.ai/enterprise/learn/cookbooks/voice-agent-knowledge-base) · [W3C accessible voice menus](https://www.w3.org/WAI/WCAG2/supplemental/patterns/o6p04-voice-menus/)
 
 ### Lyzr job dictation
 

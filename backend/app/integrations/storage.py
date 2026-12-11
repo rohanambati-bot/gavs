@@ -31,7 +31,14 @@ def _magic_ok(data: bytes, content_type: str) -> bool:
         return data[:4] == b"\x1a\x45\xdf\xa3"
     if content_type == "audio/ogg":
         return data[:4] == b"OggS"
-    return True  # mp3/m4a have several valid headers; size and type checks still apply
+    if content_type == "audio/mpeg":
+        # ID3 metadata or a frame header with a supported MPEG version and layer.
+        return ((len(data) >= 10 and data.startswith(b"ID3")) or
+                (len(data) >= 4 and data[0] == 0xFF and data[1] & 0xE0 == 0xE0
+                 and data[1] & 0x18 != 0x08 and data[1] & 0x06 != 0))
+    if content_type == "audio/mp4":
+        return len(data) >= 16 and data[4:8] == b"ftyp" and 16 <= int.from_bytes(data[:4], "big") <= len(data)
+    return False
 
 
 @dataclass
@@ -50,7 +57,7 @@ class LocalStorage:
 
     def save(self, data: bytes, content_type: str, *, kind: str) -> Stored:
         ctype = (content_type or "").split(";")[0].strip().lower()
-        allowed = IMAGE_TYPES if kind == "scale_photo" else AUDIO_TYPES
+        allowed = IMAGE_TYPES if kind in {"scale_photo", "assay_slip"} else AUDIO_TYPES
         if ctype not in allowed:
             raise UploadRejected(f"unsupported file type {ctype or 'unknown'}")
         if not data:

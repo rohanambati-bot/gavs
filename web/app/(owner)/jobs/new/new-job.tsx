@@ -186,7 +186,13 @@ export function NewJobScreen() {
                   options={[{ value: "new", label: t("voice.new_draft") }, { value: "correct", label: t("voice.correct_draft") }]} />
               </fieldset>
             )}
-            <VoiceCapture lyzrDictation={Boolean(me?.integrations.lyzr_dictation)} serverSpeech={Boolean(me?.integrations.speech)} onText={fromSpeech} busy={parsing || issuing} />
+            <VoiceCapture
+              lyzrDictation={Boolean(me?.integrations.lyzr_dictation)}
+              serverSpeech={Boolean(me?.integrations.speech)}
+              onText={fromSpeech}
+              busy={parsing || issuing}
+              ready={Boolean(me)}
+            />
             {heard && heard.missing.length > 0 && (
               <p className="mt-4 rounded-xl bg-warn-soft px-3 py-2 text-center text-sm font-medium text-warn">
                 {t("job.new.missing")}: {heard.missing.join(", ")}

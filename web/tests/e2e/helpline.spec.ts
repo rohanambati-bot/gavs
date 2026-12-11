@@ -5,19 +5,19 @@ const RAMESH = "kar_ramesh0014";
 const PIN = "7391";
 
 async function keys(page: Page, digits: string) {
-  for (const d of digits) await page.getByRole("button", { name: `Key ${d}`, exact: true }).click();
+  for (const d of digits) await page.locator(`button[data-dtmf="${d}"]`).click();
 }
 
 const line = (page: Page, key: string) => page.locator(`[data-testid=keypad-lines] [data-key="${key}"]`).first();
 
 async function dial(page: Page, url: string) {
   await page.goto(url);
-  await page.getByRole("tab", { name: "Calls" }).click();
-  await page.getByRole("button", { name: "Keypad helpline" }).click();
-  const picker = page.getByLabel("Call as karigar");
+  await page.getByRole("tab").nth(1).click();
+  await page.getByRole("button", { name: /Keypad helpline|కీప్యాడ్ సహాయవాణి/ }).click();
+  const picker = page.getByLabel(/Call as karigar|కారీగర్‌గా కాల్ చేయండి/);
   await expect(picker).toBeVisible(); // demo mode: choose which seeded karigar is calling
   await picker.selectOption(RAMESH);
-  await page.getByRole("button", { name: /Dial/ }).click();
+  await page.getByRole("button", { name: /Dial|సహాయవాణికి కాల్ చేయండి/ }).click();
 }
 
 test("keypad helpline in the browser: set a PIN, wrong PIN, then jobs, dues, confirm, ready", async ({ browser, request }) => {
@@ -50,7 +50,7 @@ test("keypad helpline in the browser: set a PIN, wrong PIN, then jobs, dues, con
   await keys(phone, `${PIN}#`);
   await expect(line(phone, "pin_saved")).toBeVisible();
   await expect(line(phone, "menu").last()).toBeVisible();
-  await phone.getByRole("button", { name: "Hang up" }).click();
+  await phone.getByTestId("keypad-hangup").click();
 
   // Second call: wrong PIN once, then the right one, then every key we need.
   await dial(phone, phoneUrl);

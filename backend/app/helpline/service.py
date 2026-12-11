@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select, update
+from dataclasses import replace
+
+from sqlalchemy import select
 
 from app.agent import calls
 from app.agent.script import spoken_weight
 from app.context import AppContext
 from app.db import calls as calls_table
-from app.db import jobs, karigars, write_begin
+from app.db import jobs, karigars
 from app.domain.job import EventType, issued_gross_mg
-from app.helpline.language import LANGS
+from app.domain.units import format_mg, format_paise
 from app.helpline.machine import HelplineSession
 from app.helpline.ports import (
+    ActionKind,
     ActionResult,
     DuesInfo,
     HelplineBackend,
@@ -21,7 +24,7 @@ from app.helpline.ports import (
     KarigarInfo,
 )
 from app.helpline.prompts import get_audio, norm_lang, render
-from app.i18n import item_name
+from app.i18n import item_name, t
 from app.services import directory, notify, pin
 from app.services import jobs as cmd
 from app.services.names import script_name
@@ -84,11 +87,7 @@ class _Backend:
                            language_chosen=bool(self.ctx.setting(f"lang_chosen:{k['id']}", False)))
 
     def set_language(self, karigar_id: str, lang: str) -> None:
-        if lang not in LANGS:
-            raise ValueError("unsupported language")
-        with write_begin(self.ctx.engine) as conn:
-            conn.execute(update(karigars).where(karigars.c.id == karigar_id).values(language=lang))
-        self.ctx.put_setting(f"lang_chosen:{karigar_id}", True)  # he chose it: skip the menu next time
+        directory.set_karigar_language(self.ctx, karigar_id, lang)
 
     def names(self, karigar_id: str, lang: str) -> tuple[str, str]:
         with self.ctx.engine.connect() as conn:
@@ -117,10 +116,13 @@ class _Backend:
         pin.record_signin(self.ctx, karigar_id, call_ref=call_ref, first_time=first_time)
 
     # --- reads, scoped to this karigar
-    def _open_states(self, karigar_id: str) -> list[dict]:
+    def _states(self, karigar_id: str) -> list[dict]:
         with self.ctx.engine.connect() as conn:
             rows = [s for (s,) in conn.execute(select(jobs.c.state).where(jobs.c.karigar_id == karigar_id))]
-        return sorted((s for s in rows if s["closed_seq"] is None), key=lambda s: s["due_date"])
+        return sorted(rows, key=lambda s: s["due_date"])
+
+    def _open_states(self, karigar_id: str) -> list[dict]:
+        return [s for s in self._states(karigar_id) if s["closed_seq"] is None]
 
     def _info(self, s: dict, lang: str) -> JobInfo:
         return JobInfo(job_no=s["job_no"], item=item_name(s["item"], lang), weight=spoken_weight(issued_gross_mg(s)),
@@ -140,7 +142,9 @@ class _Backend:
             d = karigar_dues(conn, karigar_id)
         return DuesInfo(total_paise=d["total_paise"], lines=[(x["job_no"], x["owed_paise"]) for x in d["lines"]])
 
-    def pickable(self, karigar_id: str, kind) -> list[JobInfo]:
+    def pickable(self, karigar_id: str, kind: ActionKind) -> list[JobInfo]:
+        if kind in ("settlement", "payment"):
+            return self._financial_pending(karigar_id, kind)
         lang = self._lang(karigar_id)
         out = []
         for s in self._open_states(karigar_id):
@@ -151,7 +155,53 @@ class _Backend:
                 out.append(s)
         return [self._info(s, lang) for s in out]
 
-    # --- the two actions
+    def _financial_pending(self, karigar_id: str, kind: ActionKind) -> list[JobInfo]:
+        lang = self._lang(karigar_id)
+        result = []
+        for state in self._states(karigar_id):
+            if kind == "settlement":
+                st = state.get("settlement")
+                if (state["status"] != "loss_checked" or not st or not st["approvals"]["owner"]
+                        or st["approvals"]["karigar"] or st["dispute"]):
+                    continue
+                decision = t(lang, f"decision_{st['option']}", gold=format_mg(st["gold_back_mg"]),
+                             amount=format_paise(-st["adjust_paise"], exact=True))
+                result.append(replace(self._info(state, lang), version_seq=st["seq"], detail=decision,
+                                      amount_paise=state["labour_paise"] + st["adjust_paise"]))
+            else:
+                if not state["payments"]:
+                    continue
+                payment = state["payments"][-1]
+                if payment.get("dispute"):
+                    continue
+                result.append(replace(self._info(state, lang), version_seq=payment["seq"], due_date=payment["date"],
+                                      amount_paise=payment["amount_paise"]))
+        return result
+
+    def respond(self, karigar_id: str, job: JobInfo, kind: ActionKind, agree: bool) -> ActionResult:
+        state = next((s for s in self._states(karigar_id) if s["job_no"] == job.job_no), None)
+        if state is None:
+            return "not_eligible"
+        job_id, seq = state["job_id"], job.version_seq
+        reason = t(self._lang(karigar_id), "keypad_review")
+        try:
+            if kind == "settlement":
+                out = cmd.karigar_settlement(self.ctx, job_id=job_id, approve=agree, proposal_seq=seq,
+                                             channel="keypad", karigar_id=karigar_id, text=reason)
+            elif agree:
+                out = cmd.verify_payment(self.ctx, job_id=job_id, payment_seq=seq, karigar_id=karigar_id,
+                                         channel="keypad")
+            else:
+                out = cmd.karigar_dispute_payment(self.ctx, job_id=job_id, payment_seq=seq, karigar_id=karigar_id,
+                                                  text=reason, channel="keypad")
+        except cmd.CommandError:
+            return "not_eligible"
+        return {
+            "approved": "done", "ok": "done", "disputed": "review", "stale_proposal": "stale",
+            "already_disputed": "already", "already_verified": "already", "already_approved": "already",
+        }.get(out.result, "not_eligible")
+
+    # --- job actions
     def _job_id(self, karigar_id: str, job_no: int) -> str | None:
         return next((s["job_id"] for s in self._open_states(karigar_id) if s["job_no"] == job_no), None)
 
@@ -163,10 +213,10 @@ class _Backend:
             return "stale"  # the parchi changed after he heard it
         try:
             out = cmd.karigar_mark_ready(self.ctx, job_id=state["job_id"], karigar_id=karigar_id, channel="keypad",
-                                         call_ref=call_ref)
+                                         call_ref=call_ref, version_seq=version_seq)
         except cmd.CommandError:
             return "not_eligible"
-        return {"marked": "done", "already_marked": "already"}.get(out.result, "not_eligible")
+        return {"marked": "done", "already_marked": "already", "stale_version": "stale"}.get(out.result, "not_eligible")
 
     def confirm_parchi(self, karigar_id: str, job_no: int, version_seq: int, call_ref: str) -> ActionResult:
         job_id = self._job_id(karigar_id, job_no)

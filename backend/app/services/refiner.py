@@ -29,11 +29,11 @@ class RefinerError(ValueError):
         self.code, self.message, self.status = code, message, status
 
 
-def _job(conn, job_id: str, shop_id: str | None = None) -> dict[str, Any]:
+def _job(conn, job_id: str, shop_id: str | None = None, *, lock: bool = False) -> dict[str, Any]:
     q = select(jobs).where(jobs.c.id == job_id)
     if shop_id:
         q = q.where(jobs.c.shop_id == shop_id)
-    row = conn.execute(q).mappings().first()
+    row = conn.execute(q.with_for_update() if lock else q).mappings().first()
     if row is None:
         raise RefinerError("not_found", "job not found", 404)
     return dict(row)
@@ -53,19 +53,21 @@ def _view(row: dict) -> dict[str, Any]:
 
 
 def create_request(ctx: AppContext, *, shop_id: str, job_id: str) -> dict[str, Any]:
-    with ctx.engine.connect() as conn:
-        job = _job(conn, job_id, shop_id)
-    st = job["state"]
-    if st["status"] not in (Status.RETURNED.value, Status.LOSS_CHECKED.value):
-        raise RefinerError("not_ready", "send dust to a refiner after the return, before settling", 409)
-    ret = _dust_return(st)
-    if ret is None:
-        raise RefinerError("no_dust", "this job has no unrefined dust", 409)
-    rid = new_id("ref")
-    token = refiner_token(ctx.settings, rid)  # derived, so the owner can show the link again later
     with write_begin(ctx.engine) as conn:
-        conn.execute(insert(refiner_requests).values(id=rid, shop_id=shop_id, job_id=job_id, return_seq=ret["seq"],
-                                                     token_hash=token_hash(token), created_at=ctx.clock.now_iso()))
+        st = _job(conn, job_id, shop_id, lock=True)["state"]
+        if st["status"] not in (Status.RETURNED.value, Status.LOSS_CHECKED.value):
+            raise RefinerError("not_ready", "send dust to a refiner after the return, before settling", 409)
+        ret = _dust_return(st)
+        if ret is None:
+            raise RefinerError("no_dust", "this job has no unrefined dust", 409)
+        existing = conn.execute(select(refiner_requests.c.id).where(
+            refiner_requests.c.job_id == job_id, refiner_requests.c.return_seq == ret["seq"],
+            refiner_requests.c.applied_at.is_(None)).order_by(refiner_requests.c.created_at).limit(1)).scalar()
+        rid = existing or new_id("ref")
+        token = refiner_token(ctx.settings, rid)
+        if existing is None:
+            conn.execute(insert(refiner_requests).values(id=rid, shop_id=shop_id, job_id=job_id, return_seq=ret["seq"],
+                                                         token_hash=token_hash(token), created_at=ctx.clock.now_iso()))
     return {"id": rid, "url": refiner_url(ctx.settings, token), "dust_mg": ret["dust_mg"]}
 
 
@@ -142,7 +144,7 @@ def submit(ctx: AppContext, token: str, *, fine_g: str, note: str = "", photo: t
 def apply_report(ctx: AppContext, *, shop_id: str, job_id: str, request_id: str) -> dict[str, Any]:
     with unit_of_work(ctx.engine) as uow:
         conn = uow.conn
-        _job(conn, job_id, shop_id)
+        job = _job(conn, job_id, shop_id, lock=True)
         query = select(refiner_requests).where(refiner_requests.c.id == request_id, refiner_requests.c.job_id == job_id)
         req = conn.execute(query.with_for_update()).mappings().first()
         if req is None:
@@ -151,6 +153,9 @@ def apply_report(ctx: AppContext, *, shop_id: str, job_id: str, request_id: str)
             raise RefinerError("not_reported", "the refiner has not reported yet", 409)
         if req["applied_at"]:
             raise RefinerError("already_applied", "this report is already applied", 409)
+        ret = next((r for r in job["state"]["returns"] if r["seq"] == req["return_seq"]), None)
+        if ret is None or ret.get("dust_recovered_fine_mg") is not None:
+            raise RefinerError("stale_report", "this return has already been refined or removed", 409)
         out = cmd.correct(ctx, shop_id=shop_id, job_id=job_id, target_seq=req["return_seq"],
                           changes={"dust_recovered_fine_mg": req["fine_mg"]},
                           transaction=uow,

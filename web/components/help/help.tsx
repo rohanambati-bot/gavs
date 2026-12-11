@@ -54,9 +54,11 @@ function HelpLayer({ welcome, setWelcome }: { welcome: boolean; setWelcome: (v: 
   const pathname = usePathname();
   const [tour, setTour] = useState(false);
   const loggedOut = pathname === "/login";
+  const { data: health } = useSWR<{ demo: boolean }>("/api/health", fetcher);
+  const demo = health?.demo === true;
 
   useEffect(() => {
-    document.documentElement.dataset.w = ""; // the server-drawn placeholder steps aside
+    if (!demo) return;
     const karigarPage = NOT_FOR_WELCOME.some((p) => pathname.startsWith(p));
     // Reading storage has to wait for the browser, so the overlay opens from an effect.
     /* eslint-disable react-hooks/set-state-in-effect */
@@ -66,7 +68,7 @@ function HelpLayer({ welcome, setWelcome }: { welcome: boolean; setWelcome: (v: 
       setTour(true);
     }
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [pathname, loggedOut, setWelcome]);
+  }, [demo, pathname, loggedOut, setWelcome]);
 
   const closeWelcome = () => {
     writeStored(SEEN, "1");
@@ -84,8 +86,8 @@ function HelpLayer({ welcome, setWelcome }: { welcome: boolean; setWelcome: (v: 
 
   return (
     <>
-      {welcome && <Welcome onClose={closeWelcome} onTour={startTour} loggedOut={loggedOut} />}
-      {tour && <Tour onExit={() => setTour(false)} />}
+      {welcome && <Welcome onClose={closeWelcome} onTour={demo ? startTour : undefined} showDemoHint={demo && loggedOut} />}
+      {demo && tour && <Tour onExit={() => setTour(false)} />}
     </>
   );
 }
@@ -93,8 +95,10 @@ function HelpLayer({ welcome, setWelcome }: { welcome: boolean; setWelcome: (v: 
 export function HelpButton({ className = "" }: { className?: string }) {
   const { t } = useT();
   const { openWelcome } = useHelp();
+  const { data: health } = useSWR<{ demo: boolean }>("/api/health", fetcher);
+  const label = t(health?.demo ? "help.open" : "help.intro");
   return (
-    <button type="button" onClick={openWelcome} aria-label={t("help.open")} title={t("help.open")}
+    <button type="button" onClick={openWelcome} aria-label={label} title={label}
       className={`inline-flex size-11 items-center justify-center rounded-full border border-line-strong bg-card text-ink-soft hover:bg-white ${className}`}>
       <CircleHelp className="size-5" aria-hidden />
     </button>
@@ -113,7 +117,7 @@ function useEscape(onEscape: () => void) {
 const FULL_LANGS: Lang[] = ["en", "hi"];
 
 /** The first screen a judge sees. Phone first: language, video, tour button and skip all fit in 375x667 without scrolling. */
-function Welcome({ onClose, onTour, loggedOut }: { onClose: () => void; onTour: () => void; loggedOut: boolean }) {
+function Welcome({ onClose, onTour, showDemoHint }: { onClose: () => void; onTour?: () => void; showDemoHint: boolean }) {
   const { t, lang, setLang } = useT();
   const [started, setStarted] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -200,10 +204,10 @@ function Welcome({ onClose, onTour, loggedOut }: { onClose: () => void; onTour: 
         </div>
 
         <div className="mt-3 grid gap-1">
-          <button type="button" onClick={onTour} className="h-12 rounded-xl bg-bahi px-4 font-semibold text-white hover:bg-bahi-deep">{t("welcome.start_tour")}</button>
+          {onTour && <button type="button" onClick={onTour} className="h-12 rounded-xl bg-bahi px-4 font-semibold text-white hover:bg-bahi-deep">{t("welcome.start_tour")}</button>}
           <button type="button" onClick={onClose} className="h-11 rounded-xl px-4 text-[15px] font-semibold text-muted hover:bg-paper-deep">{t("welcome.skip_app")}</button>
         </div>
-        {loggedOut && <p className="mt-1 text-center text-sm text-muted">{t("login.demo_hint")}</p>}
+        {showDemoHint && <p className="mt-1 text-center text-sm text-muted">{t("login.demo_hint")}</p>}
       </div>
     </div>
   );

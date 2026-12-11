@@ -4,7 +4,7 @@ import { ChevronRight, PhoneCall, Share2, ShieldOff } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { CallScreen } from "@/components/karigar/call-screen";
 import { PublicHeader } from "@/components/karigar/public-header";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ type Home = {
   /** His work with other jewellers, linked by his verified number. Each shop still sees only its own jobs. */
   other_shops?: { shop: { name: string; name_local: string | null }; jobs: (JobCard & { parchi_token: string })[]; dues: Dues }[];
   shares: { id: string; created_at: string; expires_at: string; active: boolean }[];
+  keypad_number?: string | null;
   demo: boolean;
 };
 
@@ -55,11 +56,21 @@ const W = {
 
 export function KarigarHome() {
   const { token } = useParams<{ token: string }>();
-  const { lang } = useT();
+  return <Portal key={token} token={token} />;
+}
+
+function Portal({ token }: { token: string }) {
+  const { lang, t } = useT();
   const w = W[lang];
   const { data, error, mutate } = useSWR<Home>(`/api/k/${token}`, fetcher);
+  const [portals, setPortals] = useState<string[]>([]);
+  const [entered, setEntered] = useState("");
+  const { mutate: cache } = useSWRConfig();
+  const shopsPath = `/api/k/${token}/shops`;
+  const combined = useSWR(portals.length ? [shopsPath, portals] as const : null,
+    ([path, selected]) => api<Home>(path, { body: { portals: selected } }));
   usePreferLang(data?.karigar.language);
-  useLive(`/api/stream/k/${token}`, () => mutate());
+  useLive(`/api/stream/k/${token}`, () => { void mutate(); if (portals.length) void combined.mutate(); });
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [call, setCall] = useState<{ id: string; token: string; opening: CallTurns } | null>(null);
@@ -70,16 +81,38 @@ export function KarigarHome() {
 
   const shop = lang === "hi" && data.shop.name_local ? data.shop.name_local : data.shop.name;
   const name = lang === "hi" && data.karigar.name_local ? data.karigar.name_local.split(" ")[0] : data.karigar.name;
+  const keypadNumber = data.keypad_number?.replace(/[\s()-]/g, "") ?? "";
   const active = data.shares.filter((s) => s.active).length;
   // His totals cover every jeweller he works for, not only the shop whose link this is.
-  const others = data.other_shops ?? [];
+  const others = (portals.length ? combined.data : data)?.other_shops ?? [];
+  const addLabel = { en: "Add another shop", hi: "दूसरी दुकान जोड़ें", kn: "ಇನ್ನೊಂದು ಅಂಗಡಿ ಸೇರಿಸಿ", te: "మరో దుకాణాన్ని జోడించండి" }[lang];
+  const linkLabel = { en: "Your worker link from the other shop", hi: "दूसरी दुकान से मिला आपका निजी लिंक", kn: "ಇನ್ನೊಂದು ಅಂಗಡಿಯಿಂದ ಬಂದ ನಿಮ್ಮ ಖಾಸಗಿ ಲಿಂಕ್", te: "మరో దుకాణం నుంచి మీకు వచ్చిన వ్యక్తిగత లింక్" }[lang];
   const owedAll = data.dues.total_paise + others.reduce((n, o) => n + o.dues.total_paise, 0);
   const goldAll = data.dues.gold_held_mg + others.reduce((n, o) => n + o.dues.gold_held_mg, 0);
+
+  async function addShop() {
+    setBusy("add");
+    setProblem(null);
+    try {
+      const url = new URL(entered.trim(), window.location.origin);
+      const part = /^\/k\/([A-Za-z0-9_-]{32})\/?$/.exec(url.pathname)?.[1];
+      if (!part || url.origin !== window.location.origin || part === token) {
+        setProblem(linkLabel);
+        return;
+      }
+      const selected = [...new Set([...portals, part])];
+      const view = await api<Home>(shopsPath, { body: { portals: selected } });
+      await cache([shopsPath, selected], view, { revalidate: false });
+      setPortals(selected);
+      setLink(null);
+      setEntered("");
+    } catch (e) { setProblem(errorText(e)); } finally { setBusy(null); }
+  }
 
   async function share() {
     setBusy("share");
     try {
-      const r = await api<{ url: string }>(`/api/k/${token}/record-share`, { body: {} });
+      const r = await api<{ url: string }>(`/api/k/${token}/record-share`, { body: { portals } });
       setLink(r.url);
       mutate();
     } catch (e) { setProblem(errorText(e)); } finally { setBusy(null); }
@@ -115,7 +148,12 @@ export function KarigarHome() {
             <PhoneCall aria-hidden /> {w.guide} · {phoneLine}
           </a>
         )}
-        {data.karigar.calls_consent && (
+        {data.karigar.calls_consent && /^\+[1-9]\d{6,14}$/.test(keypadNumber) && (
+          <a href={`tel:${keypadNumber}`} className="flex items-center gap-3 rounded-xl bg-ok p-4 font-semibold text-white">
+            <PhoneCall aria-hidden /> {t("phone.keypad")} · {keypadNumber}
+          </a>
+        )}
+        {data.karigar.calls_consent && !keypadNumber && (
           <button onClick={dial} disabled={busy === "call"} className="flex w-full items-center gap-4 rounded-[var(--radius-card)] bg-ok p-4 text-left text-white shadow-lift disabled:opacity-70">
             <span className="flex size-12 items-center justify-center rounded-xl bg-white/15"><PhoneCall className="size-6" aria-hidden /></span>
             <span><span className="block text-lg font-semibold">{w.call}</span><span className="block text-sm text-white/80">{w.callHint}</span></span>
@@ -123,14 +161,23 @@ export function KarigarHome() {
         )}
 
         <section>
-          <h2 className="mb-2 font-display text-xl font-semibold">{w.jobs}{data.other_shops?.length ? ` · ${shop}` : ""}</h2>
+          <h2 className="mb-2 font-display text-xl font-semibold">{w.jobs}{others.length ? ` · ${shop}` : ""}</h2>
           <JobLinks jobs={data.jobs} lang={lang} />
         </section>
 
-        {data.other_shops && data.other_shops.length > 0 && (
+        {!data.demo && (
+          <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void addShop(); }}>
+            <label htmlFor="other-shop-link" className="block font-medium">{linkLabel}</label>
+            <input id="other-shop-link" type="url" autoComplete="off" required value={entered}
+              onChange={(event) => setEntered(event.target.value)} className="w-full rounded-xl border bg-card p-3" />
+            <Button type="submit" disabled={busy !== null}>{addLabel}</Button>
+          </form>
+        )}
+        {combined.error && <p role="alert">{errorText(combined.error)}</p>}
+        {others.length > 0 && (
           <section className="space-y-3" data-tour="other-shops">
             <h2 className="font-display text-xl font-semibold">{w.other}</h2>
-            {data.other_shops.map((o) => {
+            {others.map((o) => {
               const name = lang === "hi" && o.shop.name_local ? o.shop.name_local : o.shop.name;
               return (
                 <Card key={o.shop.name} className="space-y-3 p-4">
@@ -157,7 +204,7 @@ export function KarigarHome() {
             </div>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button icon={<Share2 className="size-4" />} loading={busy === "share"} onClick={share}>{w.share}</Button>
+            <Button icon={<Share2 className="size-4" />} loading={busy === "share"} disabled={busy !== null || Boolean(combined.error)} onClick={share}>{w.share}</Button>
             {active > 0 && <Button variant="danger" icon={<ShieldOff className="size-4" />} loading={busy === "off"} onClick={unshare}>{w.off}</Button>}
           </div>
           {active > 0 && <p className="text-xs text-muted">{active} {w.active} · {data.shares.filter((s) => s.active).map((s) => fmtDateTime(s.expires_at, lang)).join(", ")}</p>}

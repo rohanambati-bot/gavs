@@ -168,7 +168,7 @@ export type JobDetail = JobCard & {
   state: JobState;
   timeline: TimelineEvent[];
   calls: CallRecord[];
-  messages: { id: string; kind: string; status: string; direction: string; created_at: string; error: string | null; to_role: string }[];
+  messages: { id: string; kind: string; status: string; direction: string; created_at: string; error: string | null; to_role: string; provider: string; event_seq: number | null }[];
   parchi_url: string;
   paid_paise: number;
   refiner?: RefinerRequest[];

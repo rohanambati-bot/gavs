@@ -172,6 +172,7 @@ def correct(ctx: AppContext, *, shop_id: str, job_id: str, target_seq: int, chan
         elif state["status"] == Status.RETURNED:
             # A return was corrected (e.g. the refiner's report on the dust): run the check again.
             event, state = _loss_check(uow, ctx, state)
+            notify.karigar_text(uow, ctx, state, "return_corrected", event=event)
     return Outcome(state, event)
 
 
@@ -201,13 +202,15 @@ def karigar_confirm(ctx: AppContext, *, job_id: str, version_seq: int | None, ch
 
 
 def karigar_mark_ready(ctx: AppContext, *, job_id: str, karigar_id: str, channel: str = "keypad",
-                       call_ref: str | None = None) -> Outcome:
+                       call_ref: str | None = None, version_seq: int | None = None) -> Outcome:
     """The karigar says the piece is ready. Changes no gold, money or status; the owner gets one line."""
     with unit_of_work(ctx.engine) as uow:
         job = _job_for_shop(uow, job_id, None)
         if job["karigar_id"] != karigar_id:
             raise CommandError("not_yours", "this parchi belongs to someone else", status=403)
         state = job["state"]
+        if version_seq is not None and version_seq != state["version_seq"]:
+            return Outcome(state, None, "stale_version")
         if any(m["version_seq"] == state["version_seq"] for m in state.get("ready_marks", [])):
             return Outcome(state, None, "already_marked")
         payload: dict[str, Any] = {"version_seq": state["version_seq"]}
@@ -220,6 +223,7 @@ def karigar_mark_ready(ctx: AppContext, *, job_id: str, karigar_id: str, channel
                 return Outcome(state, None, exc.code)
             raise
         notify.owner_message(uow, ctx, state, "ready")
+        notify.karigar_text(uow, ctx, state, "ready_ack", event=event)
     return Outcome(state, event, "marked")
 
 
@@ -290,6 +294,9 @@ def propose_due_date(ctx: AppContext, *, job_id: str, new_date: date, reason: st
                                occasion_date=fmt_date(risk["date"], shop["language"]))
         notify.owner_message(uow, ctx, state, "date_request", old=fmt_date(state["due_date"], shop["language"]),
                              new=fmt_date(new_date, shop["language"]), reason=reason or "—", risk=risk_txt)
+        worker = get_karigar(uow.conn, state["karigar_id"])
+        notify.karigar_text(uow, ctx, state, "due_requested", event=event,
+                            due=fmt_date(new_date, worker["language"]))
     return Outcome(state, event)
 
 
@@ -311,6 +318,11 @@ def decide_due_date(ctx: AppContext, *, shop_id: str, job_id: str, proposal_id: 
         else:
             event, state = _record(uow, ctx, job_id, EventType.DUE_DATE_REJECTED, {"proposal_id": proposal_id},
                                    Actor.OWNER, "app")
+            from app.i18n import fmt_date
+
+            worker = get_karigar(uow.conn, state["karigar_id"])
+            notify.karigar_text(uow, ctx, state, "due_rejected", event=event,
+                                due=fmt_date(state["due_date"], worker["language"]))
     return Outcome(state, event)
 
 
@@ -375,6 +387,10 @@ def log_return(ctx: AppContext, *, shop_id: str, job_id: str, piece_mg: int, sto
         if huid:  # only when given, so earlier entries (and their receipt codes) are unchanged
             payload["huid"] = huid
         event, state = _record(uow, ctx, job_id, EventType.RETURN_LOGGED, payload, Actor.OWNER, "app")
+        from app.domain.units import format_mg
+
+        notify.karigar_text(uow, ctx, state, "return_logged", event=event,
+                            piece=format_mg(piece_mg), scrap=format_mg(scrap_mg), dust=format_mg(dust_mg))
         if final:
             event, state = _record(uow, ctx, job_id, EventType.JOB_CLOSED, {}, Actor.OWNER, "app")
             event, state = _loss_check(uow, ctx, state)
@@ -512,22 +528,27 @@ def record_payment(ctx: AppContext, *, shop_id: str, job_id: str, amount_paise: 
 
 
 def verify_payment(ctx: AppContext, *, job_id: str, payment_seq: int, shop_id: str | None = None,
-                   statement_reference: str | None = None) -> Outcome:
+                   statement_reference: str | None = None, karigar_id: str | None = None,
+                   channel: str = "parchi_link") -> Outcome:
     matching = shop_id is not None
     with unit_of_work(ctx.engine) as uow:
         job = _job_for_shop(uow, job_id, shop_id)
+        if karigar_id is not None and job["karigar_id"] != karigar_id:
+            raise CommandError("not_yours", "this parchi belongs to someone else", status=403)
         payload = {"payment_seq": payment_seq}
         if matching:
             payload["statement_reference"] = (statement_reference or "").strip()
         try:
             event, state = _record(
                 uow, ctx, job_id, EventType.PAYMENT_MATCHED if matching else EventType.PAYMENT_CONFIRMED,
-                payload, Actor.OWNER if matching else Actor.KARIGAR, "app" if matching else "parchi_link",
+                payload, Actor.OWNER if matching else Actor.KARIGAR, "app" if matching else channel,
             )
         except CommandError as exc:
             if exc.code == "already_verified":
                 return Outcome(job["state"], None, exc.code)
             raise
+        if not matching:
+            notify.karigar_text(uow, ctx, state, "payment_confirm_ack", event=event)
     return Outcome(state, event)
 
 
@@ -558,7 +579,8 @@ def job_by_parchi_token(ctx: AppContext, token: str) -> dict | None:
     if not token or len(token) > 64:
         return None
     with ctx.engine.connect() as conn:
-        row = conn.execute(select(jobs).where(jobs.c.parchi_token_hash == token_hash(token))).mappings().first()
+        row = conn.execute(select(jobs).join(karigars, karigars.c.id == jobs.c.karigar_id).where(
+            jobs.c.parchi_token_hash == token_hash(token), karigars.c.erased_at.is_(None))).mappings().first()
     return dict(row) if row else None
 
 

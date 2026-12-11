@@ -3,6 +3,8 @@
 import { PhoneOff } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
+import { type Lang } from "@/lib/format";
+import { type Key, translate, useT } from "@/lib/i18n";
 import { fetcher } from "@/lib/api";
 import { speakInBrowser, stopSpeaking } from "@/lib/speech";
 import type { CallTurns } from "@/lib/types";
@@ -16,7 +18,7 @@ export type AiHandoff = { call_id: string; token: string; purpose: string; openi
 const DEMO_PIN = "2468";
 
 /** Which script a caption is in, so the browser picks a matching voice when there is no server audio. */
-function captionLang(text: string): string {
+function captionLang(text: string): Lang {
   if (/[\u0C80-\u0CFF]/.test(text)) return "kn";
   if (/[\u0C00-\u0C7F]/.test(text)) return "te";
   if (/[\u0900-\u097F]/.test(text)) return "hi";
@@ -43,10 +45,15 @@ function ulawToFloat(bytes: Uint8Array): Float32Array<ArrayBuffer> {
  * answered the agent's call (`call`), which starts with the language menu, his name and his PIN. Once the PIN is
  * right, or he presses 9 for the assistant, `onAi` hands the call to the call screen.
  */
-export function KeypadCall({ token, caller, onEnded, call, onAi }: {
+export function KeypadCall({ token, caller, onEnded, call, onAi, uiLanguage }: {
   token: string; caller: string; onEnded: () => void;
+  uiLanguage?: Lang;
   call?: { id: string; token: string }; onAi?: (handoff: AiHandoff) => void;
 }) {
+  const { lang } = useT();
+  const [heardLanguage, setHeardLanguage] = useState<Lang | null>(null);
+  const displayLanguage = heardLanguage ?? uiLanguage ?? lang;
+  const t = (key: Key, vars?: Record<string, string | number>) => translate(displayLanguage, key, vars);
   const { data } = useSWR<Callers>(`/api/k/${token}/helpline/callers`, fetcher);
   const [asId, setAsId] = useState("");
   const [state, setState] = useState<"idle" | "calling" | "ended">("idle");
@@ -90,6 +97,7 @@ export function KeypadCall({ token, caller, onEnded, call, onAi }: {
   function dial() {
     setNotice(null);
     setLines([]);
+    setHeardLanguage(null);
     setPressed(0);
     handedOff.current = false;
     audio.current = new AudioContext();
@@ -105,7 +113,11 @@ export function KeypadCall({ token, caller, onEnded, call, onAi }: {
       const f = JSON.parse(e.data as string);
       if (f.event === "caption") {
         setLines((x) => [...x, { key: f.key, text: f.text }]);
-        if (!f.audio && f.text) void speakInBrowser(f.text, captionLang(f.text));
+        if (f.text) {
+          const spoken = captionLang(f.text);
+          if (!["lang_option", "lang_greet", "lang_hint"].includes(f.key)) setHeardLanguage(spoken);
+          if (!f.audio) void speakInBrowser(f.text, spoken);
+        }
       } else if (f.event === "ai") {
         handedOff.current = true; // the socket closes next: that is the hand-over, not the end of the call
         stopAudio();
@@ -120,8 +132,8 @@ export function KeypadCall({ token, caller, onEnded, call, onAi }: {
       if (handedOff.current) return;
       stopAudio();
       setState("ended");
-      if (e.code === 4503) setNotice("The phone line is switched off (no PIN pepper on the server).");
-      else if (e.code === 4403) setNotice(call ? "This call has ended." : "The helpline is not available on this line.");
+      if (e.code === 4503) setNotice("unavailable");
+      else if (e.code === 4403) setNotice(call ? "closed" : "unavailable");
     };
   }
 
@@ -162,16 +174,15 @@ export function KeypadCall({ token, caller, onEnded, call, onAi }: {
     onEnded();
   }
 
-  const status = state === "idle" ? "Keypad helpline" : state === "calling"
-    ? (call ? "On call · answer with the keypad" : "On call · use the keypad") : "Call ended";
+  const status = t(state === "idle" ? "phone.keypad" : state === "calling" ? "phone.on_call" : "phone.ended");
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#1d1714] text-white">
+    <div lang={displayLanguage} className="flex h-full min-h-0 flex-col bg-[#1d1714] text-white">
       <div className="px-6 pb-4 pt-8 text-center">
         <p className="font-display text-xl font-semibold">{caller}</p>
         <p className="text-sm text-white/70" aria-live="polite" data-testid="keypad-status">{status}</p>
         {state === "calling" && (
-          <p className="mt-2 text-sm tracking-widest text-white/70" aria-label={`${pressed} keys pressed`}>
+          <p className="mt-2 text-sm tracking-widest text-white/70" aria-label={t("phone.keys_pressed", { n: pressed })}>
             {"● ".repeat(Math.min(pressed, 12)).trim() || "·"}
           </p>
         )}
@@ -179,10 +190,10 @@ export function KeypadCall({ token, caller, onEnded, call, onAi }: {
 
       {state === "idle" && !call && data?.demo && data.callers.length > 0 && (
         <label className="mx-6 mb-4 block text-sm text-white/70">
-          Call as (demo)
-          <select value={asId} onChange={(e) => setAsId(e.target.value)} aria-label="Call as karigar"
+          {t("phone.call_as")}
+          <select value={asId} onChange={(e) => setAsId(e.target.value)} aria-label={t("phone.call_as")}
             className="mt-2 h-12 w-full rounded-xl border border-white/20 bg-white/10 px-3 text-base text-white focus:border-[#e9c46a] focus:outline-none">
-            <option value="">This phone’s karigar</option>
+            <option value="">{t("phone.this_worker")}</option>
             {data.callers.map((c) => <option key={c.id} value={c.id} className="text-black">{c.name}</option>)}
           </select>
         </label>
@@ -192,9 +203,9 @@ export function KeypadCall({ token, caller, onEnded, call, onAi }: {
         {lines.map((l, i) => (
           <p key={i} data-key={l.key} className="max-w-[90%] rounded-2xl rounded-bl-md bg-white/10 px-4 py-2 text-base leading-normal">{l.text}</p>
         ))}
-        {notice && <p role="alert" className="rounded-xl bg-[#5a1e17] px-4 py-2 text-sm text-[#ffc9bf]">{notice}</p>}
+        {notice && <p role="alert" className="rounded-xl bg-[#5a1e17] px-4 py-2 text-sm text-[#ffc9bf]">{t(notice === "closed" ? "phone.ended" : "phone.line_unavailable")}</p>}
         {state === "calling" && data?.demo && lines.some((l) => l.key === "enter_pin") && (
-          <p className="text-center text-xs text-white/60">Demo PIN for every demo karigar: <span className="font-mono text-white/90">{DEMO_PIN}</span>, then #</p>
+          <p className="text-center text-xs text-white/60">{t("phone.demo_pin", { pin: DEMO_PIN })}</p>
         )}
         <div ref={bottom} />
       </div>
@@ -205,25 +216,25 @@ export function KeypadCall({ token, caller, onEnded, call, onAi }: {
             {!call && (
               <button type="button" onClick={dial}
                 className="h-12 rounded-full bg-[#2f9e5b] font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e9c46a]">
-                {state === "ended" ? "Dial again" : "Dial the helpline"}
+                {t(state === "ended" ? "phone.dial_again" : "phone.dial")}
               </button>
             )}
             <button type="button" onClick={onEnded} className="h-12 rounded-full bg-white/10 font-medium text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e9c46a]">
-              {call ? "Close" : "Back"}
+              {t(call ? "phone.close" : "common.back")}
             </button>
           </div>
         ) : (
           <>
-            <div className="mx-auto grid max-w-[280px] grid-cols-3 gap-3" role="group" aria-label="Keypad">
+            <div className="mx-auto grid max-w-[280px] grid-cols-3 gap-3" role="group" aria-label={t("phone.keypad")}>
               {KEYS.map((k) => (
-                <button key={k} type="button" onClick={() => press(k)} aria-label={`Key ${k}`}
+                <button key={k} type="button" onClick={() => press(k)} data-dtmf={k} aria-label={t("phone.key", { n: k })}
                   className="h-14 rounded-full bg-white/15 text-xl font-medium hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e9c46a]">
                   {k}
                 </button>
               ))}
             </div>
             <div className="mt-4 flex justify-center">
-              <button type="button" onClick={hangUp} aria-label="Hang up"
+              <button type="button" onClick={hangUp} data-testid="keypad-hangup" aria-label={t("phone.hang_up")}
                 className="flex size-16 items-center justify-center rounded-full bg-[#c0392b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e9c46a]">
                 <PhoneOff className="size-7" aria-hidden />
               </button>

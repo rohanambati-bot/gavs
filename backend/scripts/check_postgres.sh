@@ -19,7 +19,8 @@ port="$(docker port "$container" 5432/tcp)"
 port="${port##*:}"
 export TEST_DATABASE_URL="postgresql+psycopg://postgres:$POSTGRES_PASSWORD@127.0.0.1:$port/postgres"
 # The tamper demonstration in the API tests requires an admin login in this disposable database.
-DATABASE_ADMIN_URL="$TEST_DATABASE_URL" uv run pytest -q tests/api/test_api_flow.py tests/api/test_pilot_workflows.py \
+DATABASE_ADMIN_URL="$TEST_DATABASE_URL" uv run pytest -q tests/api/test_api_flow.py tests/api/test_pilot_workflows.py tests/api/test_delivery_channels.py \
+  tests/api/test_manual_workflows.py tests/integration/test_p1_features.py::test_refiner_link_report_and_apply_rerun_the_loss_check \
   tests/integration/test_p1_features.py::test_an_issue_sent_twice_with_the_same_key_is_recorded_once
 
 docker exec "$container" pg_dump -U postgres -Fc -f /tmp/shop.dump postgres

@@ -7,11 +7,18 @@ import base64
 import hashlib
 import hmac
 import json
+import re
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape
 
 import httpx
+from plivo.utils import validate_v3_signature
+from sqlalchemy import delete, select, text, update
 
+from app.core.clock import iso
+from app.db import phone_tickets, write_begin
+from app.integrations.whatsapp import to_wa_number
 from app.telephony.base import NotSupported, StreamEvent
 
 if TYPE_CHECKING:
@@ -45,9 +52,48 @@ def start_outbound(ctx: AppContext, *, call_id: str, to_phone: str) -> str | Non
     return uuid[0] if isinstance(uuid, list) else uuid
 
 
-def answer_xml(ctx: AppContext, call_id: str) -> str:
+def inbound_ticket(ctx: AppContext, form: dict[str, str], signature: str, nonce: str) -> str | None:
+    if not (signature and nonce and len(signature) <= 512 and len(nonce) <= 128 and ctx.settings.plivo_auth_token):
+        return None
+    url = f"{ctx.settings.public_api_url.rstrip('/')}/api/telephony/plivo/inbound"
+    if not validate_v3_signature("POST", url, nonce, ctx.settings.plivo_auth_token, signature, form):
+        return None
+    ref = form.get("CallUUID", "")
+    caller = to_wa_number(form.get("From", ""))
+    if (not re.fullmatch(r"[a-zA-Z0-9-]{8,80}", ref) or not re.fullmatch(r"[1-9][0-9]{6,14}", caller)
+            or to_wa_number(form.get("To", "")) != to_wa_number(ctx.settings.plivo_number or "")):
+        return None
+    now = datetime.now(UTC)
+    with write_begin(ctx.engine) as conn:
+        conn.execute(delete(phone_tickets).where(phone_tickets.c.expires_at < iso(now - timedelta(hours=1))))
+        conn.execute(text(
+            "INSERT INTO phone_tickets (call_ref, phone, expires_at) VALUES (:ref, :phone, :expires) "
+            "ON CONFLICT (call_ref) DO NOTHING"
+        ), {"ref": ref, "phone": f"+{caller}", "expires": iso(now + timedelta(minutes=2))})
+    return ref
+
+
+def take_inbound_ticket(ctx: AppContext, ref: str, sig: str) -> str | None:
+    if not check_sig(ctx, f"inbound:{ref}", sig):
+        return None
+    with write_begin(ctx.engine) as conn:
+        ticket = select(phone_tickets.c.phone).where(
+            phone_tickets.c.call_ref == ref, phone_tickets.c.expires_at >= iso(datetime.now(UTC)),
+            phone_tickets.c.phone.is_not(None),
+        )
+        if conn.dialect.name == "postgresql":
+            ticket = ticket.with_for_update()
+        number = conn.execute(ticket).scalar()
+        if number:
+            conn.execute(update(phone_tickets).where(phone_tickets.c.call_ref == ref).values(phone=None))
+        return number
+
+
+def answer_xml(ctx: AppContext, call_id: str, *, inbound: bool = False) -> str:
     base = ctx.settings.public_api_url.rstrip("/").replace("https://", "wss://").replace("http://", "ws://")
-    url = f"{base}/api/telephony/plivo/stream/{call_id}?sig={stream_sig(ctx, call_id)}"
+    route = "inbound-stream" if inbound else "stream"
+    context_id = f"inbound:{call_id}" if inbound else call_id
+    url = f"{base}/api/telephony/plivo/{route}/{call_id}?sig={stream_sig(ctx, context_id)}"
     return ('<?xml version="1.0" encoding="UTF-8"?><Response>'
             '<Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000">'
             f"{escape(url)}</Stream></Response>")
@@ -67,9 +113,10 @@ class PlivoProvider:
         raise NotSupported("plivo has no REST text-to-speech here")
 
     def answer_xml(self, ctx, *, call_id: str | None, inbound: bool, call_ref: str | None = None) -> str:
-        if inbound or not call_id:
-            raise NotSupported("plivo has no inbound line")
-        return answer_xml(ctx, call_id)
+        id_ = call_ref if inbound else call_id
+        if id_ is None:
+            raise ValueError("missing call reference")
+        return answer_xml(ctx, id_, inbound=inbound)
 
     def webhook_ok(self, ctx, *, call_id: str | None, token: str | None) -> bool:
         return bool(call_id) and check_sig(ctx, call_id, token)
@@ -81,7 +128,12 @@ class PlivoProvider:
             return None
         ev = msg.get("event") if isinstance(msg, dict) else None
         if ev == "start":
-            return StreamEvent("start", call_ref=(msg.get("start") or {}).get("callId"))
+            start = msg.get("start") or {}
+            return StreamEvent("start", call_ref=start.get("callId"), stream_id=start.get("streamId"))
+        if ev == "dtmf":
+            digit = (msg.get("dtmf") or {}).get("digit")
+            if isinstance(digit, str) and len(digit) == 1 and digit in "0123456789*#":
+                return StreamEvent("dtmf", digit=digit, stream_id=msg.get("streamId"))
         if ev == "media":
             return StreamEvent("media", audio_b64=(msg.get("media") or {}).get("payload", ""))
         if ev == "stop":
@@ -93,4 +145,4 @@ class PlivoProvider:
             "contentType": "audio/x-mulaw", "sampleRate": 8000, "payload": base64.b64encode(ulaw).decode()}})
 
     def clear_frame(self, *, stream_id: str | None) -> str | None:
-        return None
+        return json.dumps({"event": "clearAudio", "streamId": stream_id}) if stream_id else None

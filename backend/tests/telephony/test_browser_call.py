@@ -80,6 +80,9 @@ def test_the_wrong_pin_never_reaches_the_job(ringing, app_ctx):
     assert any(k.startswith("wrong_pin") for k in seen)
     turn = client.post(f"/api/calls/{cid}/say?token={token}", json={"text": "yes"})
     assert turn.status_code == 409 and "PIN" in turn.json()["error"]["message"]
+    audio = client.post(f"/api/calls/{cid}/say-audio", params={"token": token},
+                        files={"audio": ("note.ogg", b"OggSsynthetic", "audio/ogg")})
+    assert audio.status_code == 409 and audio.json()["error"]["code"] == "pin_required"
 
 
 def test_a_wrong_call_token_or_a_missing_pepper_is_refused(ringing, app_ctx):

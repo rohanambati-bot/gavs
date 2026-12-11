@@ -78,14 +78,14 @@ def test_mark_ready_maps_outcomes(backend, monkeypatch):
     version = next(x["version_seq"] for x in backend._open_states(SALIM) if x["job_no"] == 6)
 
     def fake_with(result, event=None):
-        def fake(ctx, *, job_id, karigar_id, channel, call_ref=None):
-            calls.append((karigar_id, channel, call_ref))
+        def fake(ctx, *, job_id, karigar_id, channel, call_ref=None, version_seq=None):
+            calls.append((karigar_id, channel, call_ref, version_seq))
             return cmd.Outcome({}, event, result)
 
         return fake
 
     monkeypatch.setattr(cmd, "karigar_mark_ready", fake_with("marked", {"seq": 1}), raising=False)
-    assert backend.mark_ready(SALIM, 6, version, "c") == "done" and calls == [(SALIM, "keypad", "c")]
+    assert backend.mark_ready(SALIM, 6, version, "c") == "done" and calls == [(SALIM, "keypad", "c", version)]
     assert backend.mark_ready(SALIM, 99, version, "c") == "not_eligible"
     assert backend.mark_ready(SALIM, 6, version + 5, "c") == "stale"  # the parchi changed after he heard it
     monkeypatch.setattr(cmd, "karigar_mark_ready", fake_with("already_marked"), raising=False)

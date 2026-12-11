@@ -2,6 +2,7 @@
 
 import { Bot, Mic, PhoneOff, Send, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { type Key, translate } from "@/lib/i18n";
 import { api, errorText } from "@/lib/api";
 import type { Lang } from "@/lib/format";
 import { browserRecognitionAvailable, recordingAvailable, say, startRecognition, startRecording, stopSpeaking } from "@/lib/speech";
@@ -58,7 +59,7 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
   const [thinking, setThinking] = useState(false);
   const [ended, setEnded] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
-  const [lang, setLang] = useState<Lang>("hi");
+  const [lang, setLang] = useState<Lang>(opening?.lang ?? "en");
   const [error, setError] = useState<string | null>(null);
   const started = useRef(false);
   const stopper = useRef<null | (() => void)>(null);
@@ -79,7 +80,7 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
 
   const take = useCallback(async (t: CallTurns) => {
     serverSpeech.current = t.speech;
-    setLang(t.lang ?? "hi");
+    setLang(t.lang ?? "en");
     setLines((x) => [...x, ...t.lines.map((text) => ({ role: "agent" as const, text }))]);
     await speakAll(t.lines, t.lang ?? "hi");
     if (t.ended) {
@@ -127,6 +128,8 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
     }
   }
 
+  const word = (key: Key) => translate(lang, key);
+
   async function micDown() {
     if (listening) {
       if (recorder.current) {
@@ -159,7 +162,7 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
         recorder.current = await startRecording();
         setListening(true);
       } catch {
-        setError("Microphone blocked — use the quick replies.");
+        setError(word("voice.blocked"));
       }
       return;
     }
@@ -170,10 +173,10 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
         setListening(false);
         stopper.current = null;
         if (!err && heard.trim()) reply(heard.trim());
-        else if (err && err !== "no-speech" && err !== "aborted") setError(`Couldn't hear (${err}). Use a quick reply.`);
+        else if (err && err !== "no-speech" && err !== "aborted") setError(word("phone.use_quick_replies"));
       });
     } else {
-      setError("Voice isn't available in this browser — use the quick replies.");
+      setError(word("phone.use_quick_replies"));
     }
   }
 
@@ -193,7 +196,7 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
         </span>
         <p className="font-display text-xl font-semibold">{caller}</p>
         <p className="text-sm text-white/60" aria-live="polite">
-          {ended ? "Call ended" : speaking ? "Speaking…" : thinking ? "…" : listening ? "Listening — tap to stop" : "Automated assistant · on call"}
+          {ended ? word("phone.ended") : speaking ? word("phone.speaking") : thinking ? "…" : listening ? word("phone.listening") : word("phone.assistant")}
         </p>
       </div>
 
@@ -211,7 +214,7 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
       {!ended && (
         <div className="space-y-3 border-t border-white/10 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" lang={lang}>
-            {((QUICK[lang] ?? QUICK.hi)[purpose] ?? (QUICK[lang] ?? QUICK.hi).manual).map((qr) => (
+            {((QUICK[lang] ?? QUICK.en)[purpose] ?? (QUICK[lang] ?? QUICK.en).manual).map((qr) => (
               <button key={qr} type="button" disabled={thinking} onClick={() => reply(qr)}
                 className="shrink-0 rounded-full border border-white/20 bg-white/5 px-3.5 py-2 text-sm font-medium hover:bg-white/15 disabled:opacity-40">
                 {qr}
@@ -219,25 +222,25 @@ export function CallScreen({ callId, token, purpose, opening, onEnded, caller }:
             ))}
           </div>
           <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); reply(typed); }}>
-            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={PLACEHOLDER[lang] ?? PLACEHOLDER.hi} aria-label="Type a reply"
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={PLACEHOLDER[lang] ?? PLACEHOLDER.en} aria-label={word("phone.reply")}
               className="h-11 min-w-0 flex-1 rounded-full border border-white/15 bg-white/10 px-4 text-[16px] text-white placeholder:text-white/40 focus:border-[#e9c46a] focus:outline-none" />
-            <button type="submit" aria-label="Send" disabled={!typed.trim() || thinking} className="flex size-11 items-center justify-center rounded-full bg-white/15 disabled:opacity-40">
+            <button type="submit" aria-label={word("phone.send")} disabled={!typed.trim() || thinking} className="flex size-11 items-center justify-center rounded-full bg-white/15 disabled:opacity-40">
               <Send className="size-5" aria-hidden />
             </button>
           </form>
           <div className="flex items-center justify-center gap-10 pt-1">
-            <button type="button" onClick={micDown} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Speak"}
+            <button type="button" onClick={micDown} aria-pressed={listening} aria-label={word(listening ? "phone.stop_mic" : "phone.speak")}
               className={`flex size-16 items-center justify-center rounded-full ${listening ? "bg-[#2f6b4c] animate-pulse-soft" : "bg-white/15"}`}>
               {listening ? <Square className="size-6 fill-current" aria-hidden /> : <Mic className="size-7" aria-hidden />}
             </button>
-            <button type="button" onClick={hangUp} aria-label="Hang up" className="flex size-16 items-center justify-center rounded-full bg-[#c0392b]">
+            <button type="button" onClick={hangUp} aria-label={word("phone.hang_up")} className="flex size-16 items-center justify-center rounded-full bg-[#c0392b]">
               <PhoneOff className="size-7" aria-hidden />
             </button>
           </div>
         </div>
       )}
       {ended && (
-        <div className="px-4 pb-6 pt-3 text-center text-sm text-white/70">Outcome saved to the job: <strong className="text-white">{ended.replaceAll("_", " ")}</strong></div>
+        <div className="px-4 pb-6 pt-3 text-center text-sm text-white/70">{word("phone.outcome_saved")} · <strong className="text-white">{word(`outcome.${ended}` as Key) === `outcome.${ended}` ? word("phone.ended") : word(`outcome.${ended}` as Key)}</strong></div>
       )}
     </div>
   );

@@ -61,7 +61,7 @@ def answer_karigar(ctx: AppContext, person: dict, text: str, *, shop_name: str) 
     """A checked answer, or None (the caller sends the help menu)."""
     if not ctx.ai.available("chat"):
         return None
-    lang = person["language"] if person["language"] in LANG_NAMES else "hi"
+    lang = person["language"] if person["language"] in LANG_NAMES else "en"
     facts = karigar_facts(ctx, person["id"], lang)
     facts_json = json.dumps(facts, ensure_ascii=False)
     system = SYSTEM.format(shop=shop_name, name=(person.get("name_local") or person["name"]).split()[0],

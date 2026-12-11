@@ -19,7 +19,15 @@ from sqlalchemy import insert, select
 from app.agent import calls as agent_calls
 from app.agent.script import line
 from app.api.deps import ApiError, get_ctx, limit
-from app.api.schemas import ConfirmIn, DisputeIn, PaymentConfirmIn, PaymentDisputeIn, SayIn, SettleDecisionIn
+from app.api.schemas import (
+    ConfirmIn,
+    DisputeIn,
+    PaymentConfirmIn,
+    PaymentDisputeIn,
+    PortalLinksIn,
+    SayIn,
+    SettleDecisionIn,
+)
 from app.context import AppContext
 from app.core.security import new_id
 from app.db import calls, jobs, uploads, write_begin
@@ -127,7 +135,27 @@ def _karigar(ctx: AppContext, token: str) -> dict:
 
 @router.get("/k/{token}", dependencies=PUBLIC_LIMIT)
 def portal_get(token: str, ctx: AppContext = Depends(get_ctx)):
+    return _portal(ctx, _karigar(ctx, token), None if ctx.settings.demo_mode else set())
+
+
+def _authorized_ids(ctx: AppContext, k: dict, body: PortalLinksIn) -> set[str]:
+    # The owner also knows this shop's portal URL. Require independent possession of each additional portal.
+    with ctx.engine.connect() as conn:
+        others = [directory.find_by_portal_token(conn, token) for token in set(body.portals)]
+        ids = {other["id"] for other in others if other}
+        allowed = {row["id"] for row in directory.linked_karigars(conn, k, allowed_ids=ids)}
+    if None in others or ids != allowed:
+        raise ApiError(400, "invalid_portal", "use a confirmed worker link for the same person at another shop")
+    return allowed
+
+
+@router.post("/k/{token}/shops", dependencies=PUBLIC_LIMIT)
+def portal_shops(token: str, body: PortalLinksIn, ctx: AppContext = Depends(get_ctx)):
     k = _karigar(ctx, token)
+    return _portal(ctx, k, _authorized_ids(ctx, k, body))
+
+
+def _portal(ctx: AppContext, k: dict, allowed_ids: set[str] | None) -> dict:
     with ctx.engine.connect() as conn:
         shop = directory.get_shop(conn, k["shop_id"])
         states = [r.state for r in conn.execute(select(jobs.c.state).where(jobs.c.karigar_id == k["id"]))]
@@ -143,18 +171,19 @@ def portal_get(token: str, ctx: AppContext = Depends(get_ctx)):
                         for s in states), key=lambda c: c["job_no"], reverse=True),
         "dues": dues,
         "shares": records.list_shares(ctx, k["id"]),
-        "other_shops": _other_shops(ctx, k, today),
+        "other_shops": _other_shops(ctx, k, today, allowed_ids),
+        "keypad_number": ctx.settings.plivo_number if ctx.settings.telephony_provider == "plivo" else None,
         "demo": ctx.settings.demo_mode,
     }
 
 
-def _other_shops(ctx: AppContext, k: dict, today) -> list[dict]:
+def _other_shops(ctx: AppContext, k: dict, today, allowed_ids: set[str] | None) -> list[dict]:
     """His work with other jewellers, on his own page only (each shop still sees just its own jobs)."""
     from app.services.links import parchi_token
 
     out = []
     with ctx.engine.connect() as conn:
-        for other in directory.linked_karigars(conn, k):
+        for other in directory.linked_karigars(conn, k, allowed_ids=allowed_ids):
             shop = directory.get_shop(conn, other["shop_id"])
             states = [r.state for r in conn.execute(select(jobs.c.state).where(jobs.c.karigar_id == other["id"]))]
             out.append({
@@ -168,9 +197,10 @@ def _other_shops(ctx: AppContext, k: dict, today) -> list[dict]:
 
 
 @router.post("/k/{token}/record-share", status_code=201, dependencies=PUBLIC_LIMIT)
-def portal_share(token: str, ctx: AppContext = Depends(get_ctx)):
+def portal_share(token: str, body: PortalLinksIn | None = None, ctx: AppContext = Depends(get_ctx)):
     k = _karigar(ctx, token)
-    share = records.create_share(ctx, k["id"])
+    scope = sorted(_authorized_ids(ctx, k, body)) if body and body.portals else None
+    share = records.create_share(ctx, k["id"], linked_ids=scope)
     return {"url": share["url"], "expires_at": share["expires_at"]}
 
 
@@ -206,10 +236,11 @@ def portal_active_call(token: str, ctx: AppContext = Depends(get_ctx)):
 
 @router.get("/r/{token}", dependencies=PUBLIC_LIMIT)
 def record_get(token: str, ctx: AppContext = Depends(get_ctx)):
-    karigar_id = records.resolve_share(ctx, token)
-    if karigar_id is None:
+    scope = records.resolve_share(ctx, token)
+    if scope is None:
         raise ApiError(404, "no_record", "this link has expired or was switched off")
-    return records.work_record(ctx, karigar_id)
+    karigar_id, linked_ids = scope
+    return records.work_record(ctx, karigar_id, linked_ids=linked_ids)
 
 
 # --------------------------------------------------------------- refiner's report
@@ -292,8 +323,11 @@ def call_say(call_id: str, body: SayIn, token: str = Query(...), ctx: AppContext
 
 @router.post("/calls/{call_id}/say-audio", dependencies=PUBLIC_LIMIT)
 async def call_say_audio(call_id: str, token: str = Query(...), audio: UploadFile = File(...),
-                         language: str = Form("hi"), ctx: AppContext = Depends(get_ctx)):
-    _call(ctx, call_id, token)
+                         language: str = Form("en"), ctx: AppContext = Depends(get_ctx)):
+    try:
+        agent_calls.require_open_turn(_call(ctx, call_id, token))
+    except agent_calls.CallRefused as exc:
+        raise ApiError(409, exc.code, exc.message) from exc
     data = await audio.read(ctx.settings.max_upload_bytes + 1)
     if not data or len(data) > ctx.settings.max_upload_bytes:
         raise ApiError(413, "too_large", "recording is empty or too long")

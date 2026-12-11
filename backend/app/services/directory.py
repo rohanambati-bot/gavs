@@ -84,8 +84,26 @@ def update_shop_settings(conn: Connection, shop_id: str, *, loss_tolerance_mg: i
         conn.execute(update(shops).where(shops.c.id == shop_id).values(**values))
 
 
+def set_karigar_language(ctx, karigar_id: str, lang: str) -> None:
+    from app.core.realtime import karigar_topic, shop_topic
+    from app.db import app_settings, write_begin
+    from app.i18n import SUPPORTED
+
+    if lang not in SUPPORTED:
+        raise ValueError("unsupported language")
+    with write_begin(ctx.engine) as conn:
+        worker = get_karigar(conn, karigar_id)
+        key = f"lang_chosen:{karigar_id}"
+        conn.execute(update(karigars).where(karigars.c.id == karigar_id).values(language=lang))
+        if conn.execute(update(app_settings).where(app_settings.c.key == key).values(value=True)).rowcount == 0:
+            conn.execute(insert(app_settings).values(key=key, value=True))
+    event = {"kind": "language", "karigar_id": karigar_id, "language": lang}
+    ctx.hub.publish(karigar_topic(karigar_id), event)
+    ctx.hub.publish(shop_topic(worker["shop_id"]), event)
+
+
 def create_karigar(conn: Connection, clock: Clock, settings: Settings, *, shop_id: str, name: str, phone: str,
-                   language: str = "hi", name_local: str | None = None, calls_consent: bool = False,
+                   language: str = "en", name_local: str | None = None, calls_consent: bool = False,
                    data_consent: bool = True, karigar_id: str | None = None) -> dict[str, Any]:
     if not data_consent:
         raise DirectoryError("consent_needed", "the karigar must agree to his number being stored")
@@ -199,7 +217,8 @@ def set_upi_id(conn: Connection, karigar_id: str, upi_id: str | None, *, shop_id
     return value or None
 
 
-def linked_karigars(conn: Connection, karigar: dict[str, Any]) -> list[dict[str, Any]]:
+def linked_karigars(conn: Connection, karigar: dict[str, Any], *,
+                    allowed_ids: set[str] | None = None) -> list[dict[str, Any]]:
     """The same karigar at other shops: the same phone number, not erased, and he has confirmed at least one parchi
     from that shop (so the number is really his there, not a typo by an owner). Only he sees these together;
     each shop still sees only its own jobs."""
@@ -207,9 +226,16 @@ def linked_karigars(conn: Connection, karigar: dict[str, Any]) -> list[dict[str,
 
     if not karigar.get("phone") or karigar.get("erased_at"):
         return []
-    rows = conn.execute(select(karigars).where(and_(karigars.c.phone == karigar["phone"],
-                                                    karigars.c.id != karigar["id"],
-                                                    karigars.c.erased_at.is_(None)))).mappings().all()
+    if allowed_ids is not None and not allowed_ids:
+        return []
+    query = select(karigars).where(karigars.c.phone == karigar["phone"], karigars.c.id != karigar["id"],
+                                  karigars.c.erased_at.is_(None))
+    if allowed_ids is not None:
+        query = query.where(karigars.c.id.in_(allowed_ids))
+    source_states = conn.execute(select(jobs_table.c.state).where(jobs_table.c.karigar_id == karigar["id"])).scalars()
+    if not any(s.get("confirmations") for s in source_states):
+        return []
+    rows = conn.execute(query).mappings().all()
     out = []
     for r in rows:
         states = [s for (s,) in conn.execute(select(jobs_table.c.state).where(jobs_table.c.karigar_id == r["id"]))]

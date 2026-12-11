@@ -238,7 +238,7 @@ def run(base: AppContext, only: str | None = None, *, pace_s: float = 7.0) -> in
 
 BAR_TOOL, BAR_DATE = 90, 90  # percent, per language
 ACCEPTANCE_TEXT = [
-    "## Acceptance bar (per language, for the Gemini brain)", "",
+    "## Acceptance bar (per language, for each call policy)", "",
     f"**PASS** needs at least {BAR_TOOL}% correct tool, at least {BAR_DATE}% correct date, and 0 grounding violations "
     "spoken (a number the agent said that is not in the data). A language below the bar stays out of the demo video "
     "(shown as \"beta\").", ""]
@@ -283,7 +283,7 @@ def _write_report(results: dict[str, dict[str, list[dict]]], base: AppContext, r
     for lang, by in results.items():
         for name, rows in by.items():
             s = summarise(rows)
-            bar = verdict(_ratio(s["tool"]), _ratio(s["date"]), int(s["spoken"])) if name == "gemini" else ""
+            bar = verdict(_ratio(s["tool"]), _ratio(s["date"]), int(s["spoken"]))
             out.append(f"| {lang} | {name} | {s['tool']} | {s['date']} | {s['caught']} | {s['spoken']} | {s['fallbacks']} | "
                        f"{s['p50']} | {s['p95']} | {bar} |")
     out += ["", "## Conversations that went wrong", ""]

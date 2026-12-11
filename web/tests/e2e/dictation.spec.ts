@@ -65,8 +65,8 @@ test("a denied microphone leaves the job editable and submits no partial speech"
   });
   await page.goto("/jobs/new");
   await page.locator("button[aria-pressed]").filter({ has: page.locator("svg.lucide-mic") }).click();
-  await expect(page.getByText(/Couldn't hear that/)).toBeVisible();
-  await page.getByRole("button", { name: "Or type it" }).click();
+  await expect(page.getByText("Microphone blocked. Allow it in the browser, or type instead.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Or type it" })).toHaveValue("");
   await expect(page.getByRole("textbox", { name: "Or type it" })).toBeEditable();
   expect(requests).toEqual([]);
 });

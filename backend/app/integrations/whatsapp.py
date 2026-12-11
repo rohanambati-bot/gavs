@@ -198,4 +198,8 @@ def parse_meta_webhook(payload: dict) -> tuple[list[InboundMessage], list[Status
 def make_whatsapp(settings: Settings) -> WhatsAppProvider:
     if settings.whatsapp_provider == "meta":
         return MetaWhatsApp(settings)
+    if settings.whatsapp_provider == "openwa":
+        from app.integrations.openwa import OpenWA
+
+        return OpenWA(settings)
     return SimulatorWhatsApp()

@@ -10,8 +10,10 @@ from __future__ import annotations
 import logging
 import threading
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 
 from sqlalchemy import Connection, insert, or_, select, update
+from sqlalchemy.exc import IntegrityError
 
 from app.context import AppContext
 from app.core.clock import iso, parse_iso
@@ -54,13 +56,25 @@ def queue(uow: UnitOfWork, ctx: AppContext, *, shop_id: str, to_role: str, kind:
 
 
 def log_inbound(conn: Connection, ctx: AppContext, *, shop_id: str, karigar_id: str | None, to_role: str,
-                body: str, provider_message_id: str | None, kind: str = "inbound", job_id: str | None = None) -> str:
-    mid = new_id("msg")
-    conn.execute(insert(messages).values(
+                body: str, provider_message_id: str | None, kind: str = "inbound", job_id: str | None = None,
+                button_id: str | None = None) -> str | None:
+    dedupe = ctx.whatsapp.name == "openwa" and provider_message_id
+    mid = "owa_" + sha256(provider_message_id.encode()).hexdigest()[:36] if dedupe else new_id("msg")
+    stmt = insert(messages).values(
         id=mid, shop_id=shop_id, karigar_id=karigar_id, to_role=to_role, direction="in", kind=kind, body=body,
         provider=ctx.whatsapp.name, provider_message_id=provider_message_id, status="received", job_id=job_id,
-        created_at=ctx.clock.now_iso(),
-    ))
+        created_at=ctx.clock.now_iso(), buttons=[{"id": button_id, "title": body}] if button_id else None,
+    )
+    if dedupe:
+        try:
+            with conn.begin_nested():
+                conn.execute(stmt)
+        except IntegrityError:
+            if conn.execute(select(messages.c.id).where(messages.c.id == mid)).scalar():
+                return None
+            raise
+    else:
+        conn.execute(stmt)
     return mid
 
 
@@ -98,6 +112,8 @@ def dispatch(ctx: AppContext, message_id: str) -> None:
         else:
             phone = conn.execute(select(shops.c.owner_phone).where(shops.c.id == row["shop_id"])).scalar()
             last_in = None
+    if ctx.whatsapp.name != "simulator":
+        _publish(ctx, row, "sending")
     if row["to_role"] == "owner":
         last_in = ctx.setting(f"owner_last_inbound:{row['shop_id']}")
     status, provider_id, error = "failed", None, "no phone number on record"
@@ -138,13 +154,27 @@ def apply_status(ctx: AppContext, update_: StatusUpdate) -> None:
         match = or_(match, (messages.c.id == update_.callback_ref) & messages.c.provider_message_id.is_(None))
     with write_begin(ctx.engine) as conn:
         updated = conn.execute(update(messages).where(
-            messages.c.provider == "meta", messages.c.direction == "out", match, messages.c.status.in_(previous),
+            messages.c.provider == ctx.whatsapp.name, messages.c.direction == "out", match,
+            messages.c.status.in_(previous),
         ).values(status=update_.status, error=update_.error if update_.status == "failed" else None,
                  provider_message_id=update_.provider_message_id).returning(
                      messages.c.id, messages.c.shop_id, messages.c.karigar_id, messages.c.job_id, messages.c.to_role,
                  )).mappings().all()
     for row in updated:
         _publish(ctx, row, update_.status)
+
+
+def openwa_receipt(ctx: AppContext, receipt: StatusUpdate) -> bool:
+    """Ask for redelivery if a receipt beats the response that provides the message ID."""
+    with ctx.engine.connect() as conn:
+        rows = conn.execute(select(messages.c.provider_message_id).where(
+            messages.c.provider == "openwa", messages.c.direction == "out",
+            or_(messages.c.provider_message_id == receipt.provider_message_id, messages.c.status == "sending"),
+        )).scalars().all()
+    if receipt.provider_message_id in rows:
+        apply_status(ctx, receipt)
+        return True
+    return not rows
 
 
 class Outbox:
@@ -157,7 +187,7 @@ class Outbox:
         self.thread = threading.Thread(target=self._run, name="whatsapp-outbox", daemon=True)
 
     def start(self) -> None:
-        if self.ctx.whatsapp.name == "meta":
+        if self.ctx.whatsapp.name != "simulator":
             self.ctx.wake_whatsapp = self.wake.set
             self.wake.set()
             self.thread.start()
@@ -179,12 +209,14 @@ class Outbox:
                 with write_begin(self.ctx.engine) as conn:
                     stale = iso(datetime.now(UTC) - timedelta(minutes=1))
                     interrupted = conn.execute(update(messages).where(
-                        messages.c.provider == "meta", messages.c.status == "sending", messages.c.attempted_at < stale,
+                        messages.c.provider == self.ctx.whatsapp.name,
+                        messages.c.status == "sending", messages.c.attempted_at < stale,
                     ).values(status="unknown", error="send was interrupted").returning(
                         messages.c.id, messages.c.shop_id, messages.c.karigar_id, messages.c.job_id, messages.c.to_role,
                     )).mappings().all()
                     queued = conn.execute(select(messages.c.id).where(
-                        messages.c.provider == "meta", messages.c.status == "queued", messages.c.direction == "out",
+                        messages.c.provider == self.ctx.whatsapp.name,
+                        messages.c.status == "queued", messages.c.direction == "out",
                     ).order_by(messages.c.created_at, messages.c.event_seq, messages.c.id).limit(25)).scalars().all()
                 for row in interrupted:
                     _publish(self.ctx, row, "unknown")
@@ -286,9 +318,10 @@ def payment_message(uow: UnitOfWork, ctx: AppContext, state: dict, event: dict) 
     lang = k["language"]
     p = state["payments"][-1]
     karigar_text(uow, ctx, state, "payment_receipt", event=event, kind="payment_receipt",
-                 amount=format_paise(p["amount_paise"]), method=t(lang, f"method_{p['method']}"),
-                 date=fmt_date(p["date"], lang), owed=format_paise(owed_paise(state) or 0),
-                 buttons=[(f"pd:{state['job_id']}:{p['seq']}", t(lang, "btn_not_received"))])
+                 amount=format_paise(p["amount_paise"], exact=True), method=t(lang, f"method_{p['method']}"),
+                 date=fmt_date(p["date"], lang), owed=format_paise(owed_paise(state) or 0, exact=True),
+                 buttons=[(f"pc:{state['job_id']}:{p['seq']}", t(lang, "btn_received")),
+                          (f"pd:{state['job_id']}:{p['seq']}", t(lang, "btn_not_received"))])
 
 
 def owner_message(uow: UnitOfWork, ctx: AppContext, state: dict, key: str, *, buttons=None, **kw) -> None:

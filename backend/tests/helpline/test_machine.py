@@ -90,17 +90,17 @@ def test_menu_keys(menu_driver):
 
 def test_three_invalid_keys_hang_up(menu_driver):
     d = menu_driver
-    assert d.keys(d.press("5")) == ["invalid", "menu"]
-    assert d.keys(d.press("7")) == ["invalid", "menu"]
-    assert d.keys(d.press("8")) == ["goodbye", "Hangup"]
+    assert d.keys(d.press("*")) == ["invalid", "menu"]
+    assert d.keys(d.press("#")) == ["invalid", "menu"]
+    assert d.keys(d.press("*")) == ["goodbye", "Hangup"]
 
 
 def test_valid_action_resets_invalid_streak(menu_driver):
     d = menu_driver
-    d.press("5")
-    d.press("5")
+    d.press("*")
+    d.press("#")
     d.press("0")
-    assert not hung(d.press("5"))
+    assert not hung(d.press("*"))
 
 
 # 14
@@ -234,7 +234,7 @@ def test_hangup_in_any_state_writes_nothing():
 # language
 def test_language_fallback_and_attribute():
     assert Driver(FakeBackend(karigar=KarigarInfo("k", "en", "A"))).s.lang == "en"
-    assert Driver(FakeBackend(karigar=KarigarInfo("k", "ta", "A"))).s.lang == "hi"
+    assert Driver(FakeBackend(karigar=KarigarInfo("k", "ta", "A"))).s.lang == "en"
 
 
 # secrets rule

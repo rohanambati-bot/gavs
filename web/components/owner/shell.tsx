@@ -144,7 +144,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
         <header className="no-print sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-paper/90 px-4 py-3 backdrop-blur md:hidden">
           <Link href="/" className="flex min-w-0 items-center gap-2.5">
             <BrandMark size={30} />
-            <span className="truncate font-display text-[16px] font-semibold">{shopName}</span>
+            <span className="truncate font-display text-[16px] font-semibold">{me.data ? shopName : "Har Gram Hisab"}</span>
           </Link>
           <div className="flex items-center gap-2">
             {demo && (

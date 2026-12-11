@@ -145,7 +145,7 @@ def _seed_demo(ctx: AppContext, *, passcode: str, today: date, demo_pins: bool =
     with clock_at(ctx, start - timedelta(days=1)), write_begin(ctx.engine) as conn:
         directory.create_shop(conn, ctx.clock, shop_id=DEMO_SHOP_ID, name="Sharma Jewellers",
                               name_local="शर्मा ज्वेलर्स", owner_name="Vikas Sharma", owner_phone="+999 00000 001",
-                              language="hi", passcode=passcode, loss_tolerance_mg=20)
+                              language=ctx.settings.demo_language, passcode=passcode, loss_tolerance_mg=20)
         # Demo numbers are in +999, a country code that does not exist: they can never be dialled, so no real person
         # is rung by a demo call, a scheduler tick or a test. Real numbers are added by the owner in the app.
         for kid, name, local, phone in (
@@ -155,7 +155,8 @@ def _seed_demo(ctx: AppContext, *, passcode: str, today: date, demo_pins: bool =
             (DILIP, "Dilip Pawar", "दिलीप पवार", "+999 00000 047"),
         ):
             directory.create_karigar(conn, ctx.clock, ctx.settings, shop_id=DEMO_SHOP_ID, karigar_id=kid, name=name,
-                                     name_local=local, phone=phone, language="hi", calls_consent=True)
+                                     name_local=local, phone=phone, language=ctx.settings.demo_language,
+                                     calls_consent=True)
         # Historical rates are simulated; the 17 Nov 2026 IBJA rates match the deck (slide 6).
         for days_after, r22 in ((-1, "11650"), (30, "11820"), (60, "11990"), (90, "12150")):  # from the fixed start
             day = (start.date() + timedelta(days=days_after)).isoformat()
@@ -215,10 +216,11 @@ def _seed_second_shop(ctx: AppContext, *, passcode: str, start: datetime, today:
     receipt codes of the first shop's earlier entries do not change."""
     with clock_at(ctx, start + timedelta(days=9)), write_begin(ctx.engine) as conn:
         directory.create_shop(conn, ctx.clock, shop_id=SECOND_SHOP_ID, name="Rao Jewellers", name_local="राव ज्वेलर्स",
-                              owner_name="Suresh Rao", owner_phone="+999 00000 002", language="hi",
-                              passcode=passcode, loss_tolerance_mg=20)
+                              owner_name="Suresh Rao", owner_phone="+999 00000 002",
+                              language=ctx.settings.demo_language, passcode=passcode, loss_tolerance_mg=20)
         directory.create_karigar(conn, ctx.clock, ctx.settings, shop_id=SECOND_SHOP_ID, karigar_id=RAMESH_AT_RAO,
-                                 name="Ramesh Soni", name_local="रमेश सोनी", phone="+999 00000 014", language="hi",
+                                 name="Ramesh Soni", name_local="रमेश सोनी", phone="+999 00000 014",
+                                 language=ctx.settings.demo_language,
                                  calls_consent=True)
         for days_after, r22 in ((-1, "11650"), (60, "11990")):
             directory.set_rate(conn, ctx.clock, shop_id=SECOND_SHOP_ID, karat=22, paise_per_g=rupees_to_paise(r22),

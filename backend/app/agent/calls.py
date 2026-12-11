@@ -176,8 +176,9 @@ def call_by_token(ctx: AppContext, call_id: str, token: str) -> dict[str, Any] |
     if not token or len(token) > 64:
         return None
     with ctx.engine.connect() as conn:
-        row = conn.execute(select(calls).where(and_(calls.c.id == call_id, calls.c.token_hash == token_hash(token)))) \
-            .mappings().first()
+        query = select(calls).join(karigars, karigars.c.id == calls.c.karigar_id).where(
+            calls.c.id == call_id, calls.c.token_hash == token_hash(token), karigars.c.erased_at.is_(None))
+        row = conn.execute(query).mappings().first()
     return dict(row) if row else None
 
 
@@ -187,7 +188,7 @@ def _facts(ctx: AppContext, call: dict[str, Any]) -> Facts:
         shop = conn.execute(select(shops).where(shops.c.id == call["shop_id"])).mappings().one()
         state = conn.execute(select(jobs.c.state).where(jobs.c.id == call["job_id"])).scalar() \
             if call["job_id"] else None
-    lang = k["language"] if k["language"] in ("hi", "en", "te", "kn") else "hi"
+    lang = k["language"] if k["language"] in ("hi", "en", "te", "kn") else "en"
     job = None
     if state:
         job = {"job_no": state["job_no"], "item": item_name(state["item"], lang).split(" (")[0],
@@ -240,13 +241,17 @@ def _policy(ctx: AppContext, st: dict[str, Any]):
     return ScriptedPolicy()
 
 
-def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
-    call = _load(ctx, call_id)
+def require_open_turn(call: dict) -> None:
     if call["status"] not in ("ringing", "in_progress"):
         raise CallRefused("call_over", "this call has ended")
-    st = dict(call["state"] or {})
-    if needs_pin(call) and not st.get("verified"):  # the structural guard: no policy runs before the PIN is right
+    if needs_pin(call) and not (call["state"] or {}).get("verified"):
         raise CallRefused("pin_required", PIN_REQUIRED)
+
+
+def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
+    call = _load(ctx, call_id)
+    require_open_turn(call)
+    st = dict(call["state"] or {})
     f = _facts(ctx, call)
     tools = ToolBox(ctx, karigar_id=call["karigar_id"], call_id=call_id, job_id=call["job_id"])
     policy = _policy(ctx, st)
@@ -281,7 +286,7 @@ def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
 # Every outbound call on these transports verifies the karigar's PIN before any job detail is spoken. On the browser
 # phone the language menu, name check and PIN run on the keypad screen over a WebSocket; once the PIN is right the
 # call screen continues over HTTP. Plivo has no DTMF here and is not judge-facing.
-PIN_GATED = ("browser",)
+PIN_GATED = ("browser", "plivo")
 
 
 PIN_REQUIRED = "PIN required: use the keypad helpline"

@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 from datetime import date
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import time_ns
 from typing import Any
 
 from sqlalchemy import and_, insert, select, text
@@ -124,8 +126,8 @@ def check_receipt_code(ctx: AppContext, code: str) -> dict[str, Any]:
             matches.append({"shop": r["shop_name"], "seq": r["seq"], "type": r["type"],
                             "date": r["created_at"][:10], "intact": intact})
         # A code that was sent but no longer matches any entry means the entry was rewritten.
-        rewritten = [{"shop_id": s.shop_id, "seq": s.event_seq} for s in sent
-                     if not any(m["seq"] == s.event_seq for m in matches)]
+        present = {(row["shop_id"], row["seq"]) for row in rows}
+        rewritten = {(s.shop_id, s.event_seq) for s in sent if (s.shop_id, s.event_seq) not in present}
     return {"valid_format": True, "code": f"{norm[:4]}-{norm[4:]}", "matches": matches,
             "sent_but_missing": len(rewritten)}
 
@@ -173,15 +175,22 @@ def run_backup(ctx: AppContext, shop_id: str) -> dict[str, Any]:
     folder = Path(ctx.settings.backup_dir) / shop_id
     folder.mkdir(parents=True, exist_ok=True)
     stamp = ctx.clock.now().strftime("%Y-%m-%dT%H%M%S")
-    path = folder / f"{stamp}.jsonl"
+    stem = f"{stamp}-{time_ns()}"
+    path = folder / f"{stem}.jsonl"
     count, head = 0, None
-    with ctx.engine.connect() as conn, path.open("w", encoding="utf-8") as fh:
-        for r in conn.execute(select(events).where(events.c.shop_id == shop_id).order_by(events.c.seq)).mappings():
-            fh.write(json.dumps(dict(r), ensure_ascii=False, sort_keys=True) + "\n")
-            count += 1
-            head = r["hash"]
-    (folder / f"{stamp}.manifest.json").write_text(json.dumps(
-        {"shop_id": shop_id, "events": count, "head_hash": head, "created_at": ctx.clock.now_iso()}))
+    # The verifier discovers *.jsonl. Publish that file only after the entire export and manifest exist.
+    with TemporaryDirectory(dir=folder) as staging:
+        staged = Path(staging) / path.name
+        with ctx.engine.connect() as conn, staged.open("w", encoding="utf-8") as fh:
+            for r in conn.execute(select(events).where(events.c.shop_id == shop_id).order_by(events.c.seq)).mappings():
+                fh.write(json.dumps(dict(r), ensure_ascii=False, sort_keys=True) + "\n")
+                count += 1
+                head = r["hash"]
+        manifest = Path(staging) / f"{stem}.manifest.json"
+        manifest.write_text(json.dumps(
+            {"shop_id": shop_id, "events": count, "head_hash": head, "created_at": ctx.clock.now_iso()}))
+        manifest.replace(folder / manifest.name)
+        staged.replace(path)
     return {"path": str(path.name), "events": count, "fingerprint": receipt_code(head) if head else None}
 
 

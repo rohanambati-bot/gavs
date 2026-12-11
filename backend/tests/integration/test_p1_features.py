@@ -59,6 +59,35 @@ def test_a_number_typed_by_another_shop_is_not_linked_until_he_confirms_a_parchi
     assert linked == {SECOND_SHOP_ID}  # shop_x never had a parchi confirmed by him
 
 
+def test_live_portals_and_lender_shares_require_each_shop_link(two_shops):
+    from app.db import write_begin
+    from app.seed import SALIM
+
+    two_shops.settings.demo_mode = False
+    root = "/api/k/" + portal_token(two_shops.settings, RAMESH)
+    second = portal_token(two_shops.settings, RAMESH_AT_RAO)
+    wrong_person = portal_token(two_shops.settings, SALIM)
+    with TestClient(create_app(two_shops.settings, ctx=two_shops)) as client:
+        assert client.get(root).json()["other_shops"] == []
+        for proof in (wrong_person, "a" * 32):
+            assert client.post(root + "/shops", json={"portals": [proof]}).status_code == 400
+            assert client.post(root + "/record-share", json={"portals": [proof]}).status_code == 400
+        selection = {"portals": [second, second]}
+        combined = client.post(root + "/shops", json=selection).json()
+        assert [s["shop"]["name"] for s in combined["other_shops"]] == ["Rao Jewellers"]
+        for body, count in (({}, 1), (selection, 2)):
+            share = client.post(root + "/record-share", json=body)
+            assert share.status_code == 201
+            target = "/api/r/" + share.json()["url"].rsplit("/", 1)[1]
+            assert client.get(target).json()["jewellers"] == count
+        assert not client.get(root).json()["other_shops"]
+        with write_begin(two_shops.engine) as conn:
+            directory.erase_karigar(conn, two_shops.clock, RAMESH_AT_RAO, shop_id=SECOND_SHOP_ID)
+        assert client.get(target).json()["jewellers"] == 1
+        assert client.delete(root + "/record-share").json()["revoked"] == 2
+        assert client.get(target).status_code == 404
+
+
 def test_a_button_reaches_the_shop_of_its_job_even_when_the_other_shop_wrote_last(two_shops):
     from sqlalchemy import select
 
@@ -159,11 +188,20 @@ def test_refiner_link_report_and_apply_rerun_the_loss_check(owner, anon, demo_jo
     before = r.json()["state"]["loss"]["excess_mg"]
     assert before == 1620
     made = owner.post(f"/api/jobs/{jid}/refiner").json()
+    assert owner.post(f"/api/jobs/{jid}/refiner").json() == made
     token = made["url"].rsplit("/", 1)[1]
     view = anon.get(f"/api/f/{token}").json()
     assert view["dust_mg"] == 538 and "karigar" not in view and "Ramesh" not in str(view)  # no name, no money
     assert anon.post(f"/api/f/{token}", data={"fine_g": "0.900"}).status_code == 400  # more than the dust sent
-    assert anon.post(f"/api/f/{token}", data={"fine_g": "0.410", "note": "assay 76%"}).json()["fine_mg"] == 410
+    assert anon.post(f"/api/f/{token}", data={"fine_g": "0.410"},
+                     files={"photo": ("memo.ogg", b"OggSsample", "audio/ogg")}).status_code == 415
+    image = bytes.fromhex("89504e470d0a1a0a") + b"synthetic assay"
+    report = anon.post(f"/api/f/{token}", data={"fine_g": "0.410", "note": "assay 76%"},
+                       files={"photo": ("memo.png", image, "image/png")})
+    assert report.json()["fine_mg"] == 410
+    upload = anon.get(f"/api/f/{token}").json()["report"]["upload_id"]
+    assert anon.get(f"/api/uploads/{upload}").status_code == 401
+    assert owner.get(f"/api/uploads/{upload}").content == image
     assert owner.get("/api/agent/desk").json()["waiting"][-1]["kind"] in ("refiner", "settle", "pay", "date")
     job = owner.post(f"/api/jobs/{jid}/refiner/{made['id']}/apply").json()
     assert job["refiner"][0]["applied_at"] and job["state"]["loss"] is not None

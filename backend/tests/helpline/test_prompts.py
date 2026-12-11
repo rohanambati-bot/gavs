@@ -44,10 +44,10 @@ def test_every_machine_say_renders_in_both_languages():
                 assert prompts.render(out.key, out.vars, lang)
 
 
-def test_numbers_spoken_and_unknown_language_is_hindi():
+def test_numbers_spoken_and_unknown_language_is_english():
     assert "62.4" in prompts.render("job_line", {"job_no": 3, "item": "ring", "weight": "62.4", "due": "2026-12-05"}, "en")
     assert "19,947" in prompts.render("dues_total", {"total_paise": 1994706}, "en")
-    assert prompts.render("dues_none", {}, "ta") == prompts.PROMPTS["hi"]["dues_none"]
+    assert prompts.render("dues_none", {}, "ta") == prompts.PROMPTS["en"]["dues_none"]
     assert "5 Dec" in prompts.render("job_line", {"job_no": 3, "item": "x", "weight": "1", "due": "2026-12-05"}, "en")
 
 

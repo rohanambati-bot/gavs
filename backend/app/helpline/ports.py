@@ -39,9 +39,9 @@ Out = Say | Hangup | HandOff | Verified
 @dataclass(frozen=True)
 class KarigarInfo:
     id: str
-    language: str  # "en" | "hi" | "te" | "kn" (anything else behaves as "hi")
+    language: str  # "en" | "hi" | "te" | "kn" (anything else behaves as "en")
     name: str
-    shop_language: str = "hi"  # the shop's default language: the greeting is in it
+    shop_language: str = "en"  # the shop's default language: the greeting is in it
     language_chosen: bool = False  # he picked a language from the menu on an earlier call
 
 
@@ -51,7 +51,9 @@ class JobInfo:
     item: str  # spoken name in the karigar's language
     weight: str  # spoken grams, e.g. "62.4"
     due_date: str  # ISO date
-    version_seq: int  # the parchi version read out (confirm is bound to it)
+    version_seq: int  # the exact receipt, settlement proposal or payment being read
+    amount_paise: int = 0
+    detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -60,7 +62,8 @@ class DuesInfo:
     lines: list[tuple[int, int]]  # (job_no, owed_paise)
 
 
-ActionResult = Literal["done", "already", "not_eligible", "stale"]
+ActionResult = Literal["done", "already", "not_eligible", "stale", "review"]
+ActionKind = Literal["ready", "parchi", "settlement", "payment"]
 
 
 class HelplineBackend(Protocol):
@@ -77,9 +80,10 @@ class HelplineBackend(Protocol):
     def record_signin(self, karigar_id: str, call_ref: str, first_time: bool) -> None: ...
     def open_jobs(self, karigar_id: str) -> list[JobInfo]: ...
     def dues(self, karigar_id: str) -> DuesInfo: ...
-    def pickable(self, karigar_id: str, kind: Literal["ready", "parchi"]) -> list[JobInfo]: ...
+    def pickable(self, karigar_id: str, kind: ActionKind) -> list[JobInfo]: ...
     def mark_ready(self, karigar_id: str, job_no: int, version_seq: int, call_ref: str) -> ActionResult: ...
     def confirm_parchi(self, karigar_id: str, job_no: int, version_seq: int, call_ref: str) -> ActionResult: ...
+    def respond(self, karigar_id: str, job: JobInfo, kind: ActionKind, agree: bool) -> ActionResult: ...
     def start_ai_call(self, karigar_id: str, phone: str) -> str: ...  # returns the call id
 
 

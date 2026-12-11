@@ -69,6 +69,20 @@ test("the ? button brings the welcome back", async ({ page }) => {
   await expect(page.getByRole("dialog", { name: "Welcome to Har Gram Hisab" })).toBeVisible();
 });
 
+test("a live shop opens directly to sign-in and keeps the general help video", async ({ page }) => {
+  await page.route("**/api/health", (route) => route.fulfill({ json: { ok: true, demo: false } }));
+  await page.goto("/login?next=%2Fjobs");
+  await expect(page.getByLabel("Shop ID")).toBeVisible();
+  await expect(page.getByRole("main").locator("..")).toHaveCSS("display", "grid");
+  await expect(page.getByLabel("Shop ID")).toHaveValue("");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Help", exact: true }).click();
+  const help = page.getByRole("dialog", { name: "Welcome to Har Gram Hisab" });
+  await expect(help.getByRole("button", { name: "Play intro video" })).toBeVisible();
+  await expect(help.getByRole("button", { name: "Start guided tour" })).toHaveCount(0);
+  await expect(page.getByText("Demo shop:", { exact: false })).toHaveCount(0);
+});
+
 test("a missing video says so instead of showing a dead player", async ({ page }) => {
   await page.route("**/intro/*", (r) => r.fulfill({ status: 404 }));
   await page.goto("/login");

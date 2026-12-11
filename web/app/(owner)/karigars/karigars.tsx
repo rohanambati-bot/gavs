@@ -61,7 +61,7 @@ function KarigarCard({ k }: { k: KarigarSummary }) {
 
 function AddKarigar({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: () => void }) {
   const { t } = useT();
-  const [f, setF] = useState({ name: "", name_local: "", phone: "", language: "hi" as Lang, calls_consent: true, data_consent: false });
+  const [f, setF] = useState({ name: "", name_local: "", phone: "", language: "en" as Lang, calls_consent: true, data_consent: false });
   const [error, setError] = useState<{ field?: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -73,7 +73,7 @@ function AddKarigar({ open, onClose, onAdded }: { open: boolean; onClose: () => 
       toast(t("karigars.added", { name: f.name }));
       onAdded();
       onClose();
-      setF({ name: "", name_local: "", phone: "", language: "hi", calls_consent: true, data_consent: false });
+      setF({ name: "", name_local: "", phone: "", language: "en", calls_consent: true, data_consent: false });
     } catch (e) {
       setError({ field: e instanceof ApiError ? (e.field ?? (e.code.includes("phone") ? "phone" : undefined)) : undefined, message: errorText(e) });
     } finally {

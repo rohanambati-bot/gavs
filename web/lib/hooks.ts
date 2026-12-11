@@ -22,7 +22,11 @@ export function useJobs(status?: string) {
 }
 
 export function useJob(id: string | undefined) {
-  return useSWR<JobDetail>(id ? `/api/jobs/${id}` : null, fetcher, opts);
+  return useSWR<JobDetail>(id ? `/api/jobs/${id}` : null, fetcher, {
+    ...opts,
+    refreshInterval: (job) => job?.messages.some((m) => ["queued", "sending", "accepted"].includes(m.status)) ||
+      job?.calls.some((c) => ["ringing", "in_progress"].includes(c.status)) ? 2000 : 0,
+  });
 }
 
 export function useDesk(jobId?: string) {

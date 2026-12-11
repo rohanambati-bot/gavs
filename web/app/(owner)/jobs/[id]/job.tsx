@@ -54,6 +54,7 @@ export function JobScreen() {
   const versionEvent = job.timeline.find((e) => e.seq === s.version_seq);
   const confirmEvent = s.confirmations.length ? job.timeline.find((e) => e.seq === s.confirmations.at(-1)!.seq) : undefined;
   const whatsapp = job.messages.filter((m) => m.kind.startsWith("parchi_")).at(-1);
+  const latestNotice = job.messages.filter((m) => m.direction === "out" && m.to_role === "karigar").at(-1);
   const todayIso = today?.today ?? "";
   const extra: { label: string; icon: React.ReactNode; onSelect: () => void; ghost?: boolean }[] = [
     ...(open ? [{ label: t("job.detail.top_up"), icon: <Plus className="size-4" aria-hidden />, onSelect: () => setTopUp(true) }] : []),
@@ -90,6 +91,13 @@ export function JobScreen() {
             </h1>
             <div className="mt-2 flex flex-wrap items-center gap-2"><StatusPill status={job.status} /><Flags flags={job.flags} max={5} /></div>
           </div>
+          {(whatsapp || latestNotice) && (
+            <div className="flex flex-wrap gap-2">
+              {whatsapp && <WhatsAppStatus label={t("wa.receipt")} message={whatsapp} fresh={fresh} />}
+              {latestNotice && latestNotice.id !== whatsapp?.id &&
+                <WhatsAppStatus label={t("wa.latest")} message={latestNotice} fresh={false} />}
+            </div>
+          )}
           {/* The next step for this job comes first; on a phone the rest sit under More. */}
           <div className="flex flex-wrap gap-2">
             {open && <ButtonLink href={`/jobs/${job.id}/return`} icon={<PackageOpen className="size-4" />}>{t("job.detail.log_return")}</ButtonLink>}
@@ -151,7 +159,6 @@ export function JobScreen() {
                     {t("common.open")} ↗
                   </a>
                 </div>
-                {whatsapp && <WhatsAppStatus status={whatsapp.status} error={whatsapp.error} fresh={fresh} />}
               </div>
             </Card>
           )}
@@ -220,15 +227,18 @@ function Stepper({ status }: { status: string }) {
   );
 }
 
-function WhatsAppStatus({ status, error, fresh }: { status: string; error: string | null; fresh: boolean }) {
+function WhatsAppStatus({ label, message, fresh }: { label: string; message: JobDetail["messages"][number]; fresh: boolean }) {
   const { t } = useT();
-  const ok = ["sent", "delivered", "read"].includes(status);
-  const known = ["sent", "delivered", "read", "queued", "failed", "window_closed"].includes(status);
-  const text = known ? t(`wa.${status}` as Key) : `WhatsApp ${status}`;
+  const { status, provider, error } = message;
+  const ready = ["delivered", "read"].includes(status) || (provider === "simulator" && status === "sent");
+  const known = ["accepted", "sending", "sent", "delivered", "read", "queued", "failed", "unknown", "window_closed"];
+  const text = provider === "simulator" && status === "sent" ? t("wa.simulated")
+    : known.includes(status) ? t(`wa.${status}` as Key) : t("wa.unknown");
   return (
-    <p className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${ok ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn"} ${fresh ? "animate-rise" : ""}`}>
+    <p role="status" title={error ?? undefined}
+      className={`inline-flex flex-wrap items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-semibold ${ready ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn"} ${fresh ? "animate-rise" : ""}`}>
       <MessageCircle className="size-3.5" aria-hidden />
-      {text}{!ok && error ? `: ${error}` : ""}
+      <span>{label} · {text}</span>
     </p>
   );
 }

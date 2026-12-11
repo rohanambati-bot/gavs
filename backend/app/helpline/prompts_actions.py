@@ -1,0 +1,53 @@
+# ruff: noqa: E501
+"""Prompts for the phone-only settlement and payment actions."""
+
+ACTION_LINES = {
+    "en": {
+        "menu": "For a shop callback, press 6. Jobs, 1. Dues, 2. Mark ready, 3. Confirm a parchi, 4. Settlement, 5. Payment, 7. Change language, 8. Assistant, 9. Repeat, 0.",
+        "pick_settlement": "Enter the job number for the settlement, followed by hash.",
+        "pick_payment": "Enter the job number to hear its latest payment, followed by hash.",
+        "none_settlement": "There is no settlement waiting for your approval.",
+        "none_payment": "There is no recent payment waiting for an answer.",
+        "readback_settlement": "Job {job_no}. {detail}. Your labour is {owed} rupees. To agree, press 1. To ask the shop to review it, press 3. To cancel, press 2.",
+        "readback_payment": "Job {job_no}. The shop recorded {owed} rupees on {due}. If you received it, press 1. If you did not receive it, press 3. To cancel, press 2.",
+        "done_settlement": "Settlement for job {job_no} is confirmed.",
+        "done_payment": "You confirmed the payment for job {job_no}.",
+        "review_saved": "The shop has been told about your objection for job {job_no}.",
+    },
+    "hi": {
+        "menu": "दुकान से फ़ोन चाहिए तो 6 दबाइए। काम सुनने के लिए 1। बाकी पैसा 2। काम तैयार 3। पर्ची पक्की 4। हिसाब 5। भुगतान 7। भाषा 8। सहायक 9। फिर सुनने के लिए 0।",
+        "pick_settlement": "हिसाब के लिए जॉब नंबर डालकर हैश दबाइए।",
+        "pick_payment": "आख़िरी भुगतान सुनने के लिए जॉब नंबर डालकर हैश दबाइए।",
+        "none_settlement": "अभी आपकी मंज़ूरी के लिए कोई हिसाब बाकी नहीं है।",
+        "none_payment": "किसी नए भुगतान की पुष्टि बाकी नहीं है।",
+        "readback_settlement": "जॉब {job_no}। {detail}। आपकी मज़दूरी {owed} रुपये है। मंज़ूर है तो 1। दोबारा जाँचने को कहने के लिए 3। रद्द करने के लिए 2।",
+        "readback_payment": "जॉब {job_no}। दुकान ने {due} को {owed} रुपये दर्ज किए। मिले हैं तो 1 दबाइए। नहीं मिले तो 3। रद्द करने के लिए 2।",
+        "done_settlement": "जॉब {job_no} का हिसाब पक्का हुआ।",
+        "done_payment": "जॉब {job_no} का भुगतान मिलने की पुष्टि दर्ज हुई।",
+        "review_saved": "जॉब {job_no} की आपकी आपत्ति दुकान को बता दी गई।",
+    },
+    "kn": {
+        "menu": "ಅಂಗಡಿಯಿಂದ ಕರೆ ಬೇಕಾದರೆ 6 ಒತ್ತಿ. ಕೆಲಸಗಳಿಗೆ 1. ಬಾಕಿಗೆ 2. ಕೆಲಸ ಸಿದ್ಧ ಎಂದರೆ 3. ಪರ್ಚಿ ಒಪ್ಪಲು 4. ಲೆಕ್ಕಕ್ಕೆ 5. ಪಾವತಿಗೆ 7. ಭಾಷೆಗೆ 8. ಸಹಾಯಕನಿಗೆ 9. ಮತ್ತೆ ಕೇಳಲು 0.",
+        "pick_settlement": "ಲೆಕ್ಕ ಕೇಳಲು ಕೆಲಸದ ಸಂಖ್ಯೆಯನ್ನು ಹಾಕಿ ಹ್ಯಾಶ್ ಒತ್ತಿ.",
+        "pick_payment": "ಕೊನೆಯ ಪಾವತಿ ಕೇಳಲು ಕೆಲಸದ ಸಂಖ್ಯೆಯನ್ನು ಹಾಕಿ ಹ್ಯಾಶ್ ಒತ್ತಿ.",
+        "none_settlement": "ನಿಮ್ಮ ಒಪ್ಪಿಗೆಗಾಗಿ ಕಾಯುತ್ತಿರುವ ಲೆಕ್ಕ ಇಲ್ಲ.",
+        "none_payment": "ನಿಮ್ಮ ಉತ್ತರಕ್ಕಾಗಿ ಕಾಯುತ್ತಿರುವ ಹೊಸ ಪಾವತಿ ಇಲ್ಲ.",
+        "readback_settlement": "ಕೆಲಸ {job_no}. {detail}. ನಿಮ್ಮ ಕೂಲಿ {owed} ರೂಪಾಯಿ. ಒಪ್ಪಿದರೆ 1 ಒತ್ತಿ. ಅಂಗಡಿ ಮರುಪರಿಶೀಲಿಸಲು 3. ರದ್ದು ಮಾಡಲು 2.",
+        "readback_payment": "ಕೆಲಸ {job_no}. ಅಂಗಡಿಯು {due} ರಂದು {owed} ರೂಪಾಯಿ ಪಾವತಿ ದಾಖಲಿಸಿದೆ. ಹಣ ಸಿಕ್ಕರೆ 1 ಒತ್ತಿ. ಸಿಗದಿದ್ದರೆ 3. ರದ್ದು ಮಾಡಲು 2.",
+        "done_settlement": "ಕೆಲಸ {job_no} ಲೆಕ್ಕ ಖಚಿತವಾಗಿದೆ.",
+        "done_payment": "ಕೆಲಸ {job_no} ಹಣ ಸಿಕ್ಕಿದೆ ಎಂದು ದಾಖಲಿಸಲಾಗಿದೆ.",
+        "review_saved": "ಕೆಲಸ {job_no} ಬಗ್ಗೆ ನಿಮ್ಮ ಆಕ್ಷೇಪವನ್ನು ಅಂಗಡಿಗೆ ತಿಳಿಸಲಾಗಿದೆ.",
+    },
+    "te": {
+        "menu": "దుకాణం నుంచి కాల్ కావాలంటే 6 నొక్కండి. పనులకు 1. బాకీకి 2. పని సిద్ధమైతే 3. పర్చీ ధృవీకరణకు 4. లెక్కకు 5. చెల్లింపుకు 7. భాషకు 8. సహాయకుడికి 9. మళ్లీ వినడానికి 0.",
+        "pick_settlement": "లెక్క వినడానికి పని నంబరు ఇచ్చి హాష్ నొక్కండి.",
+        "pick_payment": "చివరి చెల్లింపు వినడానికి పని నంబరు ఇచ్చి హాష్ నొక్కండి.",
+        "none_settlement": "మీ అంగీకారం కోసం వేచి ఉన్న లెక్క లేదు.",
+        "none_payment": "మీ సమాధానం కోసం వేచి ఉన్న కొత్త చెల్లింపు లేదు.",
+        "readback_settlement": "పని {job_no}. {detail}. మీ కూలి {owed} రూపాయలు. అంగీకరిస్తే 1 నొక్కండి. మళ్లీ చూడమంటే 3. రద్దు చేయడానికి 2.",
+        "readback_payment": "పని {job_no}. దుకాణం {due} న {owed} రూపాయలు నమోదు చేసింది. డబ్బు అందితే 1. అందకపోతే 3. రద్దు చేయడానికి 2.",
+        "done_settlement": "పని {job_no} లెక్క ఖరారైంది.",
+        "done_payment": "పని {job_no} చెల్లింపు అందినట్లు నమోదైంది.",
+        "review_saved": "పని {job_no} గురించి మీ అభ్యంతరం దుకాణానికి తెలిపాం.",
+    },
+}

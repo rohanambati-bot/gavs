@@ -41,6 +41,7 @@ export default defineConfig({
       env: {
         APP_ENV: "dev",
         DEMO_MODE: "true",
+        DEMO_LANGUAGE: "hi", // the original demo-story assertions use this fixture language
         DATABASE_URL: `sqlite:///${DB}`,
         SECRET_KEY: "e2e-secret-key-that-is-long-enough-1234567890",
         PUBLIC_WEB_URL: WEB,

@@ -30,8 +30,8 @@ export function LoginForm() {
     setError(null);
     try {
       await api("/api/auth/login", { body: { shop_id: shop.trim(), username: username.trim() || undefined, passcode: code } });
-      // Forget everything cached while logged out (the 401s), then load the session fresh.
-      await mutate(() => true, undefined, { revalidate: false });
+      // Clear data scoped to the previous session. Public health also drives the welcome screen and tour.
+      await mutate((key) => key !== "/api/health", undefined, { revalidate: false });
       await mutate("/api/auth/me");
       const next = params.get("next");
       router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");

@@ -8,6 +8,7 @@ import json
 import logging
 import secrets
 
+import httpx
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, WebSocket
 from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 from sqlalchemy import and_, or_, select
@@ -18,9 +19,10 @@ from app.api.deps import ApiError, get_ctx, limit, owner_shop
 from app.api.schemas import SimSendIn
 from app.context import AppContext
 from app.core.realtime import job_topic, karigar_topic, shop_topic
-from app.core.security import new_id, verify_meta_signature
+from app.core.security import new_id, verify_meta_signature, verify_webhook_signature
 from app.db import messages
 from app.helpline.ports import HelplineDisabled
+from app.integrations import openwa
 from app.integrations.whatsapp import InboundMessage, parse_meta_webhook
 from app.services import directory, notify
 from app.services import jobs as cmd
@@ -28,6 +30,7 @@ from app.services.inbound import handle_inbound
 from app.services.staff import active_account
 from app.telephony.bridge import Bridge
 from app.telephony.browser import BrowserProvider
+from app.telephony.plivo import PlivoProvider, inbound_ticket, take_inbound_ticket
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -49,6 +52,8 @@ def wa_verify(request: Request, ctx: AppContext = Depends(get_ctx)):
 
 @router.post("/whatsapp/webhook")
 async def wa_receive(request: Request, ctx: AppContext = Depends(get_ctx)):
+    if ctx.whatsapp.name == "openwa":
+        raise ApiError(404, "not_found", "the Meta webhook is off")
     raw = await request.body()
     secret = ctx.settings.meta_wa_app_secret
     if not secret or not verify_meta_signature(raw, request.headers.get("x-hub-signature-256"), secret):
@@ -68,6 +73,45 @@ async def wa_receive(request: Request, ctx: AppContext = Depends(get_ctx)):
     return {"ok": True}
 
 
+@router.post("/whatsapp/openwa/webhook")
+async def openwa_receive(request: Request, ctx: AppContext = Depends(get_ctx)):
+    provider = ctx.whatsapp
+    if not isinstance(provider, openwa.OpenWA):
+        raise ApiError(404, "not_found", "the OpenWA webhook is off")
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > 1_500_000:
+            raise ApiError(413, "payload_too_large", "OpenWA webhook is too large")
+    secret = ctx.settings.openwa_webhook_secret
+    if not secret or not verify_webhook_signature(raw, request.headers.get("x-openwa-signature"), secret):
+        raise ApiError(401, "bad_signature", "signature check failed")
+    try:
+        payload = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise ApiError(400, "bad_json", "body is not JSON") from exc
+    if not isinstance(payload, dict) or payload.get("sessionId") != ctx.settings.openwa_session_id:
+        raise ApiError(403, "bad_session", "OpenWA session does not match")
+    event, data = payload.get("event"), payload.get("data")
+    if not isinstance(data, dict):
+        raise ApiError(400, "bad_event", "OpenWA event data is missing")
+    if event in ("message.ack", "message.failed"):
+        receipt = openwa.receipt(event, data)
+        if receipt and not await asyncio.to_thread(notify.openwa_receipt, ctx, receipt):
+            raise ApiError(503, "send_in_progress", "retry the receipt after the send completes")
+    if event == "message.received" and data.get("kind") in (None, "individual"):
+        sender, message_id = data.get("from"), data.get("id")
+        if (isinstance(sender, str) and isinstance(message_id, str) and 0 < len(message_id) <= 120
+                and not data.get("isGroup") and not data.get("fromMe")):
+            try:
+                phone = await asyncio.to_thread(provider.phone_for_sender, sender)
+            except (httpx.HTTPError, ValueError, AttributeError) as exc:
+                raise ApiError(503, "contact_lookup_pending", "retry the OpenWA contact lookup") from exc
+            if phone:
+                msg, audio = openwa.inbound_message(data, phone)
+                await asyncio.to_thread(handle_inbound, ctx, msg, audio=audio)
+    return {"ok": True}
+
 
 # ------------------------------------------------- WhatsApp simulator (demo phone)
 
@@ -80,7 +124,7 @@ def _require_simulator(ctx: AppContext) -> None:
 def _thread(ctx: AppContext, *, karigar_id: str | None = None, shop_id: str | None = None) -> list[dict]:
     with ctx.engine.connect() as conn:
         if karigar_id:
-            q = select(messages).where(messages.c.karigar_id == karigar_id)
+            q = select(messages).where(messages.c.karigar_id == karigar_id, messages.c.to_role == "karigar")
         else:
             q = select(messages).where(and_(messages.c.shop_id == shop_id, messages.c.to_role == "owner",
                                             or_(messages.c.karigar_id.is_(None), messages.c.direction == "out")))
@@ -104,7 +148,8 @@ def sim_thread(token: str, ctx: AppContext = Depends(get_ctx)):
         shop = directory.get_shop(conn, k["shop_id"])
     return {"name": directory.display_name(k), "phone": k["phone"], "language": k["language"],
             "shop": shop["name_local"] if k["language"] == "hi" and shop["name_local"] else shop["name"],
-            "provider": ctx.whatsapp.name, "messages": _thread(ctx, karigar_id=k["id"])}
+            "provider": ctx.whatsapp.name, "messages": _thread(ctx, karigar_id=k["id"]),
+            "language_chosen": bool(ctx.setting(f"lang_chosen:{k['id']}", False))}
 
 
 @router.post("/sim/whatsapp/{token}/send", dependencies=[Depends(limit("sim", 120))])
@@ -232,11 +277,23 @@ def plivo_hangup(call_id: str, sig: str = Query(""), ctx: AppContext = Depends(g
 @router.websocket("/telephony/plivo/stream/{call_id}")
 async def plivo_stream(websocket: WebSocket, call_id: str, sig: str = Query("")):
     ctx: AppContext = websocket.app.state.ctx
-    if not plivo.check_sig(ctx, call_id, sig):
+    if ctx.settings.telephony_provider != "plivo" or not plivo.check_sig(ctx, call_id, sig):
         await websocket.close(code=4403)
         return
+    from app.helpline import service
+
+    try:
+        session = await asyncio.to_thread(service.make_outbound_session, ctx, call_id, now=ctx.clock.local_now)
+    except HelplineDisabled:
+        await websocket.close(code=4503)
+        return
+    if not ctx.sarvam.enabled:
+        await websocket.close(code=4503)
+        return
+    audio, captions = _helpline_hooks(ctx)
     await websocket.accept()
-    await plivo.PlivoBridge(ctx, websocket, call_id).run()
+    await Bridge(ctx, websocket, PlivoProvider(), call_id=call_id, session=session, prompt_audio=audio,
+                 prompt_text=captions, lang_backend=service.language_backend(ctx)).run()
 
 
 # ---------------------------------------------------------------------- helpline plumbing
@@ -255,6 +312,42 @@ def _helpline_hooks(ctx: AppContext):
 
     return (lambda key, vars_, lang: service.prompt_audio(ctx, key, vars_, lang),
             lambda key, vars_, lang: service.prompt_text(ctx, key, vars_, lang))
+
+
+@router.post("/telephony/plivo/inbound", dependencies=[Depends(limit("plivo_inbound", 120))])
+async def plivo_inbound(request: Request, ctx: AppContext = Depends(get_ctx)):
+    if ctx.settings.telephony_provider != "plivo":
+        raise ApiError(404, "not_found", "the carrier line is off")
+    if not ctx.settings.pin_pepper or not ctx.sarvam.enabled:
+        raise ApiError(503, "phone_unavailable", "keypad PIN and audio must be configured")
+    raw = await request.form()
+    if request.url.query or len(raw) != len(raw.multi_items()) or any(not isinstance(v, str) for v in raw.values()):
+        raise ApiError(400, "bad_request", "invalid call callback")
+    ref = await asyncio.to_thread(inbound_ticket, ctx, dict(raw),
+                                 request.headers.get("x-plivo-signature-v3", ""),
+                                 request.headers.get("x-plivo-signature-v3-nonce", ""))
+    if ref is None:
+        raise ApiError(403, "bad_signature", "call could not be verified")
+    return Response(content=plivo.answer_xml(ctx, ref, inbound=True), media_type="application/xml")
+
+
+@router.websocket("/telephony/plivo/inbound-stream/{call_ref}")
+async def plivo_inbound_stream(websocket: WebSocket, call_ref: str, sig: str = Query("")):
+    from app.helpline import service
+
+    ctx: AppContext = websocket.app.state.ctx
+    if ctx.settings.telephony_provider != "plivo" or not ctx.settings.pin_pepper or not ctx.sarvam.enabled:
+        await websocket.close(code=4403)
+        return
+    phone = await asyncio.to_thread(take_inbound_ticket, ctx, call_ref, sig)
+    if phone is None:
+        await websocket.close(code=4403)
+        return
+    session = _new_session(ctx, phone, call_ref)
+    audio, captions = _helpline_hooks(ctx)
+    await websocket.accept()
+    await Bridge(ctx, websocket, PlivoProvider(), session=session, prompt_audio=audio,
+                 prompt_text=captions, lang_backend=service.language_backend(ctx)).run()
 
 
 # ----------------------------------------------------- browser keypad helpline (TELEPHONY_PROVIDER=browser)

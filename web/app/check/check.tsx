@@ -81,7 +81,7 @@ export function CheckScreen() {
                     </div>
                   </Card>
                 ))}
-                {res.matches.length === 0 && (
+                {(res.matches.length === 0 || (res.sent_but_missing ?? 0) > 0) && (
                   <Card className={`flex items-start gap-3 p-4 ${res.sent_but_missing ? "border-bad/40" : ""}`}>
                     <ShieldAlert className={`size-7 shrink-0 ${res.sent_but_missing ? "text-bad" : "text-faint"}`} aria-hidden />
                     <p className="font-medium text-ink-soft">{res.sent_but_missing ? w.missing : w.none}</p>

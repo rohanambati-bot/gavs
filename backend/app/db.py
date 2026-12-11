@@ -47,7 +47,7 @@ shops = Table(
     Column("name_local", String(120)),
     Column("owner_name", String(120)),
     Column("owner_phone", String(20)),
-    Column("language", String(8), nullable=False, default="hi"),
+    Column("language", String(8), nullable=False, default="en"),
     Column("passcode_hash", String(200), nullable=False),
     Column("loss_tolerance_mg", Integer, nullable=False, default=20),
     Column("created_at", String(32), nullable=False),
@@ -72,7 +72,7 @@ karigars = Table(
     Column("name", String(120)),
     Column("name_local", String(120)),
     Column("phone", String(20)),
-    Column("language", String(8), nullable=False, default="hi"),
+    Column("language", String(8), nullable=False, default="en"),
     Column("calls_consent_at", String(32)),
     Column("data_consent_at", String(32)),
     Column("portal_token_hash", String(64), unique=True),
@@ -172,6 +172,13 @@ calls = Table(
     Index("ix_calls_job", "job_id"),
 )
 
+phone_tickets = Table(
+    "phone_tickets", metadata,
+    Column("call_ref", String(80), primary_key=True),
+    Column("phone", String(20)),
+    Column("expires_at", String(32), nullable=False),
+)
+
 messages = Table(
     "messages", metadata,
     Column("id", String(40), primary_key=True),
@@ -214,6 +221,7 @@ share_links = Table(
     Column("created_at", String(32), nullable=False),
     Column("expires_at", String(32), nullable=False),
     Column("revoked_at", String(32)),
+    Column("linked_ids", JSON),
 )
 
 # A refiner's report on the dust and sweepings of one job. The refiner opens a private link (only its hash is kept),
@@ -359,6 +367,7 @@ def init_db(engine: Engine) -> None:
     _add_missing_columns(engine, idempotency_keys, ("request_hash",))
     _add_missing_columns(engine, calls, ("trace",))
     _add_missing_columns(engine, messages, ("template_text", "language", "attempted_at"))
+    _add_missing_columns(engine, share_links, ("linked_ids",))
     _add_missing_columns(engine, shops, ("gstin",))
     install_append_only(engine)
 

@@ -26,11 +26,11 @@ def test_today_and_karigars(owner):
 
 
 def test_voice_parse_prefills_but_does_not_issue(owner, ramesh):
+    before = len(owner.get("/api/jobs").json())
     r = owner.post("/api/voice/parse-job", json={"text": "Ramesh ko 62.4 gram 22 carat diya, 8% wastage, 5 tareekh tak"})
     p = r.json()
     assert p["karigar_id"] == ramesh and p["weight_g"] == "62.4" and p["karat"] == 22 and p["wastage_pct"] == "8"
     assert p["missing"] == [] and "62.4 ग्राम" in p["readback"]
-    before = len(owner.get("/api/jobs").json())
     assert len(owner.get("/api/jobs").json()) == before  # parsing never creates a job
 
 

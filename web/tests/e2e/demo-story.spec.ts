@@ -47,7 +47,7 @@ test("issue → judge confirms → agent call → return → loss → two approv
   // Like a real call: the language menu, his name, then his PIN on the keypad. Nothing about the job before that.
   const keypadLine = (key: string) => judge.locator(`[data-testid=keypad-lines] [data-key="${key}"]`).first();
   const press = async (digits: string) => {
-    for (const d of digits) await judge.getByRole("button", { name: `Key ${d}`, exact: true }).click();
+    for (const d of digits) await judge.locator(`button[data-dtmf="${d}"]`).click();
   };
   await expect(keypadLine("lang_option")).toBeVisible();
   await expect(judge.locator("[data-testid=keypad-lines]").getByText(/62\.4/)).toHaveCount(0);

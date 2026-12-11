@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Literal
 
 from app.helpline.language import LanguagePicker
-from app.helpline.ports import HandOff, Hangup, HelplineBackend, JobInfo, KarigarInfo, Out, Say, Verified
+from app.helpline.ports import ActionKind, HandOff, Hangup, HelplineBackend, JobInfo, KarigarInfo, Out, Say, Verified
 from app.helpline.prompts import norm_lang
 
 IDLE_SECONDS = 10
@@ -36,14 +36,16 @@ class HelplineSession:
         self.b, self.phone, self.call_ref, self.now = backend, from_phone, call_ref, now
         self.outbound, self._given = outbound, karigar
         self.mode = "keypad"
-        self.lang = "hi"  # the bridge renders each Say with this
+        self.lang = "en"  # the bridge renders each Say with this
         self.k: KarigarInfo | None = None
         self.state = "new"
+        self._verified = False
+        self._chosen_lang: str | None = None
         self._buf = ""
         self._pin1 = ""
         self._first_time = False
         self._wrong = self._mismatch = self._invalid = self._reprompts = 0
-        self._kind: Literal["ready", "parchi"] = "ready"
+        self._kind: ActionKind = "ready"
         self._job: JobInfo | None = None
         self._last = now()
         self.picker: LanguagePicker | None = None  # alive while the language menu is open
@@ -133,7 +135,11 @@ class HelplineSession:
         """What to say again when the caller is idle or sent '*'."""
         if self.state == "readback":
             assert self._job is not None
-            return Say(f"readback_{self._kind}", self._job_vars(self._job))
+            job = self._job
+            values = self._job_vars(job)
+            if self._kind in ("settlement", "payment"):
+                values.update(owed_paise=job.amount_paise, detail=job.detail)
+            return Say(f"readback_{self._kind}", values)
         if self.state == "identity":
             return Say("confirm_identity", {"name": self._names(self.lang)[0]})
         return Say({"setup_code": "setup_code", "new_pin": "new_pin", "repeat_pin": "repeat_pin",
@@ -156,10 +162,19 @@ class HelplineSession:
         lang, timed_out = self.picker.chosen, self.picker.timed_out
         self.picker = None
         if not timed_out:
-            self.b.set_language(self.k.id, lang)  # saved: the menu is skipped next time
-        self.lang, self.state = lang, "identity"
+            self._chosen_lang = lang
+        self.lang = lang
+        if self._verified:
+            self._save_language()
+            return self._valid()
+        self.state = "identity"
         self._last, self._reprompts = self.now(), 0
         return [self._prompt()]
+
+    def _save_language(self) -> None:
+        if self._chosen_lang:
+            self.b.set_language(self.k.id, self._chosen_lang)
+            self._chosen_lang = None
 
     @staticmethod
     def _job_vars(j: JobInfo) -> dict:
@@ -274,6 +289,8 @@ class HelplineSession:
             return [Say("pin_mismatch"), Say("new_pin")]
         self.b.set_pin(self.k.id, pin, self.call_ref)
         self.b.record_signin(self.k.id, self.call_ref, True)
+        self._verified = True
+        self._save_language()
         self._note("pin", what="repeat_pin", result="saved")
         return self._to_menu(Say("pin_saved"))
 
@@ -286,6 +303,8 @@ class HelplineSession:
             return [self._wrong_say("wrong_pin", "enter_pin"), self._prompt()]
         self._note("pin", what="enter_pin", result=res)
         self.b.record_signin(self.k.id, self.call_ref, False)
+        self._verified = True
+        self._save_language()
         if self.outbound:
             self.mode, self.state = "ai", "ai"
             return [Verified()]
@@ -313,8 +332,8 @@ class HelplineSession:
                 return self._valid(Say("dues_none"))
             return self._valid(Say("dues_total", {"total_paise": d.total_paise}),
                                *(Say("dues_job", {"job_no": n, "owed_paise": p}) for n, p in d.lines))
-        if digit in ("3", "4"):
-            self._kind = "ready" if digit == "3" else "parchi"
+        if digit in ("3", "4", "5", "7"):
+            self._kind = {"3": "ready", "4": "parchi", "5": "settlement", "7": "payment"}[digit]
             if not self.b.pickable(k.id, self._kind):
                 return self._valid(Say(f"none_{self._kind}"))
             self._invalid = 0
@@ -323,6 +342,10 @@ class HelplineSession:
         if digit == "6":
             self.b.ask_shop_to_call(k.id)
             return self._end("callback_saved", "callback_requested")
+        if digit == "8":
+            self.picker = LanguagePicker(self.now, default=self.lang)
+            self.state = "lang"
+            return self.picker.reopen()
         if digit == "9":
             call_id = self.b.start_ai_call(k.id, self.phone)
             self.mode, self.state = "ai", "ai"
@@ -360,15 +383,19 @@ class HelplineSession:
         assert job is not None
         if digit == "2":
             return self._valid(Say("cancelled"))
-        if digit != "1":
+        if self._kind in ("settlement", "payment") and digit in ("1", "3"):
+            res = self.b.respond(self.k.id, job, self._kind, digit == "1")
+        elif self._kind in ("ready", "parchi") and digit == "1":
+            act = self.b.mark_ready if self._kind == "ready" else self.b.confirm_parchi
+            res = act(self.k.id, job.job_no, job.version_seq, self.call_ref)
+        else:
             return [self._prompt()]
-        act = self.b.mark_ready if self._kind == "ready" else self.b.confirm_parchi
-        res = act(self.k.id, job.job_no, job.version_seq, self.call_ref)
         if res == "stale":
             fresh = next((j for j in self.b.pickable(self.k.id, self._kind) if j.job_no == job.job_no), None)
             if fresh is None:
                 return self._valid(Say("changed"), Say("not_eligible"))
             self._job = fresh
             return [Say("changed"), self._prompt()]
-        key = {"done": f"done_{self._kind}", "already": "already_done"}.get(res, "not_eligible")
+        keys = {"done": f"done_{self._kind}", "already": "already_done", "review": "review_saved"}
+        key = keys.get(res, "not_eligible")
         return self._valid(Say(key, {"job_no": job.job_no}))

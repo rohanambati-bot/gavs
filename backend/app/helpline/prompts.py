@@ -11,8 +11,9 @@ from string import Formatter
 
 from app.agent.audio import pcm16_to_ulaw, resample, wav_unwrap
 from app.agent.script import spoken_rupees
+from app.helpline.prompts_actions import ACTION_LINES
 from app.helpline.prompts_indic import KN, LANGUAGE_LINES, TE
-from app.i18n import fmt_date
+from app.i18n import fmt_date, rate_rupees
 from app.integrations.sarvam import SpeechUnavailable
 
 log = logging.getLogger("helpline.prompts")
@@ -103,10 +104,11 @@ PROMPTS: dict[str, dict[str, str]] = {
 PROMPTS["te"], PROMPTS["kn"] = TE, KN
 for _lang, _lines in LANGUAGE_LINES.items():
     PROMPTS[_lang].update(_lines)
+    PROMPTS[_lang].update(ACTION_LINES[_lang])
 
 
 def norm_lang(lang: str | None) -> str:
-    return lang if lang in PROMPTS else "hi"  # anything but en/hi/te/kn is Hindi
+    return lang if lang in PROMPTS else "en"
 
 
 def _fields(template: str) -> set[str]:
@@ -121,7 +123,7 @@ def render(key: str, vars: dict | None, lang: str | None) -> str:
     if "total_paise" in v:
         v["total"] = spoken_rupees(v["total_paise"])
     if "owed_paise" in v:
-        v["owed"] = spoken_rupees(v["owed_paise"])
+        v["owed"] = rate_rupees(v["owed_paise"])
     return PROMPTS[lang][key].format(**v)
 
 

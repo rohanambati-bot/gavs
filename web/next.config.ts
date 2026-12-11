@@ -12,6 +12,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  distDir: process.env.HGH_WEB_BUILD_DIR ?? ".next",
   cacheComponents: true,
   partialPrefetching: true,
   // Voice dictation replays up to 30 seconds of audio and waits for the final transcript.

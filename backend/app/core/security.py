@@ -78,9 +78,12 @@ def unsign(value: str, secret: str, *, max_age_s: int) -> dict | None:
     return payload
 
 
-def verify_meta_signature(raw_body: bytes, header: str | None, app_secret: str) -> bool:
-    """WhatsApp Cloud API webhooks carry X-Hub-Signature-256: sha256=<hex hmac of the raw body>."""
+def verify_webhook_signature(raw_body: bytes, header: str | None, app_secret: str) -> bool:
+    """Verify a sha256-prefixed HMAC over the exact webhook body."""
     if not header or not header.startswith("sha256="):
         return False
     expected = hmac.new(app_secret.encode(), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(header.removeprefix("sha256="), expected)
+    return hmac.compare_digest(header.removeprefix("sha256=").encode(), expected.encode())
+
+
+verify_meta_signature = verify_webhook_signature

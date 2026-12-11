@@ -18,7 +18,7 @@ from app.services.links import parchi_token, portal_token
 def make_settings(tmp_path, **overrides) -> Settings:
     url = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tmp_path / 'test.db'}"
     base = dict(
-        app_env="test", demo_mode=True, secret_key="test-secret-key-that-is-long-enough-123",
+        app_env="test", demo_mode=True, demo_language="hi", secret_key="test-secret-key-that-is-long-enough-123",
         database_url=url, storage_dir=tmp_path / "uploads", backup_dir=tmp_path / "backups",
         scheduler_enabled=False, public_web_url="http://web.test", public_api_url="http://api.test",
         cors_origins=["http://web.test"], sarvam_api_key=None, gemini_api_key=None, lyzr_api_key=None,

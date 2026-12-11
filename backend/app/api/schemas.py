@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -30,6 +30,10 @@ def _mg(v: str | int | None, *, allow_zero: bool = True) -> int | None:
         raise ValueError(str(exc)) from exc
 
 
+class PortalLinksIn(Strict):
+    portals: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{32}$")]] = Field(default_factory=list, max_length=20)
+
+
 class LoginIn(Strict):
     shop_id: str = Field(min_length=1, max_length=40)
     username: str | None = Field(default=None, max_length=40, pattern=r"^[a-zA-Z0-9_.-]+$")
@@ -40,7 +44,7 @@ class KarigarIn(Strict):
     name: str = Field(min_length=1, max_length=80)
     name_local: str | None = Field(default=None, max_length=80)
     phone: str = Field(min_length=8, max_length=20)
-    language: Lang = "hi"
+    language: Lang = "en"
     calls_consent: bool = False
     data_consent: bool = True
 
@@ -239,7 +243,7 @@ class ParseIn(Strict):
 
 class SpeakIn(Strict):
     text: str = Field(min_length=1, max_length=600)
-    language: Lang = "hi"
+    language: Lang = "en"
 
 
 class DisputeIn(Strict):

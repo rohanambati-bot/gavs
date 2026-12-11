@@ -123,7 +123,8 @@ def test_events_never_hold_names_or_phone_numbers(owner, anon, demo_job, app_ctx
         assert phone not in blob and phone[-10:] not in blob
 
 
-def test_erasure_keeps_the_chain_valid(owner, demo_job, ramesh, app_ctx):
+def test_erasure_keeps_the_chain_valid(owner, anon, demo_job, ramesh, app_ctx, ramesh_portal):
+    call = anon.post(f"/api/k/{ramesh_portal}/call-line").json()
     r = owner.delete(f"/api/karigars/{ramesh}/personal-data")
     assert r.status_code == 200 and r.json()["chain"] is True
     with app_ctx.engine.connect() as conn:
@@ -131,6 +132,10 @@ def test_erasure_keeps_the_chain_valid(owner, demo_job, ramesh, app_ctx):
     assert k["name"] is None and k["phone"] is None and k["erased_at"]
     assert owner.get(f"/api/jobs/{demo_job['id']}").json()["karigar"]["name"] == "Karigar (erased)"
     # His links stop working, and the agent can no longer call him.
+    assert anon.get(f"/api/p/{demo_job['token']}").status_code == 404
+    assert anon.post(f"/api/p/{demo_job['token']}/confirm", json={}).status_code == 404
+    assert anon.get(f"/api/k/{ramesh_portal}").status_code == 404
+    assert anon.get(f"/api/calls/{call['call_id']}/session", params={"token": call["token"]}).status_code == 404
     assert owner.post(f"/api/jobs/{demo_job['id']}/calls", json={"purpose": "manual"}).status_code == 409
 
 

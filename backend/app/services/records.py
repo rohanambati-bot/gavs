@@ -27,7 +27,7 @@ def _completed(state: dict) -> bool:
     return state["status"] in (Status.SETTLED, Status.PAID) and bool(state["confirmations"])
 
 
-def work_record(ctx: AppContext, karigar_id: str) -> dict[str, Any]:
+def work_record(ctx: AppContext, karigar_id: str, *, linked_ids: list[str] | None = None) -> dict[str, Any]:
     """Totals across every jeweller he works for (the same verified number at each shop). No shop names, gold
     values or rupee amounts: what a lender needs to decide whether to trust him, and nothing more."""
     from app.services.directory import linked_karigars
@@ -36,7 +36,8 @@ def work_record(ctx: AppContext, karigar_id: str) -> dict[str, Any]:
         k = conn.execute(select(karigars).where(karigars.c.id == karigar_id)).mappings().first()
         rows = [dict(k)] if k else []
         if k:
-            rows += linked_karigars(conn, dict(k))
+            scope = None if ctx.settings.demo_mode and linked_ids is None else set(linked_ids or [])
+            rows += linked_karigars(conn, dict(k), allowed_ids=scope)
         states = [s for r in rows for (s,) in conn.execute(select(jobs.c.state).where(jobs.c.karigar_id == r["id"]))]
         done = sorted((s for s in states if _completed(s)), key=lambda s: s["issued_at"])
         on_time = sum(1 for s in done if s["returned_at"][:10] <= s["original_due_date"]
@@ -77,13 +78,13 @@ def work_record(ctx: AppContext, karigar_id: str) -> dict[str, Any]:
     }
 
 
-def create_share(ctx: AppContext, karigar_id: str) -> dict[str, Any]:
+def create_share(ctx: AppContext, karigar_id: str, *, linked_ids: list[str] | None = None) -> dict[str, Any]:
     token = new_token()
     now = ctx.clock.now()
     expires = now + timedelta(days=SHARE_DAYS)
     with write_begin(ctx.engine) as conn:
         conn.execute(insert(share_links).values(id=new_id("share"), karigar_id=karigar_id, token_hash=token_hash(token),
-                                                created_at=iso(now), expires_at=iso(expires)))
+                                                linked_ids=linked_ids, created_at=iso(now), expires_at=iso(expires)))
     return {"url": record_url(ctx.settings, token), "expires_at": iso(expires), "token": token}
 
 
@@ -104,7 +105,7 @@ def list_shares(ctx: AppContext, karigar_id: str) -> list[dict[str, Any]]:
              "active": r["revoked_at"] is None and parse_iso(r["expires_at"]) > now} for r in rows]
 
 
-def resolve_share(ctx: AppContext, token: str) -> str | None:
+def resolve_share(ctx: AppContext, token: str) -> tuple[str, list[str] | None] | None:
     """karigar_id for a live share token, or None if unknown, expired or switched off."""
     if not token or len(token) > 64:
         return None
@@ -115,7 +116,7 @@ def resolve_share(ctx: AppContext, token: str) -> str | None:
         k = conn.execute(select(karigars.c.erased_at).where(karigars.c.id == r["karigar_id"])).first()
         if k is None or k.erased_at:
             return None
-        return r["karigar_id"]
+        return r["karigar_id"], r["linked_ids"]
 
 
 __all__ = ["create_share", "date", "list_shares", "resolve_share", "revoke_all", "work_record"]

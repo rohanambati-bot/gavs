@@ -73,7 +73,8 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
     app = FastAPI(title="Har Gram Hisab", version="0.1.0", lifespan=lifespan,
                   docs_url="/api/docs" if settings.app_env != "prod" else None, openapi_url="/api/openapi.json")
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
-                       allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"])
+                       allow_methods=["GET", "POST", "PUT", "DELETE"],
+                       allow_headers=["Content-Type", "Idempotency-Key"])
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):

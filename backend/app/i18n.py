@@ -9,32 +9,71 @@ from __future__ import annotations
 from datetime import date
 
 from app.domain.units import format_mg, format_paise
+from app.i18n_indic_messages import KN, OWNER_KN, OWNER_TE, TE
 
-SUPPORTED = ("hi", "en")
+SUPPORTED = ("en", "hi", "kn", "te")
 FALLBACK = "en"
 
 MONTHS = {
     "hi": ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"],
     "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-    "te": ["జనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జూలై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్",
-           "డిసెంబర్"],
-    "kn": ["ಜನವರಿ", "ಫೆಬ್ರವರಿ", "ಮಾರ್ಚ್", "ಏಪ್ರಿಲ್", "ಮೇ", "ಜೂನ್", "ಜುಲೈ", "ಆಗಸ್ಟ್", "ಸೆಪ್ಟೆಂಬರ್", "ಅಕ್ಟೋಬರ್", "ನವೆಂಬರ್",
-           "ಡಿಸೆಂಬರ್"],
+    "te": ["జనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జూలై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్", "డిసెంబర్"],
+    "kn": ["ಜನವರಿ", "ಫೆಬ್ರವರಿ", "ಮಾರ್ಚ್", "ಏಪ್ರಿಲ್", "ಮೇ", "ಜೂನ್", "ಜುಲೈ", "ಆಗಸ್ಟ್", "ಸೆಪ್ಟೆಂಬರ್", "ಅಕ್ಟೋಬರ್", "ನವೆಂಬರ್", "ಡಿಸೆಂಬರ್"],
 }
 
 ITEM_NAMES = {
-    "hi": {"haar": "हार", "kangan": "कंगन", "jhumka": "झुमका", "anguthi": "अंगूठी", "chain": "चेन",
-           "mangalsutra": "मंगलसूत्र", "payal": "पायल", "pendant": "पेंडेंट", "bracelet": "ब्रेसलेट", "nath": "नथ",
-           "tops": "टॉप्स"},
-    "en": {"haar": "Necklace (haar)", "kangan": "Bangle (kangan)", "jhumka": "Earrings (jhumka)",
-           "anguthi": "Ring (anguthi)", "chain": "Chain", "mangalsutra": "Mangalsutra", "payal": "Anklet (payal)",
-           "pendant": "Pendant", "bracelet": "Bracelet", "nath": "Nose ring (nath)", "tops": "Tops"},
-    "te": {"haar": "హారం", "kangan": "గాజులు", "jhumka": "జూకాలు", "anguthi": "ఉంగరం", "chain": "చైన్",
-           "mangalsutra": "మంగళసూత్రం", "payal": "పట్టీలు", "pendant": "పెండెంట్", "bracelet": "బ్రేస్‌లెట్",
-           "nath": "ముక్కుపుడక", "tops": "కమ్మలు"},
-    "kn": {"haar": "ಹಾರ", "kangan": "ಬಳೆ", "jhumka": "ಜುಮುಕಿ", "anguthi": "ಉಂಗುರ", "chain": "ಚೈನ್",
-           "mangalsutra": "ಮಂಗಳಸೂತ್ರ", "payal": "ಕಾಲುಗೆಜ್ಜೆ", "pendant": "ಪೆಂಡೆಂಟ್", "bracelet": "ಬ್ರೇಸ್ಲೆಟ್",
-           "nath": "ಮೂಗುತಿ", "tops": "ಓಲೆ"},
+    "hi": {
+        "haar": "हार",
+        "kangan": "कंगन",
+        "jhumka": "झुमका",
+        "anguthi": "अंगूठी",
+        "chain": "चेन",
+        "mangalsutra": "मंगलसूत्र",
+        "payal": "पायल",
+        "pendant": "पेंडेंट",
+        "bracelet": "ब्रेसलेट",
+        "nath": "नथ",
+        "tops": "टॉप्स",
+    },
+    "en": {
+        "haar": "Necklace (haar)",
+        "kangan": "Bangle (kangan)",
+        "jhumka": "Earrings (jhumka)",
+        "anguthi": "Ring (anguthi)",
+        "chain": "Chain",
+        "mangalsutra": "Mangalsutra",
+        "payal": "Anklet (payal)",
+        "pendant": "Pendant",
+        "bracelet": "Bracelet",
+        "nath": "Nose ring (nath)",
+        "tops": "Tops",
+    },
+    "te": {
+        "haar": "హారం",
+        "kangan": "గాజులు",
+        "jhumka": "జూకాలు",
+        "anguthi": "ఉంగరం",
+        "chain": "చైన్",
+        "mangalsutra": "మంగళసూత్రం",
+        "payal": "పట్టీలు",
+        "pendant": "పెండెంట్",
+        "bracelet": "బ్రేస్‌లెట్",
+        "nath": "ముక్కుపుడక",
+        "tops": "కమ్మలు",
+    },
+    "kn": {
+        "haar": "ಹಾರ",
+        "kangan": "ಬಳೆ",
+        "jhumka": "ಜುಮುಕಿ",
+        "anguthi": "ಉಂಗುರ",
+        "chain": "ಚೈನ್",
+        "mangalsutra": "ಮಂಗಳಸೂತ್ರ",
+        "payal": "ಕಾಲುಗೆಜ್ಜೆ",
+        "pendant": "ಪೆಂಡೆಂಟ್",
+        "bracelet": "ಬ್ರೇಸ್ಲೆಟ್",
+        "nath": "ಮೂಗುತಿ",
+        "tops": "ಓಲೆ",
+    },
 }
 
 T: dict[str, dict[str, str]] = {
@@ -93,7 +132,10 @@ T: dict[str, dict[str, str]] = {
         "cmd_record_off": "आपके रिकॉर्ड के सारे लिंक बंद कर दिए गए।",
         "help": "नमस्ते {name} जी 🙏\n“काम” लिखें — आपके खुले काम\n“बाकी” लिखें — आपका बाकी पैसा\n“रिकॉर्ड” लिखें — काम का रिकॉर्ड",
         "fingerprint": "🔐 आज का हिसाब-फ़िंगरप्रिंट: {code} (एंट्री {seq})\nइसे संभाल कर रखें। यही आपका सबूत है।",
-        "method_cash": "नकद", "method_upi": "UPI", "method_bank": "बैंक", "method_other": "अन्य",
+        "method_cash": "नकद",
+        "method_upi": "UPI",
+        "method_bank": "बैंक",
+        "method_other": "अन्य",
         "demo_tag": "डेमो · नकली डेटा",
         "unknown_number": "माफ़ कीजिए, यह नंबर हमारे रिकॉर्ड में नहीं है।",
     },
@@ -152,7 +194,10 @@ T: dict[str, dict[str, str]] = {
         "cmd_record_off": "All links to your record are switched off.",
         "help": "Namaste {name} 🙏\nReply “kaam” for your open jobs\n“baaki” for what you are owed\n“record” for your work record",
         "fingerprint": "🔐 Today's ledger fingerprint: {code} (entry {seq})\nKeep it. It is your proof.",
-        "method_cash": "cash", "method_upi": "UPI", "method_bank": "bank", "method_other": "other",
+        "method_cash": "cash",
+        "method_upi": "UPI",
+        "method_bank": "bank",
+        "method_other": "other",
         "demo_tag": "Demo · simulated data",
         "unknown_number": "Sorry, this number is not in our records.",
     },
@@ -188,6 +233,40 @@ OWNER_T: dict[str, dict[str, str]] = {
         "fingerprint": "🔐 आज का हिसाब-फ़िंगरप्रिंट: {code} (एंट्री {seq})।",
     },
 }
+
+
+T["en"].update(
+    {
+        "language_saved": "New messages will be in English.",
+        "btn_received": "✅ I received it",
+        "payment_confirm_ack": "Payment receipt confirmed.\nReceipt code: {code}",
+        "due_requested": "Your request to move job #{job_no} to {due} reached the shop.",
+        "due_rejected": "The shop did not approve the date change for job #{job_no}. It is still due {due}.",
+        "keypad_review": "Requested a review by phone.",
+    }
+)
+T["hi"].update(
+    {
+        "language_saved": "अब संदेश हिंदी में आएँगे।",
+        "btn_received": "✅ पैसे मिले",
+        "payment_confirm_ack": "पैसे मिलने की पुष्टि दर्ज हुई।\nरसीद कोड: {code}",
+        "due_requested": "जॉब #{job_no} की तारीख {due} करने की आपकी बात दुकान तक पहुँच गई।",
+        "due_rejected": "दुकान ने जॉब #{job_no} की तारीख बदलने की मंज़ूरी नहीं दी। वापसी की तारीख {due} है।",
+        "keypad_review": "फ़ोन से दोबारा जाँचने को कहा।",
+    }
+)
+T["en"].update(
+    ready_ack="Job #{job_no} was marked ready.\nReceipt code: {code}",
+    return_logged="Return on job #{job_no} recorded. Piece {piece}, scrap {scrap}, dust {dust}.\nReceipt code: {code}",
+    return_corrected="The shop corrected the return for job #{job_no} and recalculated the loss.\nReceipt code: {code}",
+)
+T["hi"].update(
+    ready_ack="जॉब #{job_no} तैयार है, दर्ज हुआ।\nरसीद कोड: {code}",
+    return_logged="जॉब #{job_no} की वापसी दर्ज हुई। गहना {piece}, बचा सोना {scrap}, धूल {dust}।\nरसीद कोड: {code}",
+    return_corrected="दुकान ने जॉब #{job_no} की वापसी सुधारी और कमी फिर निकाली।\nरसीद कोड: {code}",
+)
+T.update(kn=KN, te=TE)
+OWNER_T.update(kn=OWNER_KN, te=OWNER_TE)
 
 
 def lang_of(value: str | None) -> str:

@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -20,6 +21,7 @@ class Settings(BaseSettings):
 
     app_env: Literal["dev", "test", "prod"] = "dev"
     demo_mode: bool = True
+    demo_language: Literal["en", "hi", "kn", "te"] = "en"
     secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
     timezone: str = "Asia/Kolkata"
 
@@ -97,7 +99,11 @@ class Settings(BaseSettings):
     lyzr_agent_chat: str | None = None
 
     # WhatsApp: "simulator" keeps messages in the database and shows them on the demo phone.
-    whatsapp_provider: Literal["simulator", "meta"] = "simulator"
+    whatsapp_provider: Literal["simulator", "meta", "openwa"] = "simulator"
+    openwa_url: str = "http://127.0.0.1:2785"
+    openwa_api_key: str | None = None
+    openwa_session_id: str | None = None
+    openwa_webhook_secret: str | None = None
     meta_wa_token: str | None = None
     meta_wa_phone_number_id: str | None = None
     meta_wa_app_secret: str | None = None
@@ -186,13 +192,25 @@ class Settings(BaseSettings):
                     raise ValueError("Production public URLs and CORS origins must be explicit HTTPS origins")
             if self.database_admin_url or self.demo_nightly_reset:
                 raise ValueError("Demo administration must be disabled in prod")
-            if self.telephony_provider == "plivo":
-                raise ValueError("Production Plivo calls require a verified recipient PIN flow")
+            if self.telephony_provider == "plivo" and not (self.pin_pepper and self.sarvam_api_key):
+                raise ValueError("Production Plivo calls require a verified recipient PIN flow and speech audio")
         if self.whatsapp_provider == "meta":
             missing = [k for k in ("meta_wa_token", "meta_wa_phone_number_id", "meta_wa_app_secret",
                                    "meta_wa_verify_token") if not getattr(self, k)]
             if missing:
                 raise ValueError(f"WHATSAPP_PROVIDER=meta needs {', '.join(m.upper() for m in missing)}")
+        if self.whatsapp_provider == "openwa":
+            if not self.openwa_api_key or not self.openwa_session_id or not self.openwa_webhook_secret:
+                raise ValueError("OpenWA needs OPENWA_API_KEY, OPENWA_SESSION_ID and OPENWA_WEBHOOK_SECRET")
+            if len(self.openwa_webhook_secret) < 32:
+                raise ValueError("OPENWA_WEBHOOK_SECRET must have at least 32 characters")
+            self.openwa_session_id = str(UUID(self.openwa_session_id))
+            origin = urlsplit(self.openwa_url)
+            local = origin.hostname in {"localhost", "127.0.0.1", "::1"}
+            if (not origin.hostname or origin.username is not None or origin.password is not None
+                    or origin.path not in ("", "/") or origin.query or origin.fragment
+                    or not (origin.scheme == "https" or (origin.scheme == "http" and local))):
+                raise ValueError("OPENWA_URL must be an HTTPS origin or a loopback HTTP origin")
         if self.telephony_provider == "plivo":
             missing = [k for k in ("plivo_auth_id", "plivo_auth_token", "plivo_number") if not getattr(self, k)]
             if missing:

@@ -90,8 +90,10 @@ def job_detail(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, An
     evs = conn.execute(select(events).where(events.c.job_id == state["job_id"]).order_by(events.c.seq)).mappings()
     call_rows = conn.execute(select(calls).where(calls.c.job_id == state["job_id"]).order_by(calls.c.created_at))
     msg_rows = conn.execute(select(messages.c.id, messages.c.kind, messages.c.status, messages.c.direction,
-                                   messages.c.created_at, messages.c.error, messages.c.to_role)
-                            .where(messages.c.job_id == state["job_id"]).order_by(messages.c.created_at))
+                                   messages.c.created_at, messages.c.error, messages.c.to_role,
+                                   messages.c.provider, messages.c.event_seq)
+                            .where(messages.c.job_id == state["job_id"])
+                            .order_by(messages.c.created_at, messages.c.event_seq, messages.c.id))
     return {
         **job_card(state, dict(k) if k else None, ctx.clock.today()),
         "karigar": {"id": state["karigar_id"], "name": display_name(k), "phone": k["phone"] if k else None,
@@ -128,7 +130,7 @@ def parchi_view(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, A
     return {
         "shop": {"name": shop["name"], "name_local": shop["name_local"]},
         "karigar": {"name": display_name(k), "name_local": k["name_local"] if k else None,
-                    "language": k["language"] if k else "hi"},
+                    "language": k["language"] if k else "en"},
         "job": {
             "job_no": state["job_no"], "item": state["item"], "karat": state["karat"], "fineness": state["fineness"],
             "issues": [{"kind": i["kind"], "gross_mg": i["gross_mg"], "fineness": i["fineness"]}

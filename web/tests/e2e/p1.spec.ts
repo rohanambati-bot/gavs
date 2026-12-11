@@ -75,6 +75,8 @@ test("dust goes to a refiner, who reports on a link with no login, and the owner
   await expect(refiner.getByRole("heading", { name: "Refiner's report" })).toBeVisible();
   await expect(refiner.getByText("Ramesh")).toHaveCount(0); // the refiner never sees the karigar's name
   await refiner.locator("#fine").fill("0.410");
+  const slip = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+  await refiner.locator("#photo").setInputFiles({ name: "assay.png", mimeType: "image/png", buffer: slip });
   await refiner.getByRole("button", { name: "Send the report" }).click();
   await expect(refiner.getByText("Reported: 0.410 g fine gold")).toBeVisible();
 
