@@ -16,18 +16,19 @@ at ₹12,313/g (IBJA, 17 Nov 2026).
 - [C. The AI agents](#c-the-ai-agents): features 22–25
 - [D. Trust and security](#d-trust-and-security): features 26–27
 - [E. Demo tools](#e-demo-tools): features 28–29
+- [Features 30–40](#g-added-on-3-and-4-december) cover multiple shops, payments, refiners, offline entry and tax drafts.
 - [F. What is live and what is not](#f-what-is-live-and-what-is-not)
 
 ---
 
 ## A. The jeweller's app
 
-A phone-first web app (Next.js) for the shop owner. Every screen works in Hindi and English, fits a
+A phone-first web app (Next.js) for the shop owner. The interface supports English, Hindi, Kannada and Telugu, fits a
 phone, a tablet and a laptop, and updates live when something happens elsewhere.
 
 ### 1. Login
 
-- **What it is:** a shop ID and passcode. There is one owner login per shop.
+- **What it is:** a shop ID and passcode. Owners leave the username blank. Named employees enter their own username and password. Owners can revoke employee access using the staff CLI.
 - **Where:** `/login`. The demo shop is `shop_sharma`, passcode `2026`.
 - **How to use it:** enter both and tap **Open**. Any owner page you open while logged out sends you
   here first and back afterwards.
@@ -49,7 +50,7 @@ phone, a tablet and a laptop, and updates live when something happens elsewhere.
     karigars**.
 - **How it works:** every number is computed from the job summaries, which are rebuilt from the
   event log (feature 26). Live updates arrive over Server-Sent Events, so a karigar's tap on his phone
-  changes this screen within a second.
+  refreshes this screen after the server processes it. See the [measured timings](RELEASE_AUDIT.md) for what was timed.
 
 ### 3. New job by voice or typing
 
@@ -61,8 +62,7 @@ phone, a tablet and a laptop, and updates live when something happens elsewhere.
   2. Tap **Fill the form**. Karigar, item, weight, karat, wastage, due date and labour fill in.
   3. Tap **Read it back** to hear the job spoken aloud, then **Issue and send parchi**.
 - **How it works** (`backend/app/services/voice.py`):
-  1. Speech becomes text through Sarvam (code-mixed Hindi), or the browser's own Hindi recognition
-     when there is no Sarvam key.
+  1. The microphone uses the selected screen language. Enabled Lyzr dictation produces an editable transcript. Sarvam or browser recognition can handle speech on other installations. If recognition fails, the owner can type.
   2. The **Lyzr Job Reader** agent returns the fields as JSON. Gemini is the backup.
   3. A rule-based Hinglish parser (`backend/app/domain/hinglish.py`) reads the same sentence.
   4. Each field is compared: when both agree it is filled; when they **disagree** it is left blank and
@@ -79,7 +79,7 @@ phone, a tablet and a laptop, and updates live when something happens elsewhere.
 - **Where:** the camera button next to any weight field (New job, Return).
 - **How it works:** the photo is checked (type, real image bytes, size) and stored. Gemini's vision
   model reads the display and says how sure it is (`read_scale` in `backend/app/services/voice.py`).
-  A reading in any unit other than grams is refused.
+  A missing or non-gram unit, or a visibly unstable reading, leaves the weight empty. The owner can enter the weight manually. Jobs accept only saved scale photos from their shop.
 - **Limits:** this uses Gemini, not Lyzr, because Lyzr's docs do not describe image input. Without a
   Gemini key you type the weight; the photo is still stored with the job as evidence.
 
@@ -189,7 +189,7 @@ phone, a tablet and a laptop, and updates live when something happens elsewhere.
 - **Where:** the **Payments** panel, which opens once the settlement is agreed.
 - **How it works:** record an amount, date and method (UPI, cash and so on). The karigar gets a WhatsApp
   message with the amount and what is still owed, plus a **नहीं मिला** (not received) button, which
-  flags a payment dispute to the owner. If a settled job stays unpaid for 3 days, the scheduler nudges
+  flags a payment dispute to the owner. If a settled job stays unpaid for the configured interval (one day by default), the scheduler nudges
   the owner on WhatsApp with a one-tap **Mark paid** (feature 24).
 - **Safety:** payments are only allowed after settlement, and they are entries in the log like
   everything else.
@@ -205,10 +205,9 @@ phone, a tablet and a laptop, and updates live when something happens elsewhere.
     calls. The number is checked and duplicates are refused.
   - **His page:** copy or open the private link to his own page (feature 19).
   - **Call consent:** see when he agreed to automated calls, or switch it off.
-  - **Erase personal details:** removes his name and number (India's DPDP Act). The event log holds
-    only IDs, so the record still verifies and the shop keeps an anonymous business history.
-- **How it works:** `backend/app/services/directory.py`. Names and phone numbers live only in the
-  karigars table, never in the event log.
+  - **Erase personal details:** removes the worker’s directory details and revokes worker access. The event log uses
+    worker IDs in its structured identity fields. Authored notes, evidence, messages and staff attribution have separate retention needs.
+- **How it works:** `backend/app/services/directory.py`. The karigars table holds the worker directory. Free text can contain personal information.
 
 ### 13. Ledger and Verify
 
@@ -235,13 +234,12 @@ phone, a tablet and a laptop, and updates live when something happens elsewhere.
     reply time and the last error.
   - **Log out.**
 
-### 15. Hindi and English
+### 15. Language selection
 
 - **What it is:** a switch on every screen (**हिन्दी में देखें** / **View in English**).
-- **How it works:** the web app's text lives in `web/lib/i18n.tsx`, and a test fails if any key is
-  missing in Hindi or its placeholders don't match. WhatsApp messages and call lines come from
+- **How it works:** the web app's text lives in `web/lib/i18n.tsx`, and tests check every language for missing keys and mismatched placeholders. WhatsApp messages and call lines come from
   `backend/app/i18n.py` and `backend/app/agent/script.py`, in the karigar's own language.
-- **Limit:** a native speaker should review the Hindi before a pilot.
+- **Field review:** test each offered language with a native speaker before a pilot. Start with Kannada consent, weights and date readback.
 
 ---
 
@@ -342,9 +340,9 @@ phone.
 - **Where:** **Call now** on a job page, the scheduler (feature 24), or the **Calls** tab on the
   karigar's phone. On stage it rings the browser phone (feature 29); with Plivo set up it rings a real
   number.
-- **Who is on the line, first:** every call (outbound or the karigar's own) starts on the keypad: he picks his
+- **Who is on the line, first:** the keypad helpline and outbound PIN-gated phone start by verifying the caller: he picks his
   language, presses 1 if it is him, and types his 4-digit PIN (demo karigars: `2468`). Nothing about a job is said
-  before the right PIN. Then the agent takes the call. Key 9 on the helpline hands over to the agent the same way.
+  before the right PIN. Then the agent takes the call. Key 9 on the helpline hands over to the agent. The browser also offers a call from an already-authorized private worker link. That entry inherits the worker-link scope.
 - **What a call looks like** (from the live run):
   1. "नमस्ते रमेश जी, मैं शर्मा ज्वेलर्स की तरफ़ से एक ऑटोमेटेड सहायक बोल रहा हूँ…" (it says it is
      automated in the first sentence).
@@ -380,7 +378,7 @@ phone.
   - A parchi is still not confirmed 2 hours after issue → a WhatsApp reminder; still not confirmed at
     the end of the day → a call.
   - Two missed calls in a day → a WhatsApp message instead of a third call.
-  - A settled job is unpaid for 3 days → a WhatsApp nudge to the owner with **Mark paid**.
+  - A settled job reaches the configured unpaid interval (one day by default) → a WhatsApp nudge to the owner with **Mark paid**.
   - At the end of the day → the daily fingerprint goes to both sides, and the nightly backup is
     written.
 - **Settings:** call hours, attempts per day, reminder delay and nudge days are all in `backend/.env`.
@@ -415,8 +413,7 @@ The record has four layers (`backend/app/services/ledger.py`, `backend/app/domai
    anyone can test a receipt code at `/check`.
 
 The job summaries shown on every screen are rebuilt from the events by one function, so they can always
-be re-derived (`python -m app.cli rebuild <shop>`). No names or phone numbers are ever written into
-events. The app calls this record "tamper-evident", not "tamper-proof".
+be re-derived (`python -m app.cli rebuild <shop>`). Structured worker identity uses IDs. Staff attribution and free text can identify people. The app calls this record "tamper-evident", not "tamper-proof".
 
 ### 27. Security
 
@@ -471,10 +468,8 @@ events. The app calls this record "tamper-evident", not "tamper-proof".
 ## G. Added on 3 and 4 December
 
 ### 30. One karigar, several jewellers
-- His own page (`/k/<token>`) lists his jobs and dues at every shop he has confirmed a parchi with, matched by his
-  verified number (a number another shop merely typed in is not linked). Each shop still sees only its own jobs,
-  and each shop's record and hash chain stay separate. WhatsApp buttons reach the shop that owns the job.
-- His work record counts every jeweller (totals only, no shop names). Seeded: Rao Jewellers (`shop_rao`, `2026`).
+- A real-shop link opens one shop. In **Add another shop**, paste the private worker link from a second shop. Both worker profiles must have the same number and a confirmed parchi. Reopening the page starts with one shop.
+- A lender link includes only the selected shops. Previously issued real-shop links and shares created through WhatsApp cover the issuing shop. The synthetic demo combines its two seeded shops automatically. Each shop keeps its own ledger.
 - Files: `services/directory.py` (`linked_karigars`, `find_by_phone`), `api/public.py` (`other_shops`).
 
 ### 31. The agent desk
@@ -506,10 +501,7 @@ events. The app calls this record "tamper-evident", not "tamper-proof".
   his helpline PIN state, and a one-time code (or a PIN reset) printed on a slip in his language with the steps.
 
 ### 36. Offline
-- The owner app is installable and keeps the last loaded screens when the network drops (service worker,
-  `public/sw.js`). **Issue job** and **Log return** made offline wait on the phone with an Idempotency-Key and are
-  sent in order when the network is back, through the same server checks; a retry can never record twice
-  (`services/idempotency.py`). A banner shows what is waiting.
+- The service worker caches public assets. An already-open demo form can queue an issue or return on the device. When the connection returns, the server checks the request and its retry key. The banner shows pending work. Real-shop writes require a connection and private screens require a live session.
 
 ### 37. Questions in plain words
 - **Ask your book** on Today: "Which karigar is late most often?", "Whom do I owe?", "How much gold is with
@@ -537,7 +529,8 @@ events. The app calls this record "tamper-evident", not "tamper-proof".
 
 | Status | What |
 | --- | --- |
-| **Tested end to end** | Everything above with the WhatsApp simulator and the browser phone: see the test counts in the README |
+| **Browser-tested workflows** | See the [feature test matrix](RELEASE_AUDIT.md) for each workflow and its evidence. |
 | **Live-tested on a real account** | Lyzr: all four agents, through `lyzr-eval`, `brain-eval` (Kannada) and the browser walkthrough |
 | **Written, not yet run live** | Sarvam speech, Gemini (on this laptop), WhatsApp Cloud API, Plivo phone calls. Each has a tested fallback |
-| **Not built yet** | Staff logins with permissions; filing GST returns (the app makes drafts only) |
+| **Named employee accounts** | Staff CLI, attributed entries, revocation and owner-only administrative actions are implemented. |
+| **External acceptance** | See the [audit matrix](RELEASE_AUDIT.md) for OpenWA, physical phones, AI evaluation, tax drafts and field validation. |

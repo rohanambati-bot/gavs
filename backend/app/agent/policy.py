@@ -116,7 +116,7 @@ class ScriptedPolicy:
             return Reply([S.line(f.lang, "callback")], ("callback_requested", "Karigar asked to speak to the owner."))
         if S.PROBLEM.search(t):
             st["step"] = "ask_problem"
-            if len(t.split()) >= 4:  # he already said what the problem is
+            if len(t.split()) >= 4 or S.SPECIFIC_PROBLEM.search(t):
                 return self.respond(st, f, t, tools)
             return Reply([S.line(f.lang, "ask_problem")])
         new = self._date_from(t, f)

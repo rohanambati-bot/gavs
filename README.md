@@ -25,12 +25,12 @@ labelled so on every screen.
 | | |
 | --- | --- |
 | **Jeweller app** (Next.js 16) | Today with the **agent desk** and **Ask your book**, New job by voice, the job page (digital parchi and QR, the next step first, UPI pay, the refiner's report, a GST job-work challan when printed), Return and loss check (with hallmark HUID), two-sided settlement, payments, Karigars (UPI ID, JanAI Café assisted sign-up), the tamper-evident ledger with Verify, Settings (rates, GSTIN, ITC-04 draft), Demo controls. English, हिन्दी, ಕನ್ನಡ, తెలుగు. Installable. Demo shops can queue issues and returns offline. Real-shop entries require a connection. |
-| **Karigar side** (no app, no login) | WhatsApp parchi with Confirm / Something's wrong, his own page with his work at **every jeweller**, a work record with a **lender's view**, the receipt-code checker, and a phone line: keypad PIN, then the agent. |
+| **Karigar side** (no app, no login) | WhatsApp parchi with Confirm / Something's wrong, his own page with his work at the jewellers whose private portal links he adds, a work record with a **lender's view**, the receipt-code checker, and a phone line: keypad PIN, then the agent. |
 | **Refiner** | A no-login link to report the fine gold recovered from dust, with the assay slip; the owner applies it and the loss check re-runs. |
 | **Backend** (FastAPI) | Append-only, hash-chained event log; loss engine in milligrams and paise; job state machine; the call agent (**Lyzr first**, then Gemini, then a fixed script, with tools and code-enforced guardrails); the keypad helpline state machine; scheduler; live updates over SSE; idempotent writes for offline queues. |
 | **Demo phone** | Ramesh's phone in a browser tab: simulated WhatsApp with working buttons, and calls you answer on a keypad (language, "is it you", PIN) before the agent speaks. |
 
-Every feature is explained one by one, with how it works inside, in [docs/FEATURES.md](docs/FEATURES.md).
+For each feature, see the [feature manual](docs/FEATURES.md) and the [release audit and test matrix](docs/RELEASE_AUDIT.md).
 
 ## Quick start (about two minutes)
 
@@ -60,9 +60,9 @@ float ever reaches the record. See `backend/tests/unit/test_loss.py`.
 
 | Suite | Command | What it covers |
 | --- | --- | --- |
-| Backend, 547 tests | `cd backend && uv run pytest` | Units and rounding; loss engine and the weight rules; hash chain (edit, delete, reorder, rewrite vs receipt codes); job state machine; Hinglish parser; call agent, grounding rule and fallbacks; keypad helpline, PINs and the browser call hand-over; several jewellers per karigar; agent desk; UPI; refiner; idempotent offline writes; owner questions; GST challan and ITC-04 draft; HUID; nightly reset; HTTP API; security. |
-| Frontend unit, 30 tests | `cd web && npm test` | Formatting parity with the backend, translations (every key in four languages, placeholders, scripts, glossary), parchi slip, loss card, language switcher, UPI link, offline outbox. |
-| End to end, 34 tests | `cd web && npm run test:e2e` | Production build + fresh backend: the whole demo story with two browsers and the keypad call, the helpline, the agent desk, UPI pay, the refiner's link, a karigar across two jewellers, the lender's view, the café slip, an issue made offline and sent once, every owner screen at phone, tablet and laptop width in four languages, security headers, the welcome tour and intro videos on phones. Uses your installed Chrome. |
+| Backend | `cd backend && uv run pytest` | Units and rounding; loss engine and the weight rules; hash chain (edit, delete, reorder, rewrite vs receipt codes); job state machine; Hinglish parser; call agent, grounding rule and fallbacks; keypad helpline, PINs and the browser call hand-over; several jewellers per karigar; agent desk; UPI; refiner; idempotent offline writes; owner questions; GST challan and ITC-04 draft; HUID; nightly reset; HTTP API; security. |
+| Frontend unit | `cd web && npm test` | Formatting parity with the backend, translations (every key in four languages, placeholders, scripts, glossary), parchi slip, loss card, language switcher, UPI link, offline outbox. |
+| End to end | `cd web && npm run test:e2e` | Production build + fresh backend: the whole demo story with two browsers and the keypad call, the helpline, the agent desk, UPI pay, the refiner's link, a karigar across two jewellers, the lender's view, the café slip, an issue made offline and sent once, every owner screen at phone, tablet and laptop width in four languages, security headers, the welcome tour and intro videos on phones. Uses your installed Chrome. |
 
 Also: `npm run lint`, `npm run typecheck`, `uv run ruff check app tests`.
 
@@ -87,4 +87,4 @@ docs/      FEATURES · ARCHITECTURE · INTEGRATIONS · DEMO · EVALS; team/ hold
   before any real karigar sees them ([docs/team/REVIEW_TRANSLATIONS.md](docs/team/REVIEW_TRANSLATIONS.md)).
 - **GST papers are drafts** for the shop's CA; the app files nothing. **UPI** opens the owner's own UPI app; the
   app never moves money.
-- **Not built:** staff logins with permissions.
+- **Staff accounts:** named logins, owner-only administrative actions, event attribution and staff revocation. Ordinary staff share one operational role.

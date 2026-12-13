@@ -23,7 +23,7 @@ flowchart LR
     H[SSE hub]
   end
   DB[(Postgres / SQLite<br/>append-only events)]
-  WA[WhatsApp Cloud API<br/>or simulator]
+  WA[OpenWA / Meta / simulator]
   PH[Plivo<br/>or browser phone]
   SV[Sarvam STT/TTS]
   LZ[Lyzr Agent Studio]
@@ -49,10 +49,10 @@ flowchart LR
 
 | Layer | Folder | Rule |
 | --- | --- | --- |
-| Domain | `app/domain/` | Pure functions, no I/O: units, loss engine, hash chain, job state machine, Hinglish parser. 100% unit tested. |
+| Domain | `app/domain/` | Pure functions, no I/O: units, loss engine, hash chain, job state machine, Hinglish parser. Covered by focused unit suites. |
 | Services | `app/services/` | Use cases. Each command is one transaction: validate → append event(s) → queue WhatsApp → publish after commit. |
 | Agent | `app/agent/` | Call brain (tools, scripted and LLM policies), call lifecycle, audio codec, Plivo bridge. Transport-agnostic. |
-| Integrations | `app/integrations/` | Thin adapters: WhatsApp (Meta / simulator), Sarvam, Lyzr, Gemini, storage, and `ai.py` (Lyzr → Gemini fallback). Every one optional. |
+| Integrations | `app/integrations/` | Thin adapters: WhatsApp (OpenWA / Meta / simulator), Sarvam, Lyzr, Gemini, storage, and `ai.py` (Lyzr → Gemini fallback). Every one optional. |
 | API | `app/api/` | HTTP only: request models, auth, rate limits, error shapes. No business rules. |
 
 ## The record
@@ -70,8 +70,7 @@ canonical JSON)`. Canonical JSON is sorted, whitespace-free UTF-8 and refuses fl
   sides. Verify checks the chain against both, so even a full rewrite is caught.
 - **Backup and open check.** Nightly JSONL export to separate storage; `/check` lets anyone test
   a receipt code.
-- **No personal data in events.** Names and numbers live only in `karigars`; erasing them keeps
-  the chain valid (tested).
+- **Worker identity.** Structured entries use worker IDs. Staff names and user-supplied notes can identify people. Directory erasure preserves the chain and disables worker links.
 - **Concurrency.** Appends take a per-shop lock (`pg_advisory_xact_lock` / SQLite `BEGIN
   IMMEDIATE`) and `UNIQUE(shop_id, prev_hash)` forbids forks.
 

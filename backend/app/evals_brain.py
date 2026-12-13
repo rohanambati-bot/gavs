@@ -290,8 +290,6 @@ def _write_report(results: dict[str, dict[str, list[dict]]], base: AppContext, r
     any_bad = False
     for lang, by in results.items():
         for name, rows in by.items():
-            if name == "script":
-                continue
             for r in rows:
                 if not r["ok"] or r["date_ok"] is False or r["escaped"]:
                     any_bad = True

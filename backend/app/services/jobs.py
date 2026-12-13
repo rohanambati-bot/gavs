@@ -90,6 +90,14 @@ def _check_weight(mg: int, label: str) -> None:
         raise CommandError("bad_weight", f"{label} must be between 0.001 g and 10 kg")
 
 
+def _check_scale_photos(uow: UnitOfWork, shop_id: str, ids: set[str]) -> None:
+    if ids:
+        owned = uow.conn.execute(select(uploads.c.id).where(
+            uploads.c.shop_id == shop_id, uploads.c.kind == "scale_photo", uploads.c.id.in_(ids))).scalars()
+        if set(owned) != ids:
+            raise CommandError("bad_photo", "choose a scale photo uploaded by this shop")
+
+
 def issue_job(ctx: AppContext, *, shop_id: str, karigar_id: str, item: str, karat: int, gross_mg: int,
               wastage_bp: int, labour_paise: int, due_date: date, occasion: dict | None = None,
               photo_ids: list[str] | None = None, channel: str = "app",
@@ -115,6 +123,7 @@ def issue_job(ctx: AppContext, *, shop_id: str, karigar_id: str, item: str, kara
             raise CommandError(exc.code, exc.message, status=404) from exc
         if k["erased_at"]:
             raise CommandError("karigar_erased", "this karigar's details were erased")
+        _check_scale_photos(uow, shop_id, set(photo_ids or []))
         job_id = new_id("job")
         payload = {
             "job_no": next_job_no(uow.conn, shop_id), "item": item, "karat": karat,
@@ -136,6 +145,7 @@ def top_up(ctx: AppContext, *, shop_id: str, job_id: str, gross_mg: int, karat: 
     _check_weight(gross_mg, "top-up weight")
     with unit_of_work(ctx.engine) as uow:
         job = _job_for_shop(uow, job_id, shop_id)
+        _check_scale_photos(uow, shop_id, set(photo_ids or []))
         fineness = KARAT_FINENESS.get(karat) if karat else job["state"]["fineness"]
         if fineness is None:
             raise CommandError("bad_karat", "choose a supported karat")
@@ -164,6 +174,12 @@ def correct(ctx: AppContext, *, shop_id: str, job_id: str, target_seq: int, chan
     with (nullcontext(transaction) if transaction else unit_of_work(ctx.engine)) as uow:
         job = _job_for_shop(uow, job_id, shop_id)
         was_closed = job["state"]["closed_seq"] is not None
+        if {"dust_mg", "dust_recovered_fine_mg"} & changes.keys():
+            ret = next((r for r in job["state"]["returns"] if r["seq"] == target_seq), None)
+            if ret:
+                fine = changes.get("dust_recovered_fine_mg", ret.get("dust_recovered_fine_mg"))
+                if fine is not None and fine > changes.get("dust_mg", ret["dust_mg"]):
+                    raise CommandError("bad_weight", "fine gold recovered cannot exceed the weight of the dust")
         event, state = _record(uow, ctx, job_id, EventType.CORRECTION,
                                {"target_seq": target_seq, "changes": changes, "reason": reason[:300]},
                                Actor.OWNER, "app")
@@ -180,8 +196,9 @@ def correct(ctx: AppContext, *, shop_id: str, job_id: str, target_seq: int, chan
 
 
 def karigar_confirm(ctx: AppContext, *, job_id: str, version_seq: int | None, channel: str,
-                    message_id: str | None = None, karigar_id: str | None = None) -> Outcome:
-    with unit_of_work(ctx.engine) as uow:
+                    message_id: str | None = None, karigar_id: str | None = None,
+                    transaction: UnitOfWork | None = None) -> Outcome:
+    with (nullcontext(transaction) if transaction else unit_of_work(ctx.engine)) as uow:
         job = _job_for_shop(uow, job_id, None)
         if karigar_id is not None and job["karigar_id"] != karigar_id:
             raise CommandError("not_yours", "this parchi belongs to someone else", status=403)
@@ -379,6 +396,7 @@ def log_return(ctx: AppContext, *, shop_id: str, job_id: str, piece_mg: int, sto
         raise CommandError("bad_weight", "stones cannot weigh more than the piece")
     with (nullcontext(transaction) if transaction else unit_of_work(ctx.engine)) as uow:
         job = _job_for_shop(uow, job_id, shop_id)
+        _check_scale_photos(uow, shop_id, set((photo_ids or {}).values()))
         fineness = KARAT_FINENESS.get(karat) if karat else job["state"]["fineness"]
         if fineness is None:
             raise CommandError("bad_karat", "choose a supported karat")

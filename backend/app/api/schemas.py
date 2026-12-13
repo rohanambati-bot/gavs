@@ -169,7 +169,7 @@ class ReturnIn(Strict):
     dust_g: str = "0"
     karat: Karat | None = None
     final: bool = True
-    photo_ids: dict[str, str] = Field(default_factory=dict)
+    photo_ids: dict[str, str] = Field(default_factory=dict, max_length=4)
     huid: str | None = Field(default=None, max_length=6)  # BIS hallmark unique ID, laser-marked on the piece
 
     @field_validator("huid")

@@ -32,6 +32,21 @@ Subscribe the OpenWA session to `message.received`, `message.ack`, and `message.
 
 OpenWA sends plain-text notices with text replies for job actions. The browser practice phone and the physical keypad carrier use their own settings. A link in a message opens on the handset only when `PUBLIC_WEB_URL` is reachable from that handset.
 
+## Recovering a job confirmation
+
+OpenWA job confirmation replies are stored with the received message before the webhook acknowledges success. The API normally applies the reply immediately. After a restart, the OpenWA worker resumes any pending confirmation automatically, even with the scheduler paused. It uses the worker and slip version captured on arrival. A correction or an erased worker cannot turn a delayed reply into a confirmation of another slip.
+
+**Upgrading an existing shop.** Back up the shop and run `uv run python -m app.cli init-db` with the schema owner's database connection. Give the restricted application role SELECT, INSERT and DELETE access to the new `pending_confirmations` table and restart the webhook instances with their normal runtime credentials. Historical inbox entries continue to deduplicate. For a pre-upgrade reply whose outcome is uncertain, check the job timeline and ask the worker to confirm the current slip if it is still issued. Historical messages are not replayed on upgrade.
+
+**Repeating the drill.** From the isolated backend directory described in the [release audit](RELEASE_AUDIT.md), run the following. The first command terminates disposable test servers on loopback. The second repeats the checks in a new local PostgreSQL container and tests restoring the database, synthetic keys and a scale photo.
+
+```sh
+env -u TEST_DATABASE_URL uv run pytest -q tests/api/test_openwa_recovery.py
+bash scripts/check_postgres.sh
+```
+
+One ledger confirmation and one queued receipt establish the business outcome. For handset delivery, check the outbound receipt status and the receiving phone. A send whose gateway result is uncertain still requires reconciliation. The restart drill covers job confirmations. Settlement, payment and multi-message dispute replies have separate recovery requirements.
+
 ## Test with one WhatsApp number
 
 Start Docker Desktop and make sure the [OpenWA session](http://127.0.0.1:2785/sessions) shows **Ready** and the [local OpenWA pilot](http://127.0.0.1:3101/login) is running. Run this from the repository:

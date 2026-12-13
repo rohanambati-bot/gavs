@@ -81,11 +81,11 @@ def for_job(ctx: AppContext, job_id: str, conn) -> list[dict[str, Any]]:
              "dust_mg": dust.get(r["return_seq"], 0)} for r in rows]
 
 
-def _by_token(conn, token: str) -> dict[str, Any]:
+def _by_token(conn, token: str, *, lock: bool = False) -> dict[str, Any]:
     if not token or len(token) > 64:
         raise RefinerError("not_found", "this refiner link is not valid", 404)
-    row = conn.execute(select(refiner_requests).where(refiner_requests.c.token_hash == token_hash(token))) \
-        .mappings().first()
+    query = select(refiner_requests).where(refiner_requests.c.token_hash == token_hash(token))
+    row = conn.execute(query.with_for_update() if lock else query).mappings().first()
     if row is None:
         raise RefinerError("not_found", "this refiner link is not valid", 404)
     return dict(row)
@@ -111,32 +111,28 @@ def submit(ctx: AppContext, token: str, *, fine_g: str, note: str = "", photo: t
         fine_mg = grams_to_mg(str(fine_g).strip())
     except UnitError as exc:
         raise RefinerError("bad_weight", "enter the fine gold recovered in grams, up to 3 decimals") from exc
-    with ctx.engine.connect() as conn:
-        req = _by_token(conn, token)
+    with write_begin(ctx.engine) as conn:
+        req = _by_token(conn, token, lock=True)
+        if req["applied_at"]:
+            raise RefinerError("already_applied", "the shop has already used this report", 409)
         job = _job(conn, req["job_id"])
-    if req["applied_at"]:
-        raise RefinerError("already_applied", "the shop has already used this report", 409)
-    ret = next((r for r in job["state"]["returns"] if r["seq"] == req["return_seq"]), None)
-    if ret is None:
-        raise RefinerError("not_found", "the return this report is for is gone", 404)
-    if not 0 <= fine_mg <= ret["dust_mg"]:
-        raise RefinerError("bad_weight", f"fine gold cannot be more than the dust sent ({format_mg(ret['dust_mg'])})")
-    upload_id = None
-    if photo:
-        stored = ctx.storage.save(photo[0], photo[1], kind="assay_slip")
-        upload_id = new_id("up")
-        with write_begin(ctx.engine) as conn:
+        ret = next((r for r in job["state"]["returns"] if r["seq"] == req["return_seq"]), None)
+        if ret is None:
+            raise RefinerError("not_found", "the return this report is for is gone", 404)
+        if not 0 <= fine_mg <= ret["dust_mg"]:
+            dust = format_mg(ret["dust_mg"])
+            raise RefinerError("bad_weight", f"fine gold cannot be more than the dust sent ({dust})")
+        upload_id = req["upload_id"]
+        if photo:
+            stored = ctx.storage.save(photo[0], photo[1], kind="assay_slip")
+            upload_id = new_id("up")
             conn.execute(insert(uploads).values(id=upload_id, shop_id=req["shop_id"], kind="assay_slip",
                                                 content_type=stored.content_type, path=stored.path,
                                                 sha256=stored.sha256, size=stored.size, reading=None,
                                                 created_at=ctx.clock.now_iso()))
-    with write_begin(ctx.engine) as conn:
-        changed = conn.execute(update(refiner_requests).where(
-            refiner_requests.c.id == req["id"], refiner_requests.c.applied_at.is_(None)).values(
-            fine_mg=fine_mg, note=(note or "").strip()[:300] or None, upload_id=upload_id or req["upload_id"],
+        conn.execute(update(refiner_requests).where(refiner_requests.c.id == req["id"]).values(
+            fine_mg=fine_mg, note=(note or "").strip()[:300] or None, upload_id=upload_id,
             reported_at=ctx.clock.now_iso()))
-        if changed.rowcount != 1:
-            raise RefinerError("already_applied", "the shop has already used this report", 409)
     ctx.hub.publish(shop_topic(req["shop_id"]), {"kind": "refiner", "job_id": req["job_id"]})
     return {"ok": True, "fine_mg": fine_mg}
 

@@ -51,11 +51,15 @@ def summarise_payload(etype: str, payload: dict) -> str:
     return f"Recorded {etype.replace('_', ' ')}"
 
 
+def _sent_receipt_filters():
+    return (messages.c.direction == "out", messages.c.to_role == "karigar", messages.c.event_seq.is_not(None),
+            messages.c.status.in_(("sent", "delivered", "read")))
+
+
 def karigar_receipt_codes(conn, shop_id: str) -> dict[int, str]:
     """Codes that were actually sent to karigars: the outside witness, as our outbox remembers it."""
-    rows = conn.execute(select(messages.c.event_seq, messages.c.receipt_code).where(and_(
-        messages.c.shop_id == shop_id, messages.c.to_role == "karigar", messages.c.event_seq.is_not(None),
-        messages.c.status.in_(("sent", "delivered", "read"))))).all()
+    rows = conn.execute(select(messages.c.event_seq, messages.c.receipt_code).where(
+        messages.c.shop_id == shop_id, *_sent_receipt_filters())).all()
     return {r.event_seq: r.receipt_code for r in rows if r.receipt_code}
 
 
@@ -101,8 +105,9 @@ def verify(ctx: AppContext, shop_id: str) -> dict[str, Any]:
             if original and original.get("payload") != row["payload"]:
                 detail["backup"] = summarise_payload(original["type"], original["payload"])
             day = fmt_date(row["created_at"][:10], "en")
+            origin = "the karigar's receipt code was" if brk.seq in codes else "the stored entry code was"
             detail["message"] = (f"Entry {brk.seq} ({row['type']}, {day}) {REASONS[brk.reason]}. "
-                                 f"{detail['recorded']}; the karigar's receipt code was {sent_code}.")
+                                 f"{detail['recorded']}. {origin.capitalize()} {sent_code}.")
         else:
             detail["message"] = f"Entry {brk.seq} {REASONS[brk.reason]}."
         out["first_break"] = detail
@@ -118,7 +123,7 @@ def check_receipt_code(ctx: AppContext, code: str) -> dict[str, Any]:
         rows = conn.execute(select(events, shops.c.name.label("shop_name")).join(shops, shops.c.id == events.c.shop_id)
                             .where(text("substr(events.hash, 1, 8) = :c")).params(c=norm.lower())).mappings().all()
         sent = conn.execute(select(messages.c.shop_id, messages.c.event_seq).where(
-            messages.c.receipt_code == f"{norm[:4]}-{norm[4:]}")).all()
+            messages.c.receipt_code == f"{norm[:4]}-{norm[4:]}", *_sent_receipt_filters())).all()
         matches = []
         for r in rows:
             r = dict(r)

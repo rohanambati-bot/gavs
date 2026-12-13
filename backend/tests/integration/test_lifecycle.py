@@ -3,9 +3,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 
-from app.db import jobs
+from app.db import jobs, messages
 from app.domain.job import Status
 from app.domain.units import receipt_code
 from app.integrations.whatsapp import InboundMessage
@@ -169,7 +169,22 @@ def test_receipt_code_check(seeded, shop_id, ramesh):
     res = ledger.check_receipt_code(ctx, code.lower())
     assert res["valid_format"] and res["matches"][0]["intact"] and res["matches"][0]["type"] == "job_issued"
     assert ledger.check_receipt_code(ctx, "nonsense")["valid_format"] is False
-    assert ledger.check_receipt_code(ctx, "0000-0000")["matches"] == [] or True
+    missing = ledger.check_receipt_code(ctx, "0000-0000")
+    assert missing["valid_format"] and missing["matches"] == [] and missing["sent_but_missing"] == 0
+
+
+def test_public_receipt_witness_requires_a_sent_message_and_the_same_entry(seeded, shop_id, ramesh):
+    original = issue_demo_job(seeded, shop_id, ramesh)
+    other = issue_demo_job(seeded, shop_id, ramesh)
+    code = receipt_code(original.event["hash"])
+    # Two receipts can share the short fingerprint. Model a retained outbox copy with that code.
+    receipt = update(messages).where(messages.c.shop_id == shop_id, messages.c.to_role == "karigar",
+                                     messages.c.event_seq == other.event["seq"])
+    for status, expected in (("queued", 0), ("failed", 0), ("unknown", 0), ("sent", 1), ("read", 1)):
+        with seeded.engine.begin() as conn:
+            assert conn.execute(receipt.values(receipt_code=code, status=status)).rowcount == 1
+        found = ledger.check_receipt_code(seeded, code)
+        assert found["matches"][0]["intact"] and found["sent_but_missing"] == expected
 
 
 def test_fingerprint_anchor_catches_full_rewrite(seeded, shop_id):

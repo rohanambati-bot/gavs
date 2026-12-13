@@ -106,8 +106,10 @@ NO = _rx(r"nahi|nahin|nai|na|no|nope|mushkil|galat", r"नहीं|नही|�
 MORE_TIME = _rx(r"din aur|aur din|lagenge|lagega|lag jayenge|time|der|late|samay|hafta|week|days|more days",
                 r"दिन और|और दिन|लगेंगे|लगेगा|देर|समय|हफ्ता|हफ़्ता|రోజులు|ఆలస్యం|సమయం|ದಿನ|ತಡ|ಸಮಯ")
 PROBLEM = _rx(r"problem|dikkat|dikat|pareshani|pathar|patthar|stone|stones|nag|nagina|design|toot|tut|tuta|"
-              r"kharab|broken|missing",
+              r"kharab|broke|broken|missing",
               r"दिक्कत|परेशानी|पत्थर|नग|डिज़ाइन|डिजाइन|टूट|खराब|సమస్య|ఇబ్బంది|రాయి|విరిగ|డిజైన్|ಸಮಸ್ಯೆ|ತೊಂದರೆ|ಕಲ್ಲು|ಮುರಿದ|ವಿನ್ಯಾಸ")
+# A complete incident can be two words in Kannada or Telugu.
+SPECIFIC_PROBLEM = _rx(r"broke|broken|missing|unclear", r"విరిగ|అర్థం కాలేదు|ಮುರಿದ|ಅರ್ಥವಾಗಲಿಲ್ಲ")
 PERSON = _rx(r"seth|seth ji|malik|maalik|owner|insaan|insan|baat karni|baat karna|baat karao|call back|callback",
              r"सेठ|मालिक|बात करनी|बात करना|बात कराओ|యజమాని|సేఠ్|ಮಾಲೀಕ|ಸೇಠ್")
 BYE = _rx(r"bas|bye|dhanyavaad|dhanyawad|shukriya|thanks|thank you|nothing|kuch nahi",

@@ -177,15 +177,15 @@ def read_scale(ctx: AppContext, image: bytes, content_type: str) -> dict[str, An
         raise LLMUnavailable("photo reading needs Gemini; type the weight")
     data = ctx.gemini.generate_json(
         "This is a photo of a jewellery weighing scale display. Read the weight exactly as displayed, "
-        "with all decimals. If it is not in grams, say the unit. If you cannot read it, return null.",
+        "with all decimals. Give the unit printed on the display. Use null for any unreadable value or unit.",
         SCALE_SCHEMA, images=[(image, content_type)])
-    grams = data.get("grams")
+    grams = str(data.get("grams", "")).strip()
+    unit = str(data.get("unit") or "").strip().lower()
     try:
-        mg = grams_to_mg(str(grams)) if grams else None
+        mg = grams_to_mg(grams) if re.fullmatch(r"[0-9]{1,9}(?:\.[0-9]{1,3})?", grams) else None
     except UnitError:
         mg = None
-    unit = (data.get("unit") or "g").lower()
-    if unit not in ("g", "gm", "gram", "grams"):
+    if unit not in ("g", "gm", "gram", "grams") or data.get("stable") is False:
         mg = None
     return {"grams": f"{mg // 1000}.{mg % 1000:03d}" if mg is not None else None,
             "confidence": data.get("confidence", "low"), "stable": data.get("stable")}

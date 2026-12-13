@@ -118,7 +118,7 @@ Optional dependency checks run from the appropriate project folder:
 cd ~/Projects/gavs/backend
 uv audit --no-dev --frozen
 cd ../web
-npm audit --omit=dev
+npm audit
 ```
 
 ## Check the PostgreSQL version of the ledger

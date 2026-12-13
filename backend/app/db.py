@@ -205,6 +205,13 @@ messages = Table(
     Index("ix_messages_provider_id", "provider_message_id"),
 )
 
+pending_confirmations = Table(
+    "pending_confirmations", metadata,
+    Column("message_id", String(40), ForeignKey("messages.id"), primary_key=True),
+    Column("job_id", String(40), ForeignKey("jobs.id"), nullable=False),
+    Column("version_seq", BigInteger, nullable=False),
+)
+
 conversation_state = Table(
     "conversation_state", metadata,
     Column("karigar_id", String(40), primary_key=True),

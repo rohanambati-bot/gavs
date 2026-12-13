@@ -1,6 +1,6 @@
 # Intro videos: Quick intro (40 s) and Full story (128 s), four languages
 
-Status: **scripts only. Nothing rendered, no Sarvam characters spent.** Waiting for your review. Kannada, Telugu and Hindi are machine-made spoken-register drafts (the Kannada fixes you sent are applied); a native speaker must confirm them (`docs/team/REVIEW_TRANSLATIONS.md`).
+The app ships Quick videos in English, Hindi, Kannada and Telugu, and Full videos in English and Hindi. The remaining Full scripts await language review and recording. Actual assets live in `web/public/intro`.
 
 Marks: `[p]` = a pause (a silent gap between clips, 0.6 s, 1.0 s after the last line of a beat); **bold** = emphasis (that phrase is its own short clip, slightly slower and louder). Subtitles on screen are the same text without the marks.
 

@@ -202,10 +202,18 @@ def test_refiner_link_report_and_apply_rerun_the_loss_check(owner, anon, demo_jo
     upload = anon.get(f"/api/f/{token}").json()["report"]["upload_id"]
     assert anon.get(f"/api/uploads/{upload}").status_code == 401
     assert owner.get(f"/api/uploads/{upload}").content == image
+    # A new weighing can reduce the dust available between reporting and applying.
+    correction = {"target_seq": r.json()["state"]["returns"][-1]["seq"], "reason": "weighed again"}
+    assert owner.post(f"/api/jobs/{jid}/corrections", json={**correction, "dust_g": "0.350"}).is_success
+    apply_url = f"/api/jobs/{jid}/refiner/{made['id']}/apply"
+    assert owner.post(apply_url).status_code == 400
+    assert anon.get(f"/api/f/{token}").json()["applied"] is False
+    assert anon.post(f"/api/f/{token}", data={"fine_g": "0.310"}).is_success
+    assert anon.get(f"/api/f/{token}").json()["report"]["upload_id"] == upload
     assert owner.get("/api/agent/desk").json()["waiting"][-1]["kind"] in ("refiner", "settle", "pay", "date")
-    job = owner.post(f"/api/jobs/{jid}/refiner/{made['id']}/apply").json()
+    job = owner.post(apply_url).json()
     assert job["refiner"][0]["applied_at"] and job["state"]["loss"] is not None
-    assert job["refiner"][0]["url"] == made["url"] and job["refiner"][0]["dust_mg"] == 538  # can be shown again
+    assert job["refiner"][0]["url"] == made["url"] and job["refiner"][0]["dust_mg"] == 350
     assert anon.post(f"/api/f/{token}", data={"fine_g": "0.400"}).status_code == 409  # used: cannot change now
 
 

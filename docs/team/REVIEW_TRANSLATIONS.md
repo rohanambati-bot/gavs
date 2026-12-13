@@ -47,3 +47,5 @@ Check first, in this order:
 
 Glossary kept: karigar ಕಾರಿಗರ್ / కారీగర్, parchi ಪರ್ಚಿ / పర్చీ, wastage ವೇಸ್ಟೇಜ್ / వేస్టేజ్, bahi ಬಹಿ / బహి;
 refiner kept as ರಿಫೈನರ್ / రిఫైనర్ / रिफ़ाइनर (please say if the market uses another word); Latin digits only.
+
+The live worker portal now asks for a private link from the other shop before combining its jobs. Include the additional-shop field and button in the comprehension check, particularly the distinction between a worker portal and a single-job parchi.

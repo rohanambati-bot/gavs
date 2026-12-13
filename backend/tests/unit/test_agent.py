@@ -101,6 +101,14 @@ def test_problem_then_callback():
     assert replies[-1].end[0] == "problem_reported"
 
 
+@pytest.mark.parametrize(("lang", "incident"), [
+    ("te", "డిజైన్ అర్థం కాలేదు"), ("kn", "ವಿನ್ಯಾಸ ಅರ್ಥವಾಗಲಿಲ್ಲ"), ("en", "a part broke while polishing"),
+])
+def test_reports_a_specific_incident_in_the_workers_words(lang, incident):
+    _, tools = talk("yes", incident, lang=lang)
+    assert tools.done[0][0] == "problem" and tools.done[0][2] == incident
+
+
 def test_wants_a_person():
     replies, tools = talk("haan", "seth ji se baat karni hai")
     assert replies[-1].end[0] == "callback_requested" and tools.done == [("callback",)]

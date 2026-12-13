@@ -12,11 +12,11 @@ import re
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import delete, insert, select
+from sqlalchemy import Connection, delete, insert, select
 
 from app.context import AppContext
 from app.core.clock import iso, parse_iso
-from app.db import conversation_state, jobs, write_begin
+from app.db import conversation_state, jobs, karigars, messages, pending_confirmations, write_begin
 from app.domain.job import gold_held_mg
 from app.domain.units import format_mg, format_paise, receipt_code
 from app.i18n import fmt_date, item_name, owner_t, t
@@ -25,7 +25,7 @@ from app.integrations.whatsapp import InboundMessage
 from app.services import jobs as job_cmds
 from app.services import notify, records
 from app.services.directory import display_name, find_by_phone, set_karigar_language, touch_inbound
-from app.services.store import unit_of_work
+from app.services.store import UnitOfWork, unit_of_work
 from app.services.views import karigar_dues
 
 log = logging.getLogger(__name__)
@@ -72,6 +72,7 @@ def _pop_state(ctx: AppContext, karigar_id: str) -> dict | None:
 def handle_inbound(ctx: AppContext, msg: InboundMessage, *, audio: tuple[bytes, str] | None = None,
                    audio_id: str | None = None, karigar_id: str | None = None) -> dict[str, Any]:
     button = BUTTON_RE.match(msg.button_id or "")
+    confirmation_id = None
     with write_begin(ctx.engine) as conn:
         who = find_by_phone(conn, msg.from_phone, karigar_id=karigar_id, job_id=button.group(2) if button else None)
         if who is None:
@@ -87,6 +88,20 @@ def handle_inbound(ctx: AppContext, msg: InboundMessage, *, audio: tuple[bytes, 
             if logged is None:
                 return {"result": "duplicate"}
             touch_inbound(conn, ctx.clock, person["id"])
+            if ctx.whatsapp.name == "openwa" and msg.kind == "button" and button and button[1] == "c":
+                job_id = button[2]
+                state = conn.execute(select(jobs.c.state).where(
+                    jobs.c.id == job_id, jobs.c.shop_id == person["shop_id"], jobs.c.karigar_id == person["id"],
+                )).scalar_one_or_none()
+                if state is None:
+                    return {"result": "not_yours"}
+                # Bind even an unversioned reply to the slip the worker could see at intake.
+                version = (button[3] or str(state["version_seq"])).lstrip("0") or "0"
+                if len(version) > 19 or int(version) > 2**63 - 1:
+                    return {"result": "ignored"}
+                conn.execute(insert(pending_confirmations).values(
+                    message_id=logged, job_id=job_id, version_seq=int(version)))
+                confirmation_id = logged
         else:
             logged = notify.log_inbound(conn, ctx, shop_id=person["id"], karigar_id=None, to_role="owner",
                                         body=msg.text or msg.kind, provider_message_id=msg.provider_message_id)
@@ -97,6 +112,8 @@ def handle_inbound(ctx: AppContext, msg: InboundMessage, *, audio: tuple[bytes, 
         return _owner(ctx, person, msg)
     ctx.hub.publish(f"karigar:{person['id']}", {"kind": "message"})
 
+    if confirmation_id:
+        return complete_confirmation(ctx, confirmation_id)
     if msg.kind == "button" and msg.button_id:
         return _button(ctx, person, msg)
 
@@ -157,20 +174,14 @@ def _button(ctx: AppContext, person: dict, msg: InboundMessage) -> dict[str, Any
         log.warning("button for a job that is not the sender's was ignored")
         return {"result": "not_yours"}
     lang = person["language"]
-    from app.services.links import parchi_url
-
     if action == "c":
-        out = job_cmds.karigar_confirm(ctx, job_id=job_id, version_seq=num, channel="whatsapp",
-                                       message_id=msg.provider_message_id, karigar_id=person["id"])
-        if out.result == "already_confirmed":
-            code = _confirmation_code(ctx, out.job)
-            _reply(ctx, person, t(lang, "already_confirmed", code=code))
-        elif out.result == "stale_version":
-            _reply(ctx, person, t(lang, "stale_parchi", link=parchi_url(ctx.settings, job_id)))
-        return {"result": out.result}
+        with unit_of_work(ctx.engine) as uow:
+            return _confirm(uow, ctx, person, job_id, num, msg.provider_message_id)
     if action == "d":
         if job["state"]["status"] != "issued":
-            _reply(ctx, person, t(lang, "already_confirmed", code=_confirmation_code(ctx, job["state"])))
+            with ctx.engine.connect() as conn:
+                code = _confirmation_code(conn, job["state"])
+            _reply(ctx, person, t(lang, "already_confirmed", code=code))
             return {"result": "already_answered"}
         _set_state(ctx, person["id"], "dispute_issue", {"job_id": job_id, "version_seq": num})
         _reply(ctx, person, t(lang, "dispute_prompt"), kind="dispute_prompt")
@@ -194,14 +205,47 @@ def _button(ctx: AppContext, person: dict, msg: InboundMessage) -> dict[str, Any
     return {"result": "ignored"}
 
 
-def _confirmation_code(ctx: AppContext, state: dict) -> str:
+def complete_confirmation(ctx: AppContext, message_id: str) -> dict[str, Any]:
+    """Consume the pending command, append the event and queue its receipt in one commit."""
+    with unit_of_work(ctx.engine) as uow:
+        pending = uow.conn.execute(delete(pending_confirmations).where(
+            pending_confirmations.c.message_id == message_id).returning(
+                pending_confirmations.c.job_id, pending_confirmations.c.version_seq)).first()
+        if pending is None:
+            return {"result": "duplicate"}
+        sender = uow.conn.execute(select(karigars, messages.c.provider_message_id).join(
+            messages, messages.c.karigar_id == karigars.c.id).where(
+                messages.c.id == message_id, messages.c.shop_id == karigars.c.shop_id,
+                karigars.c.erased_at.is_(None)).with_for_update(of=karigars)).mappings().first()
+        if sender is None:
+            return {"result": "unknown_sender"}
+        return _confirm(uow, ctx, dict(sender), pending.job_id, pending.version_seq, sender["provider_message_id"])
+
+
+def _confirm(uow: UnitOfWork, ctx: AppContext, person: dict, job_id: str, version: int | None,
+             provider_id: str | None) -> dict[str, Any]:
+    from app.services.links import parchi_url
+
+    out = job_cmds.karigar_confirm(ctx, job_id=job_id, version_seq=version, channel="whatsapp",
+                                   message_id=provider_id, karigar_id=person["id"], transaction=uow)
+    if out.result == "already_confirmed":
+        body = t(person["language"], "already_confirmed", code=_confirmation_code(uow.conn, out.job))
+    elif out.result == "stale_version":
+        body = t(person["language"], "stale_parchi", link=parchi_url(ctx.settings, job_id))
+    else:
+        return {"result": out.result}
+    notify.queue(uow, ctx, shop_id=person["shop_id"], to_role="karigar", karigar_id=person["id"], kind="reply",
+                 body=body)
+    return {"result": out.result}
+
+
+def _confirmation_code(conn: Connection, state: dict) -> str:
     from app.db import events
 
     if not state.get("confirmations"):
         return "—"
     seq = state["confirmations"][-1]["seq"]
-    with ctx.engine.connect() as conn:
-        h = conn.execute(select(events.c.hash).where(events.c.job_id == state["job_id"], events.c.seq == seq)).scalar()
+    h = conn.execute(select(events.c.hash).where(events.c.job_id == state["job_id"], events.c.seq == seq)).scalar()
     return receipt_code(h) if h else "—"
 
 

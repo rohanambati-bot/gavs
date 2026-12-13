@@ -19,7 +19,7 @@ from app.context import AppContext
 from app.core.clock import iso, parse_iso
 from app.core.realtime import karigar_topic, shop_topic
 from app.core.security import new_id
-from app.db import karigars, messages, shops, write_begin
+from app.db import karigars, messages, pending_confirmations, shops, write_begin
 from app.domain.job import owed_paise
 from app.domain.units import format_mg, format_paise, receipt_code
 from app.i18n import fmt_date, item_name, owner_t, rate_rupees, t
@@ -178,7 +178,7 @@ def openwa_receipt(ctx: AppContext, receipt: StatusUpdate) -> bool:
 
 
 class Outbox:
-    """Wake on each commit. On restart, pick up any rows that were still queued."""
+    """Recover pending OpenWA confirmations and send committed outbound messages."""
 
     def __init__(self, ctx: AppContext):
         self.ctx = ctx
@@ -206,6 +206,8 @@ class Outbox:
             if self.stopping.is_set():
                 return
             try:
+                if self.ctx.whatsapp.name == "openwa":
+                    self._recover_confirmations()
                 with write_begin(self.ctx.engine) as conn:
                     stale = iso(datetime.now(UTC) - timedelta(minutes=1))
                     interrupted = conn.execute(update(messages).where(
@@ -228,6 +230,20 @@ class Outbox:
                     self.wake.set()
             except Exception:
                 log.exception("whatsapp outbox cycle failed")
+
+    def _recover_confirmations(self) -> None:
+        from app.services.inbound import complete_confirmation
+
+        with self.ctx.engine.connect() as conn:
+            pending = conn.execute(select(pending_confirmations.c.message_id).order_by(
+                pending_confirmations.c.message_id).limit(25)).scalars().all()
+        for message_id in pending:
+            if self.stopping.is_set():
+                return
+            try:
+                complete_confirmation(self.ctx, message_id)
+            except Exception as exc:
+                log.warning("pending WhatsApp confirmation %s will retry (%s)", message_id, type(exc).__name__)
 
 
 # ------------------------------------------------------------------ composers

@@ -5,11 +5,12 @@ Every integration is optional and switched on by environment variables in `backe
 
 | Feature | Variable(s) | Without it |
 | --- | --- | --- |
-| Speech-to-text (owner voice entry, voice notes, phone) | `SARVAM_API_KEY`, `SARVAM_STT_MODEL` (default `saaras:v4`), `SARVAM_STT_MODE` | Browser SpeechRecognition (Chrome, hi-IN); typing always works |
+| Speech-to-text (owner voice entry, voice notes, phone) | `SARVAM_API_KEY`, `SARVAM_STT_MODEL` (default `saaras:v4`), `SARVAM_STT_MODE` | Browser recognition in the selected screen language, or typing |
 | Text-to-speech (read-back, agent voice) | `SARVAM_TTS_MODEL` (default `bulbul:v3`), `SARVAM_TTS_SPEAKER` | Browser speechSynthesis |
 | AI (primary): voice extraction, loss note, call agent, WhatsApp answers | `LYZR_API_KEY`, then `uv run python -m app.cli lyzr-setup` (see below) | Gemini if set, otherwise the rows below |
 | Scale photo, and AI backup when Lyzr is unavailable | `GEMINI_API_KEY`, optional `GEMINI_API_KEY_SECONDARY` (used on HTTP 429), `GEMINI_MODEL`, `GEMINI_FAST_MODEL` | Rule-based Hinglish parser, template note, typed weights, scripted agent |
-| WhatsApp | `WHATSAPP_PROVIDER=meta`, `META_WA_TOKEN`, `META_WA_PHONE_NUMBER_ID`, `META_WA_APP_SECRET`, `META_WA_VERIFY_TOKEN`, optional `META_WA_TEMPLATE_NAME` | Simulator (messages on the demo phone page) |
+| WhatsApp linked device | `WHATSAPP_PROVIDER=openwa`, `OPENWA_URL`, `OPENWA_SESSION_ID`, `OPENWA_API_KEY`, `OPENWA_WEBHOOK_SECRET` | [OpenWA pilot guide](OPENWA_PILOT.md) |
+| WhatsApp Cloud API | `WHATSAPP_PROVIDER=meta`, `META_WA_TOKEN`, `META_WA_PHONE_NUMBER_ID`, `META_WA_APP_SECRET`, `META_WA_VERIFY_TOKEN`, optional `META_WA_TEMPLATE_NAME` | Simulator (messages on the demo phone page) |
 | Phone calls | `TELEPHONY_PROVIDER=browser` (default): the demo phone page rings; the karigar picks his language, says it is him and types his PIN on the keypad, then the agent takes the call on the call screen. `PIN_PEPPER` (dev keeps one in `data/pin_pepper.key`). `CALL_BRAIN=lyzr` (default), `gemini` or `script` | Optional `TELEPHONY_PROVIDER=plivo` with `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN`, `PLIVO_NUMBER`, `PUBLIC_API_URL`: written, not run live. |
 
 Model names change often; they are config, not code. Re-check them on build day.
@@ -108,7 +109,7 @@ For a real shop later:
   --timeout-graceful-shutdown 5`. Production settings: `APP_ENV=prod`, `DEMO_MODE=false`,
   `SECRET_KEY` (32+ random chars), `SESSION_COOKIE_SECURE=true`, `PUBLIC_WEB_URL`,
   `PUBLIC_API_URL`, `CORS_ORIGINS`. Create a shop: `uv run python -m app.cli create-shop <id>
-  "<name>" <passcode> [owner_phone]`. Run one instance (the live-update hub is in-process).
+  "<name>"`. Run one instance (the live-update hub is in-process).
 - **Web** (Vercel): set `API_URL=https://<backend>` **at build time** (it becomes the `/api/*`
   rewrite). Everything else is static or client-side.
 - Free tiers sleep: open the app and place one test call 10 minutes before presenting.
