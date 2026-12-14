@@ -4,7 +4,7 @@ import path from "node:path";
 /**
  * End-to-end tests run against a production build of the web app (port 3100) and a fresh
  * backend with its own database (port 8100), so they never touch your dev data.
- * Build first with: npm run test:e2e   (sets API_URL for the build, then runs Playwright)
+ * Run with: npm run test:e2e (isolated build directory, API target and provider-free environment).
  */
 const BACKEND = path.resolve(__dirname, "../backend");
 const DB = path.join(BACKEND, "data", "e2e.db");
@@ -34,7 +34,8 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `rm -f "${DB}" "${DB}-wal" "${DB}-shm" && cd "${BACKEND}" && exec "$HOME/.local/bin/uv" run uvicorn app.main:create_app --factory --port 8100 --timeout-graceful-shutdown 1`,
+      // python -m avoids a stale uvicorn script shebang when a checkout/venv moves folders.
+      command: `rm -f "${DB}" "${DB}-wal" "${DB}-shm" && cd "${BACKEND}" && exec uv run python -m uvicorn app.main:create_app --factory --port 8100 --timeout-graceful-shutdown 1`,
       url: "http://127.0.0.1:8100/api/health",
       reuseExistingServer: false,
       timeout: 60_000,

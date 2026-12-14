@@ -10,10 +10,21 @@ test.beforeEach(async ({ request }) => {
   await resetDemo(request);
 });
 
-test("Today shows the agent's plan and how long karigars wait for pay", async ({ page }) => {
+test("Today shows the agent's plan and how long karigars wait for pay", async ({ page, request }) => {
+  await ownerRequest(request);
+  const response = await request.get("/api/agent/desk");
+  expect(response.ok()).toBeTruthy();
+  const desk = await response.json();
+  // The UI shows only the first four plans. After 21:00 the nightly backup is
+  // tomorrow's plan, so verify its scheduling without assuming it is visible.
+  const nightly = desk.plan.find((p: { kind: string }) => p.kind === "nightly");
+  expect(nightly).toBeDefined();
+  expect(nightly.at > desk.now).toBeTruthy();
   await login(page);
   await expect(page.getByRole("heading", { name: "Agent desk" })).toBeVisible();
-  await expect(page.getByText("Tonight's ledger fingerprint and backup")).toBeVisible();
+  const next = page.getByRole("region", { name: "Next", exact: true });
+  await expect(next.getByRole("listitem")).toHaveCount(Math.min(4, desk.plan.length));
+  await expect(next.getByText(/Remind you to pay Salim for #\d+/)).toBeVisible();
   await expect(page.getByText(/Paid in [\d.]+ days on average/)).toBeVisible();
 });
 

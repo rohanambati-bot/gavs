@@ -13,3 +13,15 @@ npm run lint && npm run typecheck
 ```
 
 See the repository [README](../README.md) and [docs/](../docs) for the full picture.
+
+Browser tests need `uv` on PATH and permission to bind localhost sockets. Run
+`npm run e2e` (or `npm run test:e2e`): the runner builds into the ignored `build/`
+directory, clears only that directory's Turbopack cache, and gives both the build
+and the test server the same API target. It leaves the demo's `.next/` untouched.
+Tests still use web port **3100** and API port **8100**; the demo remains on
+**3000/8000**. Turbopack also binds an ephemeral loopback port for its CSS worker;
+restricting that socket can produce `binding to a port: Operation not permitted`.
+Run in an environment that permits local sockets; no privileged port is needed.
+The backend starts with `uv run python -m uvicorn`, so an old console-script
+shebang from a moved checkout cannot prevent it starting. Live message/call
+providers and AI keys are disabled by the test runner and Playwright config.
