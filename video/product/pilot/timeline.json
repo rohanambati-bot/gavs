@@ -1,0 +1,12 @@
+{
+  "fps": 30,
+  "frames": 450,
+  "beats": [
+    {"start": 0, "voiceAt": 0.30, "line": "A jeweller proposes a deduction."},
+    {"start": 90, "voiceAt": 3.24, "line": "The karigar says no."},
+    {"start": 162, "voiceAt": 5.72, "line": "Settlement blocked."},
+    {"start": 240, "voiceAt": 9.43, "line": "Both sides approve revised terms."},
+    {"start": 363, "voiceAt": 12.39, "line": "Har Gram Hisab."}
+  ],
+  "approvalFrame": 282
+}
