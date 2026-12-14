@@ -158,7 +158,7 @@ def main() -> None:
     for style in TAKES:
         dialogue, captions = narration(voice, style)
         write_wav(OUTPUT / f"voice-{style}.wav", dialogue)
-        if style == "cinematic":
+        if style == "documentary":
             write_wav(ASSETS / "dialogue.wav", dialogue)
             write_wav(ASSETS / "music.wav", music)
             write_wav(ASSETS / "sound-cues.wav", cues)
