@@ -17,8 +17,11 @@ the jobs. Dial again to hear the saved language and pass the PIN check. The draf
 exercise creates a clearly labelled second practice job. The necklace remains the
 reference job for the deadline, settlement and receipt checks.
 
-The 15 December acceptance run passed **627 backend, 49 frontend unit and 50
-browser tests (726 total)**. It covered anonymous entry and refresh, isolated
+The latest 15 December acceptance run passed **628 backend, 51 frontend unit and 53
+browser tests (732 total)**. The earlier run on d7b9b09 passed 726. The original
+walkthrough records an older 704-test run. The latest suite includes both a 375 px
+and a 1280 px start-to-finish journey with fresh-shop restart, independent exploration,
+and an India-local receipt date regression. It covered anonymous entry and refresh, isolated
 tenants, inbound and follow-up Telugu recall, backend payment refusal, and
 playback of both films from the welcome page. The films cite the 704-test baseline
 that was verified before recording. Media source and playback evidence are under

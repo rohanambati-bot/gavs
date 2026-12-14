@@ -7,6 +7,7 @@ import { PublicShell } from "@/components/public/public-shell";
 import { StartGuidedExperience } from "@/components/public/start-guided";
 import { LANG_NAMES } from "@/lib/format";
 import { useT } from "@/lib/i18n";
+import evidence from "@/public/evidence/submission.json";
 import { INTRO_MEDIA } from "@/lib/intro-media";
 import { SUBMISSION_COPY } from "@/lib/submission-copy";
 import { SUBMISSION_MEDIA } from "@/lib/submission-media";
@@ -69,6 +70,9 @@ export function WelcomeScreen() {
           </video>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-muted">{c.captions}</p>
+        {lang === "en" && kind === "walkthrough" && <p className="mt-2 text-sm text-ink-soft">
+          The film cites 704 tests at recording time. <Link href="/why#evidence-title" className="font-semibold text-bahi underline">{evidence.verification.total} passed in the latest run.</Link>
+        </p>}
         {smaller && <a className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-bahi underline underline-offset-4" href={smaller} target="_blank" rel="noreferrer">{SMALLER_VIDEO[lang]}</a>}
         {failedSrc === selected.src && <p role="status" className="mt-2 rounded-xl bg-gold-soft p-3 text-sm">{c.error}</p>}
         <details key={`${selected.src}-transcript`} className="mt-3 border-t border-line pt-3"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-bahi">{c.transcript}</summary><p className="max-h-64 overflow-y-auto whitespace-pre-line pb-3 text-sm leading-relaxed text-ink-soft" lang={lang}>{selected.transcript}</p></details>
