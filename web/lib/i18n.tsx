@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Lang } from "./format";
+import { JURY } from "./i18n-jury";
 import { HELP } from "./i18n-help";
 import { KN } from "./i18n-kn";
 import { MORE } from "./i18n-more";
@@ -205,6 +206,7 @@ export const DICT = {
     "settings.logout": "Log out",
     ...HELP.en,
     ...MORE.en,
+    ...JURY.en,
   },
   hi: {
     "app.name": "हर ग्राम हिसाब",
@@ -398,9 +400,10 @@ export const DICT = {
     "settings.logout": "लॉग आउट",
     ...HELP.hi,
     ...MORE.hi,
+    ...JURY.hi,
   },
-  kn: { ...KN, ...HELP.kn, ...MORE.kn },
-  te: { ...TE, ...HELP.te, ...MORE.te },
+  kn: { ...KN, ...HELP.kn, ...MORE.kn, ...JURY.kn },
+  te: { ...TE, ...HELP.te, ...MORE.te, ...JURY.te },
 } as const;
 
 export type Key = keyof (typeof DICT)["en"];

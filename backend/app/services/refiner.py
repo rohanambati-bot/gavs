@@ -156,6 +156,9 @@ def apply_report(ctx: AppContext, *, shop_id: str, job_id: str, request_id: str)
                           changes={"dust_recovered_fine_mg": req["fine_mg"]},
                           transaction=uow,
                           reason=f"Refiner's report: {format_mg(req['fine_mg'])} fine gold recovered from the dust")
+        # A proposed correction is not yet an applied assay. Link it for the eventual
+        # worker decision; the accepted old return/loss remains effective meanwhile.
         conn.execute(update(refiner_requests).where(refiner_requests.c.id == request_id)
-                     .values(applied_seq=out.event["seq"], applied_at=ctx.clock.now_iso()))
-    return {"ok": True, "status": out.job["status"], "loss": out.job.get("loss")}
+                     .values(applied_seq=out.event["seq"],
+                             applied_at=None if out.result == "pending" else ctx.clock.now_iso()))
+    return {"ok": True, "status": out.job["status"], "loss": out.job.get("loss"), "result": out.result}

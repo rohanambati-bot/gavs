@@ -7,7 +7,12 @@ plus an AI agent that chases deadlines and dues. The karigar gets his own copy, 
 confirm, and he can use it by voice or keypad in his language. *Every gram accounted for. Every
 agreement remembered.*
 
-For submission review: the [five-minute demo script](docs/SUBMISSION_DEMO.md) and
+For the implemented jury experience, sign in and choose **Try jury demo** or open
+**`/jury`**. It creates an isolated practice shop, guides deadline negotiation before
+return, then demonstrates a disputed deduction, revised agreement and receipt checks.
+See the [jury run instructions and integration blockers](docs/JURY_RUN.md).
+
+For historical submission review: the [five-minute demo script](docs/SUBMISSION_DEMO.md) and
 [feature evidence](docs/SUBMISSION_FEATURES.md) distinguish browser/simulator
 behaviour, settlement approvals and the remaining physical-phone checks.
 
@@ -21,6 +26,7 @@ labelled so on every screen.
 | --- | --- |
 | Owner login | shop **`shop_sharma`**, passcode **`2026`** (a second jeweller: `shop_rao`, `2026`) |
 | Demo karigars' phone PIN | **`2468`** (Ramesh, Salim, Bapi, Dilip) |
+| Jury walkthrough | **Try jury demo** → **Start a fresh demonstration**; separate synthetic records, no global reset |
 | The 3-minute story | **Demo** in the sidebar, or [docs/DEMO.md](docs/DEMO.md) |
 | Public link | see [deploy/README.md](deploy/README.md); it resets every night at 3 am |
 
@@ -30,7 +36,7 @@ labelled so on every screen.
 | --- | --- |
 | **Jeweller app** (Next.js 16) | Today with the **agent desk** and **Ask your book**, New job by voice, the job page (digital parchi and QR, the next step first, UPI pay, the refiner's report, a GST job-work challan when printed), Return and loss check (with hallmark HUID), two-sided settlement, payments, Karigars (UPI ID, JanAI Café assisted sign-up), the tamper-evident ledger with Verify, Settings (rates, GSTIN, ITC-04 draft), Demo controls. English, हिन्दी, ಕನ್ನಡ, తెలుగు. Installable. Demo shops can queue issues and returns offline. Real-shop entries require a connection. |
 | **Karigar side** (no app, no login) | WhatsApp parchi with Confirm / Something's wrong, his own page with his work at the jewellers whose private portal links he adds, a work record with a **lender's view**, the receipt-code checker, and a phone line: keypad PIN, then the agent. |
-| **Refiner** | A no-login link to report the fine gold recovered from dust, with the assay slip; the owner applies it and the loss check re-runs. |
+| **Refiner** | A no-login link to report the fine gold recovered from dust, with the assay slip; a correction to agreed returns waits for the karigar's approval before the loss check changes. |
 | **Backend** (FastAPI) | Append-only, hash-chained event log; loss engine in milligrams and paise; job state machine; the call agent (**Lyzr first**, then Gemini, then a fixed script, with tools and code-enforced guardrails); the keypad helpline state machine; scheduler; live updates over SSE; idempotent writes for offline queues. |
 | **Demo phone** | Ramesh's phone in a browser tab: simulated WhatsApp with working buttons, and calls you answer on a keypad (language, "is it you", PIN) before the agent speaks. |
 
@@ -41,7 +47,9 @@ For each feature, see the [feature manual](docs/FEATURES.md) and the [release au
 Needs Python 3.12 with [uv](https://docs.astral.sh/uv/) and Node 20+.
 
 ```bash
-cd backend && uv sync && uv run uvicorn app.main:create_app --factory --port 8000 --reload --reload-dir app --timeout-graceful-shutdown 2
+cd backend
+uv sync
+./scripts/run_jury_preview.sh
 ```
 
 ```bash
@@ -52,6 +60,13 @@ Open <http://localhost:3000>. The first start seeds the simulated shops. The AI 
 `LYZR_API_KEY` is set (one-time `uv run python -m app.cli lyzr-setup`). Everything works with **no API keys**:
 speech falls back to the browser's own voice, extraction to a rule-based Hinglish parser, the call agent to a fixed
 script, and WhatsApp to the simulator. Keys go in `backend/.env` only (see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)).
+
+The safe preview helper above intentionally uses its own database and keys, disables
+external providers, and never edits `.env` or stops a running server. Configure a
+separate integration environment before testing provider-backed speech or messages.
+New owner requests to replace agreed weights, wastage, labour, top-ups, returns or
+deadlines remain pending until the karigar accepts; either party can reject the
+proposal. Already settled/paid accounting terms cannot be rewritten.
 
 ## The numbers (slide 6, checked in code)
 

@@ -49,3 +49,8 @@ Glossary kept: karigar ಕಾರಿಗರ್ / కారీగర్, parchi ಪ
 refiner kept as ರಿಫೈನರ್ / రిఫైనర్ / रिफ़ाइनर (please say if the market uses another word); Latin digits only.
 
 The live worker portal now asks for a private link from the other shop before combining its jobs. Include the additional-shop field and button in the comprehension check, particularly the distinction between a worker portal and a single-job parchi.
+
+Jury walkthrough and agreed-term changes: review all Hindi, Kannada and Telugu entries in
+`web/lib/i18n-jury.ts`, particularly the difference between a proposal and effective terms,
+worker rejection versus owner cancellation, the browser phone PIN instructions, and synthetic
+communications. These are machine translations awaiting native comprehension review.

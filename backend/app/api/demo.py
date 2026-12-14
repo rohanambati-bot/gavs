@@ -21,7 +21,15 @@ from app.services import jobs as cmd
 from app.services import ledger, scheduler
 from app.services.links import parchi_url, portal_url
 
-router = APIRouter(prefix="/api/demo", dependencies=[Depends(require_demo)])
+
+def legacy_demo_shop(shop_id: str = Depends(owner_shop)) -> None:
+    # These old controls move a process-wide clock or wipe the shared demo DB.
+    # A disposable jury tenant must never reach them, even by direct API call.
+    if shop_id.startswith("shop_jury_"):
+        raise ApiError(403, "jury_isolated", "Use the jury guide; shared demo controls are disabled in this workspace")
+
+
+router = APIRouter(prefix="/api/demo", dependencies=[Depends(require_demo), Depends(legacy_demo_shop)])
 
 
 def _set_clock(ctx: AppContext, target_local: datetime) -> None:

@@ -144,6 +144,7 @@ class Settings(BaseSettings):
     demo_reset_hour: int = Field(default=3, ge=0, le=23)  # local time of the nightly reset
 
     rate_limit_per_minute: int = 30
+    public_rate_limit_per_minute: int = Field(default=60, ge=1, le=10_000)
     login_rate_limit_per_minute: int = 10
 
     @field_validator("cors_origins", mode="before")

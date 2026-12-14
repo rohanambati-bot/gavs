@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AgentDeskCard } from "@/components/owner/agent-desk";
 import { AskCard } from "@/components/owner/ask-card";
 import { DateChangeCard } from "@/components/owner/date-change";
+import { JuryEntry } from "@/components/owner/jury-entry";
 import { JobRow } from "@/components/owner/job-row";
 import { Button } from "@/components/ui/button";
 import { Card, Empty, Money, SectionTitle, Skeleton, Weight } from "@/components/ui/primitives";
@@ -59,6 +60,8 @@ export function TodayScreen() {
           <ArrowRight className="size-5 transition group-hover:translate-x-1" aria-hidden />
         </Link>
       </div>
+
+      {me?.demo && <JuryEntry compact />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label={t("today.with_karigars")} value={<Weight mg={data.totals.with_karigars_mg} size="lg" />}

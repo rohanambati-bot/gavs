@@ -54,6 +54,7 @@ class JobInfo:
     version_seq: int  # the exact receipt, settlement proposal or payment being read
     amount_paise: int = 0
     detail: str = ""
+    terms_change: bool = False  # menu 5 also reviews amendments, with a separate read-back
 
 
 @dataclass(frozen=True)

@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import channels, demo, owner, public
+from app.api import channels, demo, jury, owner, public
 from app.api.deps import RateLimiter
 from app.config import Settings, get_settings
 from app.context import AppContext, build_context
@@ -115,6 +115,7 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
                             status_code=500)
 
     @app.get("/api/health")
+    @app.get("/health", include_in_schema=False)
     def health():
         c: AppContext = app.state.ctx
         return {"ok": True, "demo": c.settings.demo_mode, "whatsapp": c.whatsapp.name,
@@ -125,6 +126,7 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
         app.include_router(r)
     if settings.demo_mode:
         app.include_router(demo.router)
+        app.include_router(jury.router)
     return app
 
 

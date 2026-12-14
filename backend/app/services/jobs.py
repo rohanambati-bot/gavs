@@ -9,12 +9,12 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.context import AppContext
 from app.core.realtime import job_topic, karigar_topic, shop_topic
 from app.core.security import new_id
-from app.db import jobs, karigars, uploads
+from app.db import jobs, karigars, refiner_requests, uploads
 from app.domain.job import (
     Actor,
     EventType,
@@ -149,6 +149,10 @@ def top_up(ctx: AppContext, *, shop_id: str, job_id: str, gross_mg: int, karat: 
         fineness = KARAT_FINENESS.get(karat) if karat else job["state"]["fineness"]
         if fineness is None:
             raise CommandError("bad_karat", "choose a supported karat")
+        if job["state"]["confirmations"]:
+            return _propose_terms(uow, ctx, job["state"], "top_up",
+                                  {"gross_mg": gross_mg, "fineness": fineness, "photo_ids": photo_ids or []},
+                                  "Additional gold handover")
         event, state = _record(uow, ctx, job_id, EventType.TOP_UP_ISSUED,
                                {"gross_mg": gross_mg, "fineness": fineness, "photo_ids": photo_ids or []},
                                Actor.OWNER, "app")
@@ -171,6 +175,10 @@ def correct(ctx: AppContext, *, shop_id: str, job_id: str, target_seq: int, chan
     for key in ("stones_mg", "scrap_mg", "dust_mg", "dust_recovered_fine_mg"):
         if key in changes and not 0 <= changes[key] <= MAX_GROSS_MG:
             raise CommandError("bad_weight", f"{key.replace('_mg', '')} weight looks wrong")
+    if "wastage_bp" in changes and not 0 <= changes["wastage_bp"] <= 3000:
+        raise CommandError("bad_wastage", "wastage must be between 0% and 30%")
+    if "labour_paise" in changes and not 0 <= changes["labour_paise"] <= 100_000_000:
+        raise CommandError("bad_labour", "labour charge looks wrong")
     with (nullcontext(transaction) if transaction else unit_of_work(ctx.engine)) as uow:
         job = _job_for_shop(uow, job_id, shop_id)
         was_closed = job["state"]["closed_seq"] is not None
@@ -180,6 +188,9 @@ def correct(ctx: AppContext, *, shop_id: str, job_id: str, target_seq: int, chan
                 fine = changes.get("dust_recovered_fine_mg", ret.get("dust_recovered_fine_mg"))
                 if fine is not None and fine > changes.get("dust_mg", ret["dust_mg"]):
                     raise CommandError("bad_weight", "fine gold recovered cannot exceed the weight of the dust")
+        if job["state"]["confirmations"] or was_closed:
+            return _propose_terms(uow, ctx, job["state"], "correction",
+                                  {"target_seq": target_seq, "changes": changes, "reason": reason[:300]}, reason[:300])
         event, state = _record(uow, ctx, job_id, EventType.CORRECTION,
                                {"target_seq": target_seq, "changes": changes, "reason": reason[:300]},
                                Actor.OWNER, "app")
@@ -282,6 +293,8 @@ def karigar_dispute(ctx: AppContext, *, job_id: str, version_seq: int | None, te
 
 def propose_due_date(ctx: AppContext, *, job_id: str, new_date: date, reason: str, actor: Actor = Actor.AGENT,
                      channel: str = "phone", call_id: str | None = None, shop_id: str | None = None) -> Outcome:
+    if actor == Actor.OWNER:
+        raise CommandError("use_terms_change", "owner date edits require a terms-change proposal", 409)
     if new_date < ctx.clock.today():
         raise CommandError("bad_due_date", "the new date is in the past")
     with unit_of_work(ctx.engine) as uow:
@@ -344,21 +357,74 @@ def decide_due_date(ctx: AppContext, *, shop_id: str, job_id: str, proposal_id: 
 
 
 def set_due_date(ctx: AppContext, *, shop_id: str, job_id: str, new_date: date) -> Outcome:
-    """Owner moves the date directly (e.g. after a phone call he took himself)."""
+    """Owner proposes replacement terms; the existing date stays effective until accepted."""
     if new_date < ctx.clock.today():
         raise CommandError("bad_due_date", "the new date is in the past")
     with unit_of_work(ctx.engine) as uow:
         job = _job_for_shop(uow, job_id, shop_id)
         if pending_due_proposal(job["state"]):
             raise CommandError("proposal_pending", "answer the waiting date change first", status=409)
-        event, state = _record(uow, ctx, job_id, EventType.DUE_DATE_CHANGED,
-                               {"new_date": new_date.isoformat(), "old_date": job["state"]["due_date"]},
-                               Actor.OWNER, "app")
-        from app.i18n import fmt_date
+        return _propose_terms(uow, ctx, job["state"], "due_date",
+                              {"new_date": new_date.isoformat(), "old_date": job["state"]["due_date"]},
+                              "Owner requested a new deadline")
 
-        k = get_karigar(uow.conn, state["karigar_id"])
-        notify.karigar_text(uow, ctx, state, "due_changed", event=event, due=fmt_date(state["due_date"], k["language"]))
-    return Outcome(state, event)
+
+def _terms_message(uow: UnitOfWork, ctx: AppContext, state: dict, event: dict, status: str) -> None:
+    from app.services.links import parchi_url
+
+    worker = get_karigar(uow.conn, state["karigar_id"])
+    texts = {
+        "en": ("Terms change: {status}. The existing agreement stays effective until both sides approve. "
+               "Review your parchi."),
+        "hi": "शर्तों में बदलाव: {status}। दोनों की मंज़ूरी तक पुराना समझौता लागू रहेगा। अपनी पर्ची देखें।",
+        "kn": "ನಿಯಮ ಬದಲಾವಣೆ: {status}. ಇಬ್ಬರೂ ಒಪ್ಪುವವರೆಗೆ ಹಳೆಯ ಒಪ್ಪಂದ ಜಾರಿಯಲ್ಲಿರುತ್ತದೆ. ಪರ್ಚಿ ನೋಡಿ.",
+        "te": "నిబంధనల మార్పు: {status}. ఇద్దరూ అంగీకరించే వరకు పాత ఒప్పందమే అమల్లో ఉంటుంది. పర్చీ చూడండి.",
+    }
+    status_words = {
+        "en": {"pending": "awaiting your decision", "approved": "approved", "rejected": "rejected"},
+        "hi": {"pending": "आपके निर्णय का इंतज़ार", "approved": "मंज़ूर", "rejected": "नामंज़ूर"},
+        "kn": {"pending": "ನಿಮ್ಮ ನಿರ್ಧಾರ ಬಾಕಿಯಿದೆ", "approved": "ಒಪ್ಪಲಾಗಿದೆ", "rejected": "ತಿರಸ್ಕೃತ"},
+        "te": {"pending": "మీ నిర్ణయం కోసం వేచి ఉంది", "approved": "ఆమోదించారు", "rejected": "తిరస్కరించారు"},
+    }
+    lang = worker["language"] if worker["language"] in texts else "en"
+    notify.queue(uow, ctx, shop_id=state["shop_id"], karigar_id=state["karigar_id"], to_role="karigar",
+                 kind="terms_change", body=texts[lang].format(status=status_words[lang][status]),
+                 link=parchi_url(ctx.settings, state["job_id"]), job_id=state["job_id"], event=event)
+
+
+def _propose_terms(uow: UnitOfWork, ctx: AppContext, state: dict, kind: str, payload: dict, reason: str) -> Outcome:
+    event, state = _record(uow, ctx, state["job_id"], EventType.TERMS_CHANGE_PROPOSED,
+                           {"kind": kind, "payload": payload, "reason": reason}, Actor.OWNER, "app")
+    _terms_message(uow, ctx, state, event, "pending")
+    return Outcome(state, event, "pending")
+
+
+def decide_term_change(ctx: AppContext, *, job_id: str, proposal_seq: int, approve: bool, actor: Actor,
+                       reason: str = "", shop_id: str | None = None,
+                       karigar_id: str | None = None, channel: str = "app") -> Outcome:
+    if actor not in (Actor.OWNER, Actor.KARIGAR):
+        raise CommandError("not_allowed", "only the two parties may decide", 403)
+    if actor == Actor.OWNER and shop_id is None:
+        raise CommandError("not_allowed", "owner authentication required", 403)
+    with unit_of_work(ctx.engine) as uow:
+        job = _job_for_shop(uow, job_id, shop_id)
+        if karigar_id is not None and job["karigar_id"] != karigar_id:
+            raise CommandError("not_yours", "this parchi belongs to someone else", 403)
+        event, state = _record(uow, ctx, job_id, EventType.TERMS_CHANGE_DECIDED,
+                               {"proposal_seq": proposal_seq, "approve": approve, "reason": reason[:300]},
+                               actor, channel)
+        prop = next(x for x in state["term_changes"] if x["seq"] == proposal_seq)
+        # An assay proposal only becomes "applied" when its correction is mutually accepted.
+        linked = refiner_requests.c.job_id == job_id, refiner_requests.c.applied_seq == proposal_seq
+        if prop["status"] == "approved":
+            uow.conn.execute(update(refiner_requests).where(*linked).values(applied_at=ctx.clock.now_iso()))
+        elif prop["status"] == "rejected":
+            uow.conn.execute(update(refiner_requests).where(*linked).values(applied_seq=None))
+        if prop["status"] == "approved" and state["status"] == Status.RETURNED:
+            _, state = _loss_check(uow, ctx, state)
+        _terms_message(uow, ctx, state, event, prop["status"])
+    return Outcome(state, event, prop["status"])
+
 
 
 # -------------------------------------------------------------- agent records

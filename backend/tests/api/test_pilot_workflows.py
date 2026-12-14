@@ -77,6 +77,9 @@ def test_two_staff_are_attributed_and_revocation_blocks_existing_cookie(owner, a
         r = anon.put(f"/api/jobs/{jid}/due-date", json={"due_date": due.isoformat()})
         assert r.status_code == 200, r.text
         assert r.json()["timeline"][-1]["payload"]["staff"] == {"id": sid, "name": name}
+        proposal = r.json()["state"]["term_changes"][-1]["seq"]
+        assert r.json()["due_date"] == demo_job["due_date"]
+        assert anon.post(f"/api/jobs/{jid}/term-change", json={"proposal_seq": proposal, "approve": False}).is_success
     with write_begin(app_ctx.engine) as conn:
         conn.execute(update(staff_accounts).where(staff_accounts.c.id == "staff_b").values(revoked_at="now"))
     assert anon.get(f"/api/jobs/{jid}").status_code == 401

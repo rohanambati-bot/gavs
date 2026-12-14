@@ -55,6 +55,9 @@ export default defineConfig({
         LYZR_DICTATION_ENABLED: "false",
         GEMINI_API_KEY_SECONDARY: "",
         LOGIN_RATE_LIMIT_PER_MINUTE: "500",
+        // All browser contexts share the local proxy IP. Allow the full offline
+        // regression's burst without changing the deployed default of 60/min.
+        PUBLIC_RATE_LIMIT_PER_MINUTE: "500",
         STORAGE_DIR: path.join(BACKEND, "data", "e2e-uploads"),
         BACKUP_DIR: path.join(BACKEND, "data", "e2e-backups"),
         SARVAM_API_KEY: "",

@@ -174,7 +174,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
 function RailNav({ demo, path }: { demo: boolean; path: string | null }) {
   const { t } = useT();
   const items = [...NAV, { href: "/settings", tkey: "nav.settings" as Key, icon: Settings },
-    ...(demo ? [{ href: "/demo", tkey: "nav.demo" as Key, icon: FlaskConical }] : [])];
+    ...(demo ? [{ href: "/jury", tkey: "jury.label" as Key, icon: BookOpenCheck }, { href: "/demo", tkey: "nav.demo" as Key, icon: FlaskConical }] : [])];
   return (
     <nav className="flex flex-col gap-1" aria-label={t("nav.main")}>
       {items.map((n) => {

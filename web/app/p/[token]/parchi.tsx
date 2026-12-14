@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { PublicHeader } from "@/components/karigar/public-header";
 import { LossCard } from "@/components/parchi/loss-card";
+import { TermChanges } from "@/components/parchi/term-changes";
 import { ParchiSlip } from "@/components/parchi/slip";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
@@ -125,6 +126,8 @@ export function ParchiScreen() {
           confirmed: data.karigar_side.confirmed, confirmedAt: data.karigar_side.at, confirmCode: data.karigar_side.code,
           disputed: data.job.status === "disputed",
         }} />
+
+        <TermChanges changes={data.term_changes} endpoint={`/api/p/${token}/term-change`} worker onChanged={() => mutate()} />
 
         {data.can_confirm && (
           <Card className="space-y-3 p-4 no-print">

@@ -22,6 +22,8 @@ test("welcome: language row, square video that waits for a tap, tour button, ski
   expect(await video.getAttribute("autoplay")).toBeNull();
   expect(await video.getAttribute("preload")).toBe("metadata");
   expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  await expect(dialog.getByText("WhatsApp simulator", { exact: false })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Try jury demo", exact: true })).toBeVisible();
 
   for (const l of LANGS) {
     await dialog.getByRole("button", { name: l.name, exact: true }).click();

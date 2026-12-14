@@ -139,6 +139,8 @@ class HelplineSession:
             values = self._job_vars(job)
             if self._kind in ("settlement", "payment"):
                 values.update(owed_paise=job.amount_paise, detail=job.detail)
+            if job.terms_change:
+                return Say("readback_terms", values)
             return Say(f"readback_{self._kind}", values)
         if self.state == "identity":
             return Say("confirm_identity", {"name": self._names(self.lang)[0]})
@@ -398,4 +400,6 @@ class HelplineSession:
             return [Say("changed"), self._prompt()]
         keys = {"done": f"done_{self._kind}", "already": "already_done", "review": "review_saved"}
         key = keys.get(res, "not_eligible")
+        if job.terms_change and res == "done":
+            key = "done_terms"
         return self._valid(Say(key, {"job_no": job.job_no}))

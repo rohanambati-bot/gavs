@@ -11,7 +11,7 @@ from app.agent.script import spoken_weight
 from app.context import AppContext
 from app.db import calls as calls_table
 from app.db import jobs, karigars
-from app.domain.job import EventType, issued_gross_mg
+from app.domain.job import Actor, EventType, issued_gross_mg, pending_term_change
 from app.domain.units import format_mg, format_paise
 from app.helpline.machine import HelplineSession
 from app.helpline.ports import (
@@ -24,6 +24,7 @@ from app.helpline.ports import (
     KarigarInfo,
 )
 from app.helpline.prompts import get_audio, norm_lang, render
+from app.helpline.terms import terms_readback
 from app.i18n import item_name, t
 from app.services import directory, notify, pin
 from app.services import jobs as cmd
@@ -160,6 +161,13 @@ class _Backend:
         result = []
         for state in self._states(karigar_id):
             if kind == "settlement":
+                proposal = pending_term_change(state)
+                if proposal:
+                    detail = terms_readback(proposal, lang)
+                    if detail:
+                        result.append(replace(self._info(state, lang), version_seq=proposal["seq"], detail=detail,
+                                              terms_change=True))
+                    continue
                 st = state.get("settlement")
                 if (state["status"] != "loss_checked" or not st or not st["approvals"]["owner"]
                         or st["approvals"]["karigar"] or st["dispute"]):
@@ -186,18 +194,23 @@ class _Backend:
         reason = t(self._lang(karigar_id), "keypad_review")
         try:
             if kind == "settlement":
-                out = cmd.karigar_settlement(self.ctx, job_id=job_id, approve=agree, proposal_seq=seq,
-                                             channel="keypad", karigar_id=karigar_id, text=reason)
+                if job.terms_change:
+                    out = cmd.decide_term_change(self.ctx, job_id=job_id, proposal_seq=seq, approve=agree,
+                                                 actor=Actor.KARIGAR, karigar_id=karigar_id, channel="keypad",
+                                                 reason=reason)
+                else:
+                    out = cmd.karigar_settlement(self.ctx, job_id=job_id, approve=agree, proposal_seq=seq,
+                                                 channel="keypad", karigar_id=karigar_id, text=reason)
             elif agree:
                 out = cmd.verify_payment(self.ctx, job_id=job_id, payment_seq=seq, karigar_id=karigar_id,
                                          channel="keypad")
             else:
                 out = cmd.karigar_dispute_payment(self.ctx, job_id=job_id, payment_seq=seq, karigar_id=karigar_id,
                                                   text=reason, channel="keypad")
-        except cmd.CommandError:
-            return "not_eligible"
+        except cmd.CommandError as exc:
+            return "stale" if exc.code in ("stale_proposal", "proposal_closed", "no_proposal") else "not_eligible"
         return {
-            "approved": "done", "ok": "done", "disputed": "review", "stale_proposal": "stale",
+            "approved": "done", "ok": "done", "disputed": "review", "rejected": "review", "stale_proposal": "stale",
             "already_disputed": "already", "already_verified": "already", "already_approved": "already",
         }.get(out.result, "not_eligible")
 

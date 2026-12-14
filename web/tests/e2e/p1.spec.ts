@@ -93,8 +93,29 @@ test("dust goes to a refiner, who reports on a link with no login, and the owner
 
   await page.reload();
   await expect(page.getByText("Refiner reports 0.410 g fine gold recovered from 0.538 g of dust")).toBeVisible();
+  const oldLoss = detail.state.loss;
   await page.getByRole("button", { name: "Apply to the loss check" }).click();
+  await expect(page.getByText("Current terms stay effective until both sides approve.").first()).toBeVisible();
+  const pending = await (await request.get(`/api/jobs/${demo_job.id}`)).json();
+  expect(pending.state.loss).toEqual(oldLoss);
+  expect(pending.refiner[0].applied_at).toBeNull();
+  const worker = await browser.newContext();
+  try {
+    const receipt = await worker.newPage();
+    await skipWelcome(receipt);
+    await receipt.addInitScript(() => localStorage.setItem("hgh-lang", "en"));
+    await receipt.goto(new URL(detail.parchi_url).pathname);
+    await expect(receipt.getByRole("region", { name: "Proposed change to agreed terms" })).toBeVisible();
+    await expect(receipt.getByRole("cell", { name: "0.410 g", exact: true })).toBeVisible();
+    await receipt.getByRole("button", { name: "Approve replacement", exact: true }).click();
+    await expect(receipt.getByText("Both sides approved this replacement.")).toBeVisible();
+  } finally {
+    await worker.close();
+  }
+  await page.reload();
   await expect(page.getByText(/^Applied\. The loss was checked again/).first()).toBeVisible();
+  const applied = await (await request.get(`/api/jobs/${demo_job.id}`)).json();
+  expect(applied.state.loss).not.toEqual(oldLoss);
   await refiner.reload();
   await expect(refiner.getByText("The shop has applied this report. It can no longer be changed.")).toBeVisible();
 });

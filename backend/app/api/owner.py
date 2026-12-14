@@ -28,6 +28,7 @@ from app.api.schemas import (
     SettlementIn,
     ShopSettingsIn,
     SpeakIn,
+    TermChangeDecisionIn,
     TopUpIn,
     UpiIn,
 )
@@ -551,3 +552,13 @@ def upload_get(upload_id: str, shop_id: str = Depends(owner_shop), ctx: AppConte
         raise ApiError(409, "upload_integrity", "recording or image failed its integrity check")
     headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
     return Response(content=content, media_type=row["content_type"], headers=headers)
+
+
+@router.post("/jobs/{job_id}/term-change")
+def jobs_term_change(job_id: str, body: TermChangeDecisionIn, shop_id: str = Depends(owner_shop),
+                     ctx: AppContext = Depends(get_ctx)):
+    from app.domain.job import Actor
+
+    cmd.decide_term_change(ctx, job_id=job_id, proposal_seq=body.proposal_seq, approve=body.approve,
+                           reason=body.reason, actor=Actor.OWNER, shop_id=shop_id)
+    return _detail(ctx, shop_id, job_id)

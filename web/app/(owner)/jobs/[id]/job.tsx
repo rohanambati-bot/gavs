@@ -12,6 +12,7 @@ import { CorrectionSheet, PaymentsPanel, SettlementPanel, TopUpSheet } from "@/c
 import { RefinerPanel } from "@/components/owner/refiner-panel";
 import { Timeline } from "@/components/owner/timeline";
 import { LossCard } from "@/components/parchi/loss-card";
+import { TermChanges } from "@/components/parchi/term-changes";
 import { ParchiSlip } from "@/components/parchi/slip";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { MoreMenu } from "@/components/ui/menu";
@@ -120,6 +121,8 @@ export function JobScreen() {
           <Link href={demoPhoneUrl} target="_blank" className="font-semibold text-bahi hover:underline">{t("job.detail.open_phone")} ↗</Link>
         </div>
       )}
+
+      <TermChanges changes={s.term_changes} endpoint={`/api/jobs/${job.id}/term-change`} onChanged={() => mutate()} />
 
       {pending && <DateChangeCard jobId={job.id} jobNo={job.job_no} karigar={job.karigar.name} proposal={pending} />}
 

@@ -110,7 +110,12 @@ def client_key(request: Request) -> str:
 def limit(bucket: str, per_minute: int | None = None, *, login: bool = False):
     def dep(request: Request, ctx: AppContext = Depends(get_ctx)) -> None:
         limiter: RateLimiter = request.app.state.limiter
-        n = ctx.settings.login_rate_limit_per_minute if login else (per_minute or ctx.settings.rate_limit_per_minute)
+        if login:
+            n = ctx.settings.login_rate_limit_per_minute
+        elif bucket == "public":
+            n = ctx.settings.public_rate_limit_per_minute
+        else:
+            n = per_minute or ctx.settings.rate_limit_per_minute
         if not limiter.hit(client_key(request), bucket, n):
             raise ApiError(429, "rate_limited", "too many requests; wait a minute")
 

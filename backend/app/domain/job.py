@@ -27,6 +27,8 @@ class Status(StrEnum):
 
 
 class EventType(StrEnum):
+    TERMS_CHANGE_PROPOSED = "terms_change_proposed"
+    TERMS_CHANGE_DECIDED = "terms_change_decided"
     JOB_ISSUED = "job_issued"
     TOP_UP_ISSUED = "top_up_issued"
     KARIGAR_CONFIRMED = "karigar_confirmed"
@@ -66,6 +68,8 @@ class Actor(StrEnum):
 # Who may write which event. The AI agent can read and propose; it can never change a weight,
 # approve a settlement or move money.
 ALLOWED_ACTORS: dict[EventType, frozenset[Actor]] = {
+    EventType.TERMS_CHANGE_PROPOSED: frozenset({Actor.OWNER}),
+    EventType.TERMS_CHANGE_DECIDED: frozenset({Actor.OWNER, Actor.KARIGAR}),
     EventType.JOB_ISSUED: frozenset({Actor.OWNER}),
     EventType.TOP_UP_ISSUED: frozenset({Actor.OWNER}),
     EventType.KARIGAR_CONFIRMED: frozenset({Actor.KARIGAR}),
@@ -232,6 +236,62 @@ def pending_due_proposal(s: dict) -> dict | None:
     return None
 
 
+def pending_term_change(s: dict) -> dict | None:
+    return next((p for p in s.get("term_changes", []) if p["status"] == "pending"), None)
+
+
+def _terms_basis(s: dict) -> dict:
+    # Notes/calls do not invalidate a read-back; accounting changes do.
+    return {key: copy.deepcopy(s.get(key)) for key in (
+        "version_seq", "loss_seq", "closed_seq", "status", "due_date", "issues", "returns",
+        "labour_paise", "wastage_bp", "karat", "item", "settlement")}
+
+
+def _apply_terms(s: dict, ev: Event, p: dict) -> None:
+    if ev.type == EventType.TERMS_CHANGE_PROPOSED:
+        _require(s["status"] not in (Status.SETTLED, Status.PAID), "already_settled", "settled terms cannot change")
+        _require(pending_term_change(s) is None and pending_due_proposal(s) is None,
+                 "proposal_pending", "answer the waiting change first")
+        kind = p.get("kind")
+        types = {"correction": EventType.CORRECTION, "top_up": EventType.TOP_UP_ISSUED,
+                 "due_date": EventType.DUE_DATE_CHANGED}
+        _require(kind in types, "bad_change", "unknown terms change")
+        # Validate the proposed replacement without making it effective.
+        probe = copy.deepcopy(s)
+        _apply_followup(probe, types[kind], ev, p["payload"])
+        s.setdefault("term_changes", []).append({
+            "seq": ev.seq, "kind": kind, "payload": copy.deepcopy(p["payload"]),
+            "reason": p.get("reason", ""), "status": "pending", "at": ev.created_at,
+            "approvals": {"owner": ev.seq, "karigar": None}, "basis": _terms_basis(s),
+        })
+        return
+    proposal = next((x for x in s.get("term_changes", []) if x["seq"] == p.get("proposal_seq")), None)
+    _require(proposal is not None, "no_proposal", "no such terms change")
+    _require(proposal["status"] == "pending", "proposal_closed", "this proposal is no longer pending")
+    _require(s["status"] not in (Status.SETTLED, Status.PAID), "already_settled", "settled terms cannot change")
+    _require(isinstance(p.get("approve"), bool), "bad_decision", "choose approve or reject")
+    if not p["approve"]:
+        proposal.update(status="rejected", decided_seq=ev.seq, rejected_by=ev.actor,
+                        rejection_reason=p.get("reason", ""))
+        return
+    _require(proposal["basis"] == _terms_basis(s), "stale_proposal", "the agreed record changed; propose again")
+    _require(proposal["approvals"][ev.actor] is None, "already_approved", "this side already approved")
+    proposal["approvals"][ev.actor] = ev.seq
+    if all(proposal["approvals"].values()):
+        proposal.update(status="approved", decided_seq=ev.seq)
+        kind = proposal["kind"]
+        etype = {"correction": EventType.CORRECTION, "top_up": EventType.TOP_UP_ISSUED,
+                 "due_date": EventType.DUE_DATE_CHANGED}[kind]
+        _apply_followup(s, etype, ev, proposal["payload"])
+        # Both parties accepted the replacement; no additional unilateral draft.
+        if kind == "top_up" or (kind == "correction" and s["status"] == Status.ISSUED):
+            s["confirmed_seq"] = s["version_seq"]
+            s["confirmations"].append({"seq": ev.seq, "version_seq": s["version_seq"],
+                                       "at": ev.created_at, "channel": ev.channel, "message_id": None})
+            s["confirmed_at"] = ev.created_at
+            s["status"] = Status.CONFIRMED
+
+
 # ---------------------------------------------------------------- the reducer
 
 
@@ -291,6 +351,16 @@ def apply_event(state: dict | None, ev: Event) -> dict:
 def _apply_followup(s: dict, etype: EventType, ev: Event, p: dict) -> None:
     status = s["status"]
     closed = s["closed_seq"] is not None
+
+    if etype in (EventType.TERMS_CHANGE_PROPOSED, EventType.TERMS_CHANGE_DECIDED):
+        _apply_terms(s, ev, p)
+        return
+    if pending_term_change(s) is not None and etype in (
+        EventType.CORRECTION, EventType.TOP_UP_ISSUED, EventType.RETURN_LOGGED, EventType.JOB_CLOSED,
+        EventType.SETTLEMENT_PROPOSED, EventType.SETTLEMENT_APPROVED, EventType.DUE_DATE_PROPOSED,
+        EventType.DUE_DATE_CHANGED,
+    ):
+        raise TransitionError("proposal_pending", "resolve the proposed terms change before continuing")
 
     if etype is EventType.TOP_UP_ISSUED:
         _require(not closed, "job_closed", "the job is closed; issue a new job instead")

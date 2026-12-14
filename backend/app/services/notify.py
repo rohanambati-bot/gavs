@@ -45,7 +45,8 @@ def queue(uow: UnitOfWork, ctx: AppContext, *, shop_id: str, to_role: str, kind:
         id=mid, shop_id=shop_id, karigar_id=karigar_id, to_role=to_role, direction="out", kind=kind, body=body,
         buttons=[{"id": b, "title": tt} for b, tt in (buttons or [])] or None, link=link, job_id=job_id,
         event_seq=event["seq"] if event else None, receipt_code=receipt_code(event["hash"]) if event else None,
-        provider=ctx.whatsapp.name, status="queued", created_at=ctx.clock.now_iso(),
+        provider="simulator" if shop_id.startswith("shop_jury_") else ctx.whatsapp.name,
+        status="queued", created_at=ctx.clock.now_iso(),
         template_text=template_text, language=language or "en",
     ))
     if ctx.wake_whatsapp is not None:
