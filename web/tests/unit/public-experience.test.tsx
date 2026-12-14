@@ -19,6 +19,8 @@ describe("public submission introduction", () => {
     const { container } = render(<LangProvider><WelcomeScreen /></LangProvider>);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Digitizing Gold, Preserving Trust");
     expect(screen.getByRole("button", { name: "Start guided experience" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Explore the demo shop" })).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Why we're different" })).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Skip to owner login" }).getAttribute("href")).toBe("/login");
     const video = container.querySelector("video")!;
     expect(video.controls).toBe(true); expect(video.autoplay).toBe(false);
@@ -67,9 +69,48 @@ describe("public submission introduction", () => {
     expect(screen.getByRole("button", { name: "Start guided experience" }).hasAttribute("disabled")).toBe(false);
     expect(push).not.toHaveBeenCalled();
   });
+
+  it("opens a fresh practice shop at the dashboard when the visitor chooses free exploration", async () => {
+    const practice = { shop_id: "jury_explore", job_id: "job_test", phone_url: "/phone/demo" };
+    const fetch = vi.fn().mockResolvedValue({ ok: true, headers: new Headers({ "content-type": "application/json" }), json: async () => practice });
+    vi.stubGlobal("fetch", fetch);
+    localStorage.setItem("hgh-tour-pending", "1");
+    render(<LangProvider><WelcomeScreen /></LangProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Explore the demo shop" }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/"));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][0]).toBe("/api/demo/jury/enter");
+    expect(JSON.parse(sessionStorage.getItem("hgh-jury-session")!)).toEqual(practice);
+    expect(localStorage.getItem("hgh-tour-pending")).toBe("");
+  });
 });
 
 describe("public evidence", () => {
+  it("opens the story chapters in order and shows the captured settlement states without creating a shop", () => {
+    const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
+    render(<LangProvider><WhyScreen /></LangProvider>);
+    const chapterPicker = screen.getByRole("combobox", { name: "Story chapters" }) as HTMLSelectElement;
+    expect(Array.from(chapterPicker.options, ({ text }) => text)).toEqual([
+      "1. WhatsApp simulator", "2. PIN keypad", "3. Telugu recall", "4. Blocked deduction",
+      "5. Human decisions around AI", "6. Gold reconciliation", "7. Receipt verification",
+    ]);
+
+    fireEvent.change(chapterPicker, { target: { value: "3" } });
+    const capture = screen.getByRole("link", { name: "Open full image" });
+    expect(capture.getAttribute("href")).toBe("/evidence/story/blocked.webp");
+    fireEvent.click(screen.getByRole("button", { name: "Replacement offered" }));
+    expect(capture.getAttribute("href")).toBe("/evidence/story/revised.webp");
+    fireEvent.click(screen.getByRole("button", { name: "Both approved" }));
+    expect(capture.getAttribute("href")).toBe("/evidence/story/approved.webp");
+
+    fireEvent.click(screen.getByRole("button", { name: "Next chapter" }));
+    expect(capture.getAttribute("href")).toBe("/evidence/story/readback.webp");
+    fireEvent.change(chapterPicker, { target: { value: "6" } });
+    expect(screen.getByRole("link", { name: "Check a seeded demo receipt" }).getAttribute("href")).toBe("/check?code=3DEF-33F7");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("explains private-link and simulation limits next to inspectable implementation evidence", () => {
     const { container } = render(<LangProvider><WhyScreen /></LangProvider>);
     expect(screen.getByText(/bearer links/).textContent).toContain("Keep them private");

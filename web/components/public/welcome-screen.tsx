@@ -3,7 +3,7 @@
 import { BookOpenCheck, Fingerprint, Handshake } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { PublicShell, WhyDifferentLink } from "@/components/public/public-shell";
+import { PublicShell } from "@/components/public/public-shell";
 import { StartGuidedExperience } from "@/components/public/start-guided";
 import { LANG_NAMES } from "@/lib/format";
 import { useT } from "@/lib/i18n";
@@ -44,15 +44,15 @@ export function WelcomeScreen() {
       <section className="pt-1 lg:pt-8">
         <p className="max-w-sm text-xs font-bold uppercase tracking-[0.16em] text-bahi">{c.eyebrow}</p>
         <h1 className="mt-4 max-w-xl font-display text-4xl font-semibold leading-[1.12] tracking-tight sm:text-5xl lg:text-6xl">{c.title}</h1>
-        <p className="mt-5 max-w-xl text-lg leading-relaxed text-ink-soft">{c.intro}</p>
+        <p className="mt-5 max-w-xl border-l-2 border-gold/55 pl-4 text-lg leading-relaxed text-ink-soft motion-safe:animate-rise">{c.intro}</p>
         <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-bahi">
           {FIRST_IMPRESSION[lang].map((item) => <li key={item} className="flex items-baseline gap-2">
             <span aria-hidden className="inline-block size-1.5 shrink-0 rounded-full bg-gold" />{item}
           </li>)}
         </ul>
-        <div className="mt-6 space-y-3"><StartGuidedExperience /><Link href="/login" className="inline-flex min-h-11 items-center rounded-xl px-1 text-sm font-semibold text-muted underline underline-offset-4 hover:text-bahi">{c.skip}</Link></div>
-        <p className="mt-2 max-w-md text-xs leading-relaxed text-muted">{c.access}</p>
-        <div className="mt-6 border-t border-gold/30 pt-5"><WhyDifferentLink /></div>
+        <div className="mt-6"><StartGuidedExperience allowExplore /></div>
+        <p className="mt-3 max-w-md text-xs leading-relaxed text-muted">{c.access}</p>
+        <Link href="/login" className="inline-flex min-h-11 items-center rounded-xl text-sm font-semibold text-muted underline underline-offset-4 hover:text-bahi">{c.skip}</Link>
       </section>
       <section aria-labelledby="intro-choice" className="min-w-0 rounded-3xl border border-gold/30 bg-card p-3 shadow-card sm:p-5">
         <h2 id="intro-choice" className="font-display text-xl font-semibold">{c.watch}</h2>

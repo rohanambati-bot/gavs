@@ -96,11 +96,11 @@ const storyEn = {
   "jury.story.0.title": "1. A conversation the karigar can use",
   "jury.story.0.body": "You are Ramesh, receiving 62.400 g for a necklace. In this real simulator, send a message or use the receipt buttons to confirm the terms. The shop cannot silently speak for you.",
   "jury.story.1.title": "2. A keypad, with a remembered language",
-  "jury.story.1.body": "Open Calls → Keypad helpline and dial. Press 3 for Telugu, then confirm your identity and enter 2468#. Press 1 to hear your jobs. Reopen the phone below and dial again. This time the greeting starts in Telugu and the PIN still protects your jobs.",
+  "jury.story.1.body": "Open Calls → Keypad helpline and dial. Press 3 for Telugu, then press 1 to confirm your identity and enter 2468#. Press 1 to hear your jobs. Reopen the phone below and dial again. This time the greeting starts in Telugu and the PIN still protects your jobs.",
   "jury.story.2.title": "3. AI drafts; the owner reviews and issues",
-  "jury.story.2.body": "Switch to the owner. Use Type instead in the actual new-job form, describe a small practice job for Ramesh, and parse it. Review every filled term and missing field before issuing. This creates a second real practice job; our necklace story keeps its original receipt. Safe mode may use the deterministic parser, and the screen shows any extraction failure.",
+  "jury.story.2.body": "Switch to the owner. Select Or type it. Try “Ramesh ko 10 gram 22 carat haar diya, 8% wastage, 5 tareekh tak”, then Fill the form. Check Ramesh and the weights, enter ₹1,000 for labour, choose a future date and issue the practice receipt. Offline mode uses a rule-based parser.",
   "jury.story.3.title": "4. Negotiate the date before returning gold",
-  "jury.story.3.body": "Back to the necklace. Confirm its receipt if needed, then ring the browser phone below. Answer, choose a language, identify yourself and enter PIN 2468#. Ask for two more days and confirm the read-back. Switch to the owner approval below: the deadline changes only after approval.",
+  "jury.story.3.body": "Back to the necklace. Confirm its receipt if needed, then ring the browser phone. Listen for the saved language. Answer, press 1 to confirm your identity and enter 2468#. Request two more days and confirm. The original deadline holds until you approve the request as owner.",
   "jury.story.4.title": "5. Reconcile gold without an automatic penalty",
   "jury.story.4.body": "Enter the reference final return below, after the date agreement. Read the actual weights and 1.620 g excess in the reconciliation. The calculation can explain a difference; it cannot authorize taking wages.",
   "jury.story.5.title": "6. An objection really blocks settlement",
@@ -116,6 +116,7 @@ const storyEn = {
   "jury.story.payment_test": "Test payment block",
   "jury.story.payment_blocked": "Backend refused payment: not_settled. The objection is still saved.",
   "jury.story.evidence": "Live technical evidence",
+  "jury.story.complete": "Guided story complete",
   "jury.story.finish": "Finish guided story"
 };
 
@@ -167,6 +168,7 @@ const storyHi = {
   "jury.story.payment_test": "भुगतान रोक जाँचें",
   "jury.story.payment_blocked": "सर्वर ने भुगतान रोका: not_settled। आपत्ति अब भी सहेजी है।",
   "jury.story.evidence": "सीधे तकनीकी प्रमाण",
+  "jury.story.complete": "मार्गदर्शन पूरा हुआ",
   "jury.story.finish": "मार्गदर्शन पूरा करें"
 };
 
@@ -218,6 +220,7 @@ const storyKn = {
   "jury.story.payment_test": "ಪಾವತಿ ತಡೆ ಪರೀಕ್ಷಿಸಿ",
   "jury.story.payment_blocked": "ಸರ್ವರ್ ಪಾವತಿ ನಿರಾಕರಿಸಿದೆ: not_settled. ಆಕ್ಷೇಪ ಉಳಿದಿದೆ.",
   "jury.story.evidence": "ನೇರ ತಾಂತ್ರಿಕ ಸಾಕ್ಷ್ಯ",
+  "jury.story.complete": "ಮಾರ್ಗದರ್ಶನ ಪೂರ್ಣಗೊಂಡಿದೆ",
   "jury.story.finish": "ಮಾರ್ಗದರ್ಶಿ ಮುಗಿಸಿ"
 };
 
@@ -269,6 +272,7 @@ const storyTe = {
   "jury.story.payment_test": "చెల్లింపు నిరోధం పరీక్షించండి",
   "jury.story.payment_blocked": "సర్వర్ చెల్లింపు తిరస్కరించింది: not_settled. అభ్యంతరం సేవ్ అయి ఉంది.",
   "jury.story.evidence": "ప్రత్యక్ష సాంకేతిక ఆధారం",
+  "jury.story.complete": "మార్గదర్శనం పూర్తయింది",
   "jury.story.finish": "మార్గదర్శిని ముగించండి"
 };
 

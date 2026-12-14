@@ -36,6 +36,6 @@ export function PublicShell({ children, why = false }: { children: ReactNode; wh
       </div>
     </header>
     <main id="public-main" className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">{children}</main>
-    <footer className="border-t border-gold/25 px-4 py-6"><div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 text-sm text-muted"><span>Har Gram Hisab</span><WhyDifferentLink /></div></footer>
+    <footer className="border-t border-gold/25 px-4 py-6"><div className="mx-auto max-w-6xl text-sm text-muted sm:px-2">Har Gram Hisab</div></footer>
   </div>;
 }

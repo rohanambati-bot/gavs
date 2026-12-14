@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { api, ApiError, errorText, fetcher } from "@/lib/api";
@@ -23,10 +23,12 @@ export function juryMilestones(job: JobDetail, proof: { keypad: boolean; recalle
     proof.verified, false, false];
 }
 
-export function JuryStory({ practice, job, me, verified }: { practice: JuryPractice; job: JobDetail; me: Me; verified: boolean }) {
+export function JuryStory({ practice, job, me, verified, actions, restart }: { actions?: Record<string, React.ReactNode>; restart?: () => void; practice: JuryPractice; job: JobDetail; me: Me; verified: boolean }) {
   const { t, lang } = useT();
   const storageKey = `hgh-jury-guide:${practice.job_id}`;
   const [stage, setStage] = useState(0);
+  const [guided, setGuided] = useState(false);
+  const [finished, setFinished] = useState(false);
   const [exited, setExited] = useState(false);
   const [frameVersion, setFrameVersion] = useState(0);
   const [persona, setPersona] = useState<"worker" | "owner">("worker");
@@ -51,12 +53,15 @@ export function JuryStory({ practice, job, me, verified }: { practice: JuryPract
 
   useEffect(() => {
     try {
+      // Restore browser-only navigation state after hydration.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setGuided(new URLSearchParams(window.location.search).get("guided") === "1");
       const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
       if (Number.isInteger(saved?.stage) && saved.stage >= 0 && saved.stage < 10) {
         // Only navigation is restored. All business milestones are read again from the backend.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
         setStage(saved.stage);
         setExited(saved.exited === true);
+        setFinished(saved.finished === true);
       }
     } catch { /* A blocked store does not prevent a guided visit. */ }
   }, [storageKey]);
@@ -72,14 +77,14 @@ export function JuryStory({ practice, job, me, verified }: { practice: JuryPract
   }, [storageKey, job.state.settlement, job.state.settlement_history]);
   useEffect(() => () => { window.speechSynthesis?.cancel(); }, []);
 
-  function navigate(next: number, exit = false) {
+  function navigate(next: number, exit = false, complete = false) {
     window.speechSynthesis?.cancel(); setSpeaking(false);
-    setStage(next); setExited(exit); setProblem(null);
+    setStage(next); setExited(exit); setFinished(complete); setProblem(null);
     if (!exit) window.requestAnimationFrame(() => {
       heading.current?.focus({ preventScroll: true });
-      document.getElementById("jury-guided-story")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      document.getElementById("jury-guided-story")?.scrollIntoView?.({ behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "instant" : "smooth", block: "start" });
     });
-    try { sessionStorage.setItem(storageKey, JSON.stringify({ stage: next, exited: exit })); } catch { /* optional */ }
+    try { sessionStorage.setItem(storageKey, JSON.stringify({ stage: next, exited: exit, finished: complete })); } catch { /* optional */ }
   }
 
   const code = job.timeline.findLast((event) => event.actor === "karigar")?.receipt_code ?? job.timeline[0]?.receipt_code;
@@ -100,7 +105,7 @@ export function JuryStory({ practice, job, me, verified }: { practice: JuryPract
     let stopped = false;
     let watched: Document | null = null;
     let observer: MutationObserver | null = null;
-    const restore = () => { if (highlighted) highlighted.style.outline = previousOutline; highlighted = null; };
+    const restore = () => { if (highlighted) { highlighted.style.outline = previousOutline; highlighted.style.outlineOffset = ""; } highlighted = null; };
     const inspect = () => {
       if (!startedAt) startedAt = Date.now();
       let target: HTMLElement | null = null;
@@ -170,11 +175,17 @@ export function JuryStory({ practice, job, me, verified }: { practice: JuryPract
     setSpeaking(true); window.speechSynthesis.speak(utterance);
   }
 
-  if (exited) return <Button variant="gold" onClick={() => navigate(stage)}>{t("jury.story.resume")}</Button>;
-  return <section id="jury-guided-story" aria-label={t("jury.story.title")} className="scroll-mt-24 space-y-4 rounded-2xl border border-gold/50 bg-card p-4 sm:p-6" data-testid="jury-story">
+  const manual = <ol className="divide-y divide-line">{Object.entries(actions ?? {}).filter(([key]) => exited || key !== ANCHORS[stage]).map(([key, node]) => <Fragment key={key}>{node}</Fragment>)}</ol>;
+  if (finished) return <div className="space-y-4 rounded-xl border border-gold/40 bg-card p-6">
+    <h2 className="font-display text-2xl text-bahi" role="status">{t("jury.story.complete")}</h2>
+    <Button onClick={restart ?? (() => navigate(0))}>{t("jury.story.restart")}</Button>
+    <ButtonLink variant="ghost" href={`/jobs/${job.id}`}>{t("jury.open_owner")}</ButtonLink>
+  </div>;
+  if (exited) return <><Button variant="gold" onClick={() => navigate(stage)}>{t("jury.story.resume")}</Button>{manual}</>;
+  return <><section id="jury-guided-story" aria-label={t("jury.story.title")} className="scroll-mt-24 space-y-4 rounded-2xl border border-gold/50 bg-card p-4 sm:p-6" data-testid="jury-story">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-xs font-bold uppercase tracking-wider text-bahi">{t("jury.story.progress", { n: stage + 1 })}</p>
-      <div className="flex gap-2"><Button size="sm" variant="ghost" onClick={() => navigate(0)}>{t("jury.story.restart")}</Button><Button size="sm" variant="ghost" onClick={() => navigate(stage, true)}>{t("jury.story.exit")}</Button></div>
+      <div className="flex gap-2"><Button size="sm" variant="ghost" onClick={restart ?? (() => navigate(0))}>{t("jury.story.restart")}</Button><Button size="sm" variant="ghost" onClick={() => navigate(stage, true)}>{t("jury.story.exit")}</Button></div>
     </div>
     <div role="progressbar" aria-label={t("jury.story.title")} aria-valuemin={1} aria-valuemax={10} aria-valuenow={stage + 1} className="flex gap-1">
       {ANCHORS.map((anchor, n) => <span key={`${anchor}-${n}`} className={`h-1.5 flex-1 rounded-full ${done[n] ? "bg-ok" : n === stage ? "bg-gold" : "bg-line"}`} />)}
@@ -183,11 +194,10 @@ export function JuryStory({ practice, job, me, verified }: { practice: JuryPract
     <p className="max-w-3xl text-sm leading-relaxed text-ink-soft" aria-live="polite">{t(BODIES[stage])}</p>
     <Button size="sm" variant="ghost" onClick={narrate}>{t(speaking ? "jury.story.stop" : "jury.story.listen")}</Button>
     {speechUnavailable && <p role="status" className="text-sm text-muted">{t("jury.story.speech_unavailable")}</p>}
-    {[3, 4, 5, 6, 7].includes(stage) && <Button size="sm" variant="gold" onClick={() => {
-      const target = document.querySelector<HTMLElement>(`[data-jury-anchor="${ANCHORS[stage]}"]`);
-      target?.scrollIntoView({ behavior: "smooth", block: "center" });
-      target?.querySelector<HTMLElement>("button:not(:disabled), a")?.focus({ preventScroll: true });
-    }}>{t("jury.story.action")}</Button>}
+    {actions?.[ANCHORS[stage]] && <ol className="rounded-xl border-l-4 border-gold bg-paper px-4 pt-4 [&_a[href='#jury-guided-story']]:hidden [&_h2]:hidden [&_li>div>p:first-child]:hidden">
+      {actions[ANCHORS[stage]]}
+    </ol>}
+    {stage === 3 && thread?.language === "te" && <p lang="te" className="rounded-lg bg-gold-soft px-3 py-2 font-semibold text-bahi">ఎత్తండి → 1 → {practice.pin_hint}# → ఇంకా రెండు రోజులు కావాలి → అవును సరైనదే</p>}
     {stage === 2 && <p className="rounded-xl border border-gold/40 bg-gold-soft/50 p-3 text-sm font-semibold text-bahi">{t("jury.story.draft_context", { no: job.job_no })}</p>}
     {stage === 1 && <Button size="sm" variant="secondary" disabled={thread?.language !== "te" || !thread.language_chosen} onClick={() => { recallRequested.current = true; setFrameVersion((v) => v + 1); }}>{t("jury.story.recall")}</Button>}
     {stage === 8 && <div className="flex flex-wrap gap-2" data-jury-anchor="perspectives">
@@ -195,7 +205,7 @@ export function JuryStory({ practice, job, me, verified }: { practice: JuryPract
       <Button size="sm" variant={persona === "owner" ? "primary" : "secondary"} onClick={() => setPersona("owner")}>{t("jury.story.owner")}</Button>
     </div>}
     {showFrame && <div className="space-y-2" data-jury-anchor={stage === 2 ? "draft" : "phone"}>
-      <iframe key={`${frameUrl}-${frameVersion}`} ref={frame} src={frameUrl} title={t(TITLES[stage])} className={`w-full rounded-xl border border-line bg-paper ${[0, 1, 3].includes(stage) ? "h-[680px] sm:h-[780px]" : "h-[680px]"}`} />
+      <iframe key={`${frameUrl}-${frameVersion}-${stage === 5 || stage === 6 ? job.state.settlement?.seq : ""}`} ref={frame} src={frameUrl} title={t(TITLES[stage])} className={`w-full rounded-xl border border-line bg-paper ${[0, 1, 3].includes(stage) ? "h-[680px] sm:h-[780px]" : "h-[680px]"}`} />
       <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" onClick={() => setFrameVersion((v) => v + 1)}>{t("jury.story.reload")}</Button><ButtonLink size="sm" variant="ghost" href={frameUrl} target="_blank">{t("jury.story.direct")} ↗</ButtonLink></div>
     </div>}
     {recover && <p role="status" className="rounded-xl bg-warn-soft p-3 text-sm text-warn">{t("jury.story.recover")}</p>}
@@ -208,8 +218,8 @@ export function JuryStory({ practice, job, me, verified }: { practice: JuryPract
     <p className={`text-sm ${done[stage] ? "font-semibold text-ok" : "text-muted"}`} role="status">{t(done[stage] ? "jury.story.observed" : exploring ? "jury.story.explore" : "jury.story.wait")}</p>
     <div className="flex flex-wrap gap-2 border-t border-line pt-4">
       <Button size="sm" variant="secondary" disabled={stage === 0} onClick={() => navigate(stage - 1)}>{t("jury.story.back")}</Button>
-      <Button size="sm" disabled={!done[stage] && !exploring} onClick={() => stage === 9 ? navigate(stage, true) : navigate(stage + 1)}>{t(stage === 9 ? "jury.story.finish" : "jury.story.next")}</Button>
+      <Button size="sm" disabled={!done[stage] && !exploring} onClick={() => stage === 9 ? navigate(stage, true, true) : navigate(stage + 1)}>{t(stage === 9 ? "jury.story.finish" : "jury.story.next")}</Button>
       {stage < 9 && <Button size="sm" variant="ghost" onClick={() => navigate(stage + 1)}>{t("jury.story.skip")}</Button>}
     </div>
-  </section>;
+  </section>{!guided && manual}</>;
 }

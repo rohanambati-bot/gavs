@@ -80,7 +80,7 @@ export function JuryScreen() {
         <p className="mt-2 text-ink-soft">{t("jury.sub")}</p>
         <p className="mt-3 text-sm font-semibold text-bahi">{t("jury.status")}</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button loading={busy === "start"} disabled={busy !== null} onClick={start}>{t("jury.start")}</Button>
+          <Button variant={sameShop ? "ghost" : "primary"} loading={busy === "start"} disabled={busy !== null} onClick={start}>{t("jury.start")}</Button>
           {sameShop && <ButtonLink variant="secondary" href={`/jobs/${practice!.job_id}`}>{t("jury.open_owner")}</ButtonLink>}
         </div>
         <p className="mt-2 text-xs text-muted">{t("jury.safe")}</p>
@@ -88,41 +88,35 @@ export function JuryScreen() {
       </header>
       {problem && <p role="alert" className="rounded-xl bg-bad-soft p-3 text-sm text-bad">{problem}</p>}
       {sameShop && practice && job && <>
-        <JuryStory key={practice.job_id} practice={practice} job={job} me={me} verified={verified} />
-        <div className="sticky top-14 z-20 flex flex-wrap gap-2 rounded-xl border border-line bg-paper/95 p-3 backdrop-blur md:top-2">
-          <ButtonLink href={local(practice.phone_url)} target="_blank" variant="secondary" size="sm" icon={<Phone className="size-4" />}>{t("jury.open_phone")} ↗</ButtonLink>
-          <ButtonLink href={local(practice.parchi_url)} target="_blank" variant="secondary" size="sm" icon={<MessageCircle className="size-4" />}>{t("jury.open_worker")} ↗</ButtonLink>
-          <span className="self-center text-xs text-muted">{t("jury.pin", { pin: practice.pin_hint })}</span>
-        </div>
-        <ol className="divide-y divide-line">
-          <JuryStep anchor="confirm" title={t("jury.confirm_title")} done={confirmed}>
+        <JuryStory key={practice.job_id} practice={practice} job={job} me={me} verified={verified} restart={start} actions={{
+          confirm: <JuryStep anchor="confirm" title={t("jury.confirm_title")} done={confirmed}>
             <p>{t("jury.confirm_text")}</p>
-          </JuryStep>
-          <JuryStep anchor="date" title={t("jury.date_title")} done={dateAgreed}>
+          </JuryStep>,
+          date: <JuryStep anchor="date" title={t("jury.date_title")} done={dateAgreed}>
             <p>{t("jury.date_text")}</p>
             <Button size="sm" variant="secondary" disabled={busy !== null || !confirmed || closed}
               loading={busy === "call"} onClick={() => perform("call", `/api/jobs/${job.id}/calls`, { purpose: "manual" })}>{t("jury.ring")}</Button>
             {pending && <DateChangeCard jobId={job.id} jobNo={job.job_no} karigar={job.karigar.name} proposal={pending} />}
-          </JuryStep>
-          <JuryStep anchor="return" title={t("jury.return_title")} done={closed}>
+          </JuryStep>,
+          return: <JuryStep anchor="return" title={t("jury.return_title")} done={closed}>
             <p>{t("jury.return_text")}</p>
             {!closed && <Button size="sm" variant="secondary" disabled={busy !== null || !confirmed || !dateAgreed || Boolean(pending)} loading={busy === "return"}
               onClick={() => perform("return", `/api/jobs/${job.id}/returns`, { piece_g: "52.310", scrap_g: "2.940", dust_g: "0.538", final: true })}>{t("jury.reference_return")}</Button>}
             {job.state.loss && <LossCard loss={job.state.loss} lang={lang} showNote={false} />}
-          </JuryStep>
-          <JuryStep anchor="settle" title={t("jury.settle_title")} done={Boolean(proposal?.dispute || state?.settlement_history?.some((p) => p.dispute))}>
+          </JuryStep>,
+          settle: <JuryStep anchor="settle" title={t("jury.settle_title")} done={Boolean(proposal?.dispute || state?.settlement_history?.some((p) => p.dispute))}>
             <p>{t("jury.settle_text")}</p>
             {!proposal && <Button size="sm" disabled={!state?.loss || busy !== null} loading={busy === "proposal"}
               onClick={() => perform("proposal", `/api/jobs/${job.id}/settlement`, { option: "adjust_pay" })}>{t("jury.propose")}</Button>}
             {proposal?.dispute && <p role="status" className="rounded-xl bg-bad-soft p-3 font-semibold text-bad">{t("jury.blocked")}<span className="mt-1 block font-normal">“{proposal.dispute.text}”</span></p>}
-          </JuryStep>
-          <JuryStep anchor="revise" title={t("jury.revise_title")} done={agreed}>
+          </JuryStep>,
+          revise: <JuryStep anchor="revise" title={t("jury.revise_title")} done={agreed}>
             <p>{t("jury.revise_text")}</p>
             {proposal?.dispute && <Button size="sm" disabled={busy !== null} loading={busy === "revise"}
               onClick={() => perform("revise", `/api/jobs/${job.id}/settlement`, { option: "absorb" })}>{t("jury.revise")}</Button>}
             {agreed && <p role="status" className="font-semibold text-ok">{t("jury.done")}</p>}
-          </JuryStep>
-          <JuryStep anchor="verify" title={t("jury.verify_title")} done={verified}>
+          </JuryStep>,
+          verify: <JuryStep anchor="verify" title={t("jury.verify_title")} done={verified}>
             <p>{t("jury.verify_text")}</p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" disabled={busy !== null || !agreed} loading={busy === "verify"} icon={<ShieldCheck className="size-4" />}
@@ -137,8 +131,14 @@ export function JuryScreen() {
               {code && <ButtonLink size="sm" variant="secondary" href={`/check?code=${encodeURIComponent(code)}`} target="_blank">{t("jury.ledger")} · {code} ↗</ButtonLink>}
             </div>
             {verified && <p role="status" className="font-semibold text-ok">{t("jury.verified")}</p>}
-          </JuryStep>
-        </ol>
+          </JuryStep>,
+        }} />
+        <div className="sticky top-14 z-20 flex flex-wrap gap-2 rounded-xl border border-line bg-paper/95 p-3 backdrop-blur md:top-2">
+          <ButtonLink href={local(practice.phone_url)} target="_blank" variant="secondary" size="sm" icon={<Phone className="size-4" />}>{t("jury.open_phone")} ↗</ButtonLink>
+          <ButtonLink href={local(practice.parchi_url)} target="_blank" variant="secondary" size="sm" icon={<MessageCircle className="size-4" />}>{t("jury.open_worker")} ↗</ButtonLink>
+          <span className="self-center text-xs text-muted">{t("jury.pin", { pin: practice.pin_hint })}</span>
+        </div>
+
       </>}
     </div>
   );
