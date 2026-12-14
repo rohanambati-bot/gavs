@@ -98,7 +98,9 @@ class Settings(BaseSettings):
     lyzr_agent_call: str | None = None
     lyzr_agent_chat: str | None = None
 
-    # WhatsApp: "simulator" keeps messages in the database and shows them on the demo phone.
+    # Submission default: no external WhatsApp traffic. OpenWA requires an explicit
+    # WHATSAPP_PROVIDER=openwa override; credentials alone never enable it.
+    # "simulator" keeps messages in the database and shows them on the demo phone.
     whatsapp_provider: Literal["simulator", "meta", "openwa"] = "simulator"
     openwa_url: str = "http://127.0.0.1:2785"
     openwa_api_key: str | None = None
