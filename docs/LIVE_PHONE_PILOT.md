@@ -1,5 +1,9 @@
 # Live WhatsApp and keypad pilot
 
+**Operator plan, not a submission success claim.** Current submission verification
+uses browser calls and simulated WhatsApp. These steps can contact providers,
+send messages and incur charges; they were not run in the final submission check.
+
 Use a dedicated HTTPS staging host, a fresh database, one consenting test worker, and a test job with fictitious weights and payments. The worker uses WhatsApp on a smartphone and voice or keypad on an ordinary phone. Register the calling number against the worker in Har Gram Hisab. Use the same number for both channels if you want to verify that a language change carries across channels.
 
 ## 1. Open the provider accounts

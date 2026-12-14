@@ -1,5 +1,10 @@
 # Demo runbook (3 minutes)
 
+For the current five-minute submission, use [SUBMISSION_DEMO.md](SUBMISSION_DEMO.md)
+and the [feature evidence](SUBMISSION_FEATURES.md). This older stage runbook uses
+**browser calls and a WhatsApp simulator**, not handset delivery. Keep external
+providers and the background scheduler off; do not execute carrier setup for it.
+
 Same numbers everywhere: Ramesh, haar, 62.400 g, 22K, 8% wastage, due "5 tareekh", wedding two
 days later. All data is simulated and labelled.
 
@@ -42,7 +47,7 @@ confirmed". **Demo → Reset demo data** between runs (clock returns to real tim
 - [ ] Reset demo data; Verify passes on clean data
 - [ ] `PUBLIC_WEB_URL` points at the address phones can reach; QR tested from a phone **not** on your Wi-Fi
 - [ ] Team phone charged, page open, tapped once (browsers only play the ring after a tap)
-- [ ] One full test call in the last 10 minutes; server awake
+- [ ] One full browser-only rehearsal; server awake (no carrier call)
 - [ ] Today's gold rate entered with its source (Settings), or keep the 17 Nov IBJA label on slides
 - [ ] Hotspot on; second laptop logged in; backup video on laptop and phone
 - [ ] Who speaks, who drives

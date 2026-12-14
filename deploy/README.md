@@ -1,6 +1,9 @@
 # Deploying the public demo
 
-For a live WhatsApp and physical keypad phone trial, use the [live phone pilot](../docs/LIVE_PHONE_PILOT.md) on a dedicated staging host.
+The submission uses browser calls and a WhatsApp simulator. A separately
+authorized physical-phone/messaging trial would use the
+[pilot guide](../docs/LIVE_PHONE_PILOT.md) on a dedicated staging host; its
+instructions are not evidence of completed handset validation on this revision.
 
 One small Ubuntu server runs everything behind Caddy: the FastAPI backend on `127.0.0.1:8000`, the Next.js web
 app on `127.0.0.1:3000`, and Caddy on 443 with an automatic Let's Encrypt certificate. This replaces the

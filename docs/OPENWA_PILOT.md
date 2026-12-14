@@ -1,5 +1,9 @@
 # OpenWA WhatsApp pilot
 
+**Separate opt-in pilot instructions.** The submitted demo defaults to the
+simulator with OpenWA disabled. This guide does not establish handset delivery
+on the submitted revision; no pairing or sends were run in the final check.
+
 Har Gram Hisab supports the [self-hosted OpenWA gateway](https://github.com/rmyndharis/OpenWA) as a WhatsApp provider. OpenWA links a dedicated test account as a WhatsApp device. Use a separate test shop and a second consenting WhatsApp account as the recipient. Pairing gives the gateway access to the linked account's chats. Keep the gateway dashboard private. OpenWA uses a linked WhatsApp session, so account restrictions or WhatsApp Web changes can interrupt service.
 
 ## Start and pair

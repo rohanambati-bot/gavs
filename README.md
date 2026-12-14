@@ -7,6 +7,10 @@ plus an AI agent that chases deadlines and dues. The karigar gets his own copy, 
 confirm, and he can use it by voice or keypad in his language. *Every gram accounted for. Every
 agreement remembered.*
 
+For submission review: the [five-minute demo script](docs/SUBMISSION_DEMO.md) and
+[feature evidence](docs/SUBMISSION_FEATURES.md) distinguish browser/simulator
+behaviour, settlement approvals and the remaining physical-phone checks.
+
 Built for Tech4Bharat 2026, brief **2.2: "Gold given to karigars for job-work is tracked on trust,
 and disputes follow"** (Agentic AI). All demo names, weights and money are **simulated** and
 labelled so on every screen.
