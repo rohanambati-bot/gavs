@@ -66,12 +66,12 @@ export function WelcomeScreen() {
         <div className="mt-3 overflow-hidden rounded-2xl bg-ink">
           <video key={selected.src} className={`w-full ${fresh.length ? "aspect-video" : "aspect-square max-h-[480px]"}`} controls playsInline preload="none" poster={selected.poster} aria-label={`${c.watch} · ${formatDuration(selected.durationSeconds)}`} onError={() => setFailedSrc(selected.src)}>
             <source src={selected.src} type="video/mp4" />
-            <track kind="captions" src={selected.captions} srcLang={lang} label={LANG_NAMES[lang]} default={!fresh.length} />
+            <track kind="captions" src={selected.captions} srcLang={lang} label={LANG_NAMES[lang]} default />
           </video>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-muted">{c.captions}</p>
         {lang === "en" && kind === "walkthrough" && <p className="mt-2 text-sm text-ink-soft">
-          The film cites 704 tests at recording time. <Link href="/why#evidence-title" className="font-semibold text-bahi underline">{evidence.verification.total} passed in the latest run.</Link>
+          <Link href="/why#evidence-title" className="font-semibold text-bahi underline">View evidence for {evidence.verification.total} passing tests.</Link>
         </p>}
         {smaller && <a className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-bahi underline underline-offset-4" href={smaller} target="_blank" rel="noreferrer">{SMALLER_VIDEO[lang]}</a>}
         {failedSrc === selected.src && <p role="status" className="mt-2 rounded-xl bg-gold-soft p-3 text-sm">{c.error}</p>}

@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
+# Render only to ignored local files. Publishing requires a separate validation pass.
 set -euo pipefail
 cd "$(dirname "$0")"
-python build-timeline.py
-python soundtrack.py
-mkdir -p ../../web/public/jury-media
-for film in Impact Walkthrough; do
-  slug=$(printf '%s' "$film" | tr '[:upper:]' '[:lower:]')
-  npx remotion render src/index.ts "$film" "../../web/public/jury-media/$slug-en.mp4" \
-    --browser-executable="${CHROMIUM_PATH:-/usr/bin/chromium}" --concurrency=4 \
-    --codec=h264 --audio-codec=aac --audio-bitrate=192k --crf=20 --x264-preset=veryfast
- done
-python publish.py
+: "${INDIC_MODEL:?Set INDIC_MODEL to the local Indic Tiny TTS Indian English directory}"
+python_bin="${PILOT_PYTHON:-python3}"
+"$python_bin" documentary.py "$INDIC_MODEL"
+"$python_bin" doc-score.py
+for film in impact walkthrough; do
+  "$python_bin" cut.py "$film"
+done
+echo 'Review out/doc/*.mp4 before running python3 publish.py'

@@ -41,7 +41,7 @@ const Label: React.FC<{ children: React.ReactNode; color?: string }> = ({
   </div>
 );
 
-const Rise: React.FC<{ children: React.ReactNode; delay?: number }> = ({
+export const Rise: React.FC<{ children: React.ReactNode; delay?: number }> = ({
   children,
   delay = 0,
 }) => {
@@ -209,7 +209,7 @@ const Lock: React.FC = () => {
   );
 };
 
-const Blocked: React.FC = () => {
+export const Blocked: React.FC = () => {
   const frame = useCurrentFrame();
   const impact = interpolate(
     frame,
@@ -280,7 +280,7 @@ const Approval: React.FC = () => {
   );
 };
 
-const EndCard: React.FC = () => (
+export const EndCard: React.FC = () => (
   <AbsoluteFill
     style={{
       alignItems: "center",

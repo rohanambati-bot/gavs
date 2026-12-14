@@ -5,8 +5,10 @@
   "poster": "/jury-media/impact-en.jpg",
   "captions": "/jury-media/impact-en.vtt",
   "transcript": "Gold is measured in milligrams. Trust isn't.\n\nAcross small jewellery workshops, handwritten records can turn gold accounting into disputes and delayed payments.\n\nIntroducing Har Gram Hisab. Why force artisans to learn another application? Through our WhatsApp prototype, a familiar conversation becomes a business interface.\n\nNo smartphone? Our multilingual voice-call prototype is designed for ordinary keypad phones too.\n\nAnd our AI remembers you. Choose Telugu once, and your next conversation begins in Telugu. No repeated registration. Just your secure PIN, and you're ready.\n\nBut accessibility is only the beginning. Watch this. A jeweller proposes a settlement. The karigar rejects the deduction. Settlement blocked. Neither party can finalize a settlement alone.\n\nAgentic AI assists with decisions. Humans retain authority. And a tamper-evident ledger makes transactions verifiable.\n\nHar Gram Hisab. Digitizing gold. Preserving trust. Built for the jeweller. Designed for the karigar.",
-  "durationSeconds": 70.0,
+  "durationSeconds": 75.0,
   "title": "Impact film",
+  "lowBandwidthSrc": "/jury-media/impact-en-720p.mp4",
+  "lowBandwidthBytes": 1963849,
   "transcriptFile": "/jury-media/impact-en.txt",
   "srt": "/jury-media/impact-en.srt",
   "width": 1920,
@@ -17,147 +19,220 @@
   "pixelFormat": "yuv420p",
   "colorSpace": "bt709",
   "faststart": true,
-  "sha256": "f7596c2ed046c8a0a9915ea11f83d527ce13d016939ad265941b2756726efe09",
-  "bytes": 8516685,
+  "sha256": "97039e35ca13606d476f315bd51dae95bd5f9a2136d2612fdaebbe3d0bbbc0ac",
+  "bytes": 5942600,
   "narration": {
-    "provider": "offline Piper",
-    "voice": "en_US/mike/medium",
-    "accent": "US English synthetic fallback",
-    "paidCalls": 0,
-    "modelCard": "https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/mike/medium/MODEL_CARD"
+    "provider": "Indic Tiny TTS by Sulabh Katiyar (local ONNX)",
+    "voice": "Indian English female · Documentary B",
+    "license": "CC BY 4.0 acoustic model, MIT Vocos decoder",
+    "training": "LIMMITS 2024 SYSPIN, Indian Institute of Science, Bangalore",
+    "modelCard": "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-english/blob/c2b1dd7607a2198483a7373a4d861e6663cc1c7c/LICENSE.md",
+    "paidCalls": 0
   },
-  "captionsTiming": "Phrase timings estimated from each synthesized paragraph",
-  "captureEvidence": "video/product/public/capture/evidence.json",
+  "verification": {
+    "label": "Autonomous jury acceptance run",
+    "date": "2026-12-15",
+    "source": "docs/JURY_RUN.md",
+    "backend": 628,
+    "frontendUnit": 51,
+    "browser": 53,
+    "total": 732
+  },
   "chapters": [
     {
-      "title": "Gold is measured in milligrams. Trust isn't.",
-      "image": null,
-      "phone": false,
-      "body": null,
-      "dark": true,
-      "start": 0.0,
-      "duration": 4.086659166666666,
-      "eyebrow": "01 / 08 \u00b7 Impact"
+      "start": 0,
+      "end": 4.3,
+      "captions": [
+        {
+          "start": 0.28,
+          "end": 2.432,
+          "text": "Gold is measured in milligrams."
+        },
+        {
+          "start": 2.739,
+          "end": 3.655,
+          "text": "Trust isn't."
+        }
+      ]
     },
     {
-      "title": "One shared record. Two accountable parties.",
-      "image": "08-receipt",
-      "phone": false,
-      "body": null,
-      "dark": false,
-      "start": 4.086659166666666,
-      "duration": 7.3116525,
-      "eyebrow": "02 / 08 \u00b7 Impact"
+      "start": 4.3,
+      "end": 11.5,
+      "captions": [
+        {
+          "start": 4.36,
+          "end": 7.828,
+          "text": "Across small jewellery workshops, handwritten records can"
+        },
+        {
+          "start": 7.828,
+          "end": 10.963,
+          "text": "turn gold accounting into disputes and delayed payments."
+        }
+      ]
     },
     {
-      "title": "A familiar conversation.",
-      "image": "02-whatsapp",
-      "phone": true,
-      "body": "WhatsApp prototype \u00b7 connected to the shared record",
-      "dark": false,
-      "start": 11.398311666666666,
-      "duration": 10.407646944444444,
-      "eyebrow": "03 / 08 \u00b7 Impact"
+      "start": 11.5,
+      "end": 22.6,
+      "captions": [
+        {
+          "start": 11.56,
+          "end": 13.885,
+          "text": "Introducing Har Gram Hisab."
+        },
+        {
+          "start": 14.178,
+          "end": 16.988,
+          "text": "Why force artisans to learn another application?"
+        },
+        {
+          "start": 17.281,
+          "end": 19.691,
+          "text": "Through our WhatsApp prototype, a familiar"
+        },
+        {
+          "start": 19.691,
+          "end": 22.073,
+          "text": "conversation becomes a business interface."
+        }
+      ]
     },
     {
-      "title": "Ordinary keypad phones.",
-      "image": "03-language-menu",
-      "phone": true,
-      "body": "Multilingual voice-call prototype \u00b7 browser demonstration",
-      "dark": false,
-      "start": 21.80595861111111,
-      "duration": 7.18265361111111,
-      "eyebrow": "04 / 08 \u00b7 Impact"
+      "start": 22.6,
+      "end": 30,
+      "captions": [
+        {
+          "start": 22.66,
+          "end": 23.93,
+          "text": "No smartphone?"
+        },
+        {
+          "start": 24.549,
+          "end": 27.15,
+          "text": "Our multilingual voice-call prototype is"
+        },
+        {
+          "start": 27.15,
+          "end": 29.47,
+          "text": "designed for ordinary keypad phones too."
+        }
+      ]
     },
     {
-      "title": "Choose Telugu once.",
-      "image": "04-telugu-pin",
-      "phone": true,
-      "body": "A language preference that continues across conversations.",
-      "dark": false,
-      "start": 28.98861222222222,
-      "duration": 3.701415277777778,
-      "eyebrow": "05 / 08 \u00b7 Impact"
+      "start": 30,
+      "end": 41.3,
+      "captions": [
+        {
+          "start": 30.06,
+          "end": 31.676,
+          "text": "And our AI remembers you."
+        },
+        {
+          "start": 31.965,
+          "end": 35.942,
+          "text": "Choose Telugu once, and your next conversation begins in Telugu."
+        },
+        {
+          "start": 36.232,
+          "end": 38.052,
+          "text": "No repeated registration."
+        },
+        {
+          "start": 38.341,
+          "end": 40.779,
+          "text": "Just your secure PIN, and you're ready."
+        }
+      ]
     },
     {
-      "title": "Your next conversation. In Telugu.",
-      "image": "05-return-telugu",
-      "phone": true,
-      "body": "Same registered phone. Saved preference. PIN verification.",
-      "dark": false,
-      "start": 32.6900275,
-      "duration": 3.701415277777778,
-      "eyebrow": "05 / 08 \u00b7 Impact"
+      "start": 41.3,
+      "end": 56.1,
+      "captions": [
+        {
+          "start": 41.36,
+          "end": 43.913,
+          "text": "But accessibility is only the beginning."
+        },
+        {
+          "start": 44.207,
+          "end": 45.208,
+          "text": "Watch this."
+        },
+        {
+          "start": 45.502,
+          "end": 47.751,
+          "text": "A jeweller proposes a settlement."
+        },
+        {
+          "start": 48.045,
+          "end": 50.005,
+          "text": "The karigar rejects the deduction."
+        },
+        {
+          "start": 50.299,
+          "end": 51.632,
+          "text": "Settlement blocked."
+        },
+        {
+          "start": 52.662,
+          "end": 55.57,
+          "text": "Neither party can finalize a settlement alone."
+        }
+      ]
     },
     {
-      "title": "Secure PIN. User control.",
-      "image": "06-return-pin",
-      "phone": true,
-      "body": "A returning call still requires PIN verification.",
-      "dark": false,
-      "start": 36.391442777777776,
-      "duration": 3.701415277777778,
-      "eyebrow": "05 / 08 \u00b7 Impact"
+      "start": 56.1,
+      "end": 65.5,
+      "captions": [
+        {
+          "start": 56.16,
+          "end": 58.698,
+          "text": "Agentic AI assists with decisions."
+        },
+        {
+          "start": 58.992,
+          "end": 60.998,
+          "text": "Humans retain authority."
+        },
+        {
+          "start": 61.292,
+          "end": 64.971,
+          "text": "And a tamper-evident ledger makes transactions verifiable."
+        }
+      ]
     },
     {
-      "title": "The jeweller proposes.",
-      "image": "15-proposal",
-      "phone": false,
-      "body": null,
-      "dark": false,
-      "start": 40.09285805555555,
-      "duration": 4.316313796296296,
-      "eyebrow": "06 / 08 \u00b7 Impact"
-    },
-    {
-      "title": "The karigar disagrees.",
-      "image": "16-objection",
-      "phone": false,
-      "body": null,
-      "dark": false,
-      "start": 44.40917185185185,
-      "duration": 4.316313796296296,
-      "eyebrow": "06 / 08 \u00b7 Impact"
-    },
-    {
-      "title": "Settlement blocked.",
-      "image": "17-blocked",
-      "phone": false,
-      "body": null,
-      "dark": false,
-      "start": 48.725485648148144,
-      "duration": 4.316313796296296,
-      "eyebrow": "06 / 08 \u00b7 Impact"
-    },
-    {
-      "title": "AI proposes. People decide.",
-      "image": "12-date-pending",
-      "phone": false,
-      "body": null,
-      "dark": false,
-      "start": 53.041799444444436,
-      "duration": 4.481424583333333,
-      "eyebrow": "07 / 08 \u00b7 Impact"
-    },
-    {
-      "title": "A record both sides can check.",
-      "image": "20-verified",
-      "phone": false,
-      "body": null,
-      "dark": false,
-      "start": 57.52322402777777,
-      "duration": 4.481424583333333,
-      "eyebrow": "07 / 08 \u00b7 Impact"
-    },
-    {
-      "title": "Digitizing gold. Preserving trust.",
-      "image": null,
-      "phone": false,
-      "body": "Built for the jeweller. Designed for the karigar.",
-      "dark": true,
-      "start": 62.0046486111111,
-      "duration": 7.9953513888888885,
-      "eyebrow": "08 / 08 \u00b7 Impact"
+      "start": 65.5,
+      "end": 75,
+      "captions": [
+        {
+          "start": 65.56,
+          "end": 66.757,
+          "text": "Har Gram Hisab."
+        },
+        {
+          "start": 67.047,
+          "end": 68.48,
+          "text": "Digitizing gold."
+        },
+        {
+          "start": 68.771,
+          "end": 70.183,
+          "text": "Preserving trust."
+        },
+        {
+          "start": 70.473,
+          "end": 71.833,
+          "text": "Built for the jeweller."
+        },
+        {
+          "start": 72.123,
+          "end": 73.936,
+          "text": "Designed for the karigar."
+        }
+      ]
     }
-  ]
+  ],
+  "captionsTiming": "Absolute cue boundaries from the documentary narration timeline",
+  "captureEvidence": "video/product/public/capture/evidence.json"
 }

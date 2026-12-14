@@ -1,3 +1,4 @@
+import { Documentary } from "./Documentary";
 import React from "react";
 import { Composition } from "remotion";
 import { ProductFilm, type FilmData } from "./Composition";
@@ -6,6 +7,16 @@ import impact from "../public/impact.json";
 import walkthrough from "../public/walkthrough.json";
 export const RemotionRoot: React.FC = () => (
   <>
+    <Composition
+      id="Documentary"
+      component={Documentary}
+      fps={30}
+      width={1920}
+      height={1080}
+      durationInFrames={2250}
+      defaultProps={{ shots: [], frames: 2250, music: "" }}
+      calculateMetadata={({ props }) => ({ durationInFrames: props.frames })}
+    />
     <Composition
       id="DisputePilot"
       component={Pilot}

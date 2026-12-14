@@ -34,10 +34,17 @@ test("public introduction stays readable without login or a blocking welcome dia
 
 test("both English films play from the public page and provide captions", async ({ page, request }) => {
   await page.goto("/welcome");
-  for (const [file, duration] of [["impact", 70], ["walkthrough", 300]] as const) {
-    await page.getByRole("button", { name: new RegExp(duration === 70 ? "1:10" : "5:00") }).click();
+  for (const [file, duration] of [["impact", 75], ["walkthrough", 300]] as const) {
+    await page.getByRole("button", { name: new RegExp(file === "impact" ? "1:15" : "5:00") }).click();
+    await expect(page.getByRole("link", { name: "Smaller video for slow connections" }))
+      .toHaveAttribute("href", `/jury-media/${file}-en-720p.mp4`);
+    if (file === "walkthrough") {
+      await expect(page.getByRole("link", { name: "View evidence for 732 passing tests." })).toBeVisible();
+      await expect(page.locator("details")).toContainText("732 passing tests");
+    }
     const player = page.locator("video");
     await expect(player.locator("source")).toHaveAttribute("src", `/jury-media/${file}-en.mp4`);
+    await expect(player.locator("track")).toHaveAttribute("default", "");
     await expect(player.locator("track")).toHaveAttribute("src", `/jury-media/${file}-en.vtt`);
     const captions = await request.get(`/jury-media/${file}-en.vtt`);
     expect(captions.ok()).toBe(true);

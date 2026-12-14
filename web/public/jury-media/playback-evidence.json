@@ -1,41 +1,58 @@
 [
   {
     "film": "impact",
-    "duration": 70,
+    "duration": 75,
     "width": 1920,
     "height": 1080,
-    "currentTime": 50.844181,
+    "currentTime": 50.527728,
     "paused": false,
     "readyState": 4,
     "error": null,
-    "decodedVideoFrames": 82,
-    "decodedAudioBytes": 53873,
-    "checkedAt": "2026-12-14T19:50:59.100Z"
+    "decodedVideoFrames": 156,
+    "decodedAudioBytes": 127877,
+    "captions": 29,
+    "checkedAt": "2026-12-14T20:46:31.773Z"
+  },
+  {
+    "film": "impact-720p",
+    "duration": 75,
+    "width": 1280,
+    "height": 720,
+    "currentTime": 50.536178,
+    "paused": false,
+    "readyState": 4,
+    "error": null,
+    "decodedVideoFrames": 160,
+    "decodedAudioBytes": 64308,
+    "captions": 29,
+    "checkedAt": "2026-12-14T20:46:32.464Z"
   },
   {
     "film": "walkthrough",
     "duration": 300,
     "width": 1920,
     "height": 1080,
-    "currentTime": 156.822207,
+    "currentTime": 156.518414,
     "paused": false,
     "readyState": 4,
     "error": null,
-    "decodedVideoFrames": 156,
-    "decodedAudioBytes": 92047,
-    "checkedAt": "2026-12-14T19:51:00.510Z"
+    "decodedVideoFrames": 150,
+    "decodedAudioBytes": 89884,
+    "captions": 133,
+    "checkedAt": "2026-12-14T20:46:33.192Z"
   },
   {
     "film": "walkthrough-720p",
     "duration": 300,
     "width": 1280,
     "height": 720,
-    "currentTime": 156.842079,
+    "currentTime": 156.53132,
     "paused": false,
     "readyState": 4,
     "error": null,
-    "decodedVideoFrames": 156,
-    "decodedAudioBytes": 70153,
-    "checkedAt": "2026-12-14T19:51:01.881Z"
+    "decodedVideoFrames": 98,
+    "decodedAudioBytes": 25459,
+    "captions": 133,
+    "checkedAt": "2026-12-14T20:46:33.867Z"
   }
 ]

@@ -1,265 +1,533 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:02.762
+1
+00:00:00.280 --> 00:00:03.017
 Imagine a goldsmith working from a small workshop.
 
-00:00:02.762 --> 00:00:06.559
-Every day, he receives gold from jewellers, creates jewellery and returns
+2
+00:00:03.191 --> 00:00:05.316
+Every day, he receives gold from jewellers,
 
-00:00:06.559 --> 00:00:10.357
-the finished pieces. But the weight issued, agreed wastage, delivery deadlines
+3
+00:00:05.316 --> 00:00:07.562
+creates jewellery and returns the finished pieces.
 
-00:00:10.357 --> 00:00:14.155
-and payments are often recorded in notebooks or agreed over phone
+4
+00:00:07.737 --> 00:00:09.810
+But the weight issued, agreed wastage,
 
-00:00:14.155 --> 00:00:17.607
-calls. When those records disagree, who decides what is fair?
+5
+00:00:09.810 --> 00:00:11.724
+delivery deadlines and payments are often
 
-00:00:17.607 --> 00:00:20.714
-The jeweller? The karigar? Or whoever holds the notebook?
+6
+00:00:11.724 --> 00:00:14.242
+recorded in notebooks or agreed over phone calls.
 
-00:00:20.714 --> 00:00:24.512
+7
+00:00:14.416 --> 00:00:17.109
+When those records disagree, who decides what is fair?
+
+8
+00:00:17.283 --> 00:00:18.061
+The jeweller?
+
+9
+00:00:18.235 --> 00:00:18.908
+The karigar?
+
+10
+00:00:19.082 --> 00:00:20.607
+Or whoever holds the notebook?
+
+11
+00:00:20.782 --> 00:00:23.612
 This is the problem Har Gram Hisab is designed to solve.
 
-00:00:24.512 --> 00:00:28.503
-Most digital solutions begin with a website, an application and a
+12
+00:00:24.060 --> 00:00:26.417
+Most digital solutions begin with a website,
 
-00:00:28.503 --> 00:00:31.770
-new interface to learn. We asked a different question.
+13
+00:00:26.417 --> 00:00:28.539
+an application and a new interface to learn.
 
-00:00:31.770 --> 00:00:35.398
+14
+00:00:28.709 --> 00:00:30.294
+We asked a different question.
+
+15
+00:00:30.464 --> 00:00:32.978
 What if the karigar never needed to open our website?
 
-00:00:35.398 --> 00:00:39.390
-Our WhatsApp prototype brings business interactions into a familiar messaging interface.
+16
+00:00:33.148 --> 00:00:35.079
+Our WhatsApp prototype brings business
 
-00:00:39.390 --> 00:00:43.382
-A karigar can interact with the system without learning another complicated
+17
+00:00:35.079 --> 00:00:37.456
+interactions into a familiar messaging interface.
 
-00:00:43.382 --> 00:00:47.011
-dashboard. But what about someone who doesn't own a smartphone?
+18
+00:00:37.626 --> 00:00:39.757
+A karigar can interact with the system without
 
-00:00:47.011 --> 00:00:51.003
-Our multilingual voice-call prototype extends this experience to ordinary keypad phones.
+19
+00:00:39.757 --> 00:00:41.558
+learning another complicated dashboard.
 
-00:00:51.003 --> 00:00:54.995
-With phone-based authentication and conversational assistance, the system is designed to
+20
+00:00:41.728 --> 00:00:44.081
+But what about someone who doesn't own a smartphone?
 
-00:00:54.995 --> 00:00:57.535
-reach users who would otherwise be excluded.
+21
+00:00:44.251 --> 00:00:46.665
+Our multilingual voice-call prototype extends
 
-00:00:57.535 --> 00:00:59.712
-Two accessible channels. One connected system.
+22
+00:00:46.665 --> 00:00:48.780
+this experience to ordinary keypad phones.
 
-00:00:59.712 --> 00:01:03.341
+23
+00:00:48.950 --> 00:00:50.564
+With phone-based authentication
+
+24
+00:00:50.564 --> 00:00:53.126
+and conversational assistance, the system is designed
+
+25
+00:00:53.126 --> 00:00:55.575
+to reach users who would otherwise be excluded.
+
+26
+00:00:55.745 --> 00:00:57.160
+Two accessible channels.
+
+27
+00:00:57.330 --> 00:00:58.707
+One connected system.
+
+28
+00:00:58.877 --> 00:01:01.621
 Technology should adapt to people, not the other way around.
 
-00:01:03.341 --> 00:01:05.659
+29
+00:01:02.060 --> 00:01:03.986
 But we didn't stop at accessibility.
 
-00:01:05.659 --> 00:01:09.909
-We made it personal. Imagine a karigar selecting Telugu during his
+30
+00:01:04.159 --> 00:01:05.439
+We made it personal.
 
-00:01:09.909 --> 00:01:14.158
-first phone interaction. The next time he calls, or our AI
+31
+00:01:05.612 --> 00:01:07.531
+Imagine a karigar selecting Telugu
 
-00:01:14.158 --> 00:01:18.407
-contacts him for a follow-up, the conversation begins directly in Telugu.
+32
+00:01:07.531 --> 00:01:09.127
+during his first phone interaction.
 
-00:01:18.407 --> 00:01:22.657
-The system recognizes his registered phone number and remembers his language
+33
+00:01:09.300 --> 00:01:12.727
+The next time he calls, or our AI contacts him for a follow-up,
 
-00:01:22.657 --> 00:01:25.361
-preference. No repeated registration. No complicated login.
+34
+00:01:12.727 --> 00:01:14.860
+the conversation begins directly in Telugu.
 
-00:01:25.361 --> 00:01:28.065
-Just PIN verification. Selected the wrong language?
+35
+00:01:15.033 --> 00:01:17.559
+The system recognizes his registered phone number
 
-00:01:28.065 --> 00:01:32.315
-No problem. He can change his preference during the next interaction.
+36
+00:01:17.559 --> 00:01:19.425
+and remembers his language preference.
 
-00:01:32.315 --> 00:01:36.564
-Our AI remembers preferences across conversations, while keeping the user in
+37
+00:01:19.598 --> 00:01:21.160
+No repeated registration.
 
-00:01:36.564 --> 00:01:40.041
-control. Every interaction becomes more familiar, accessible and personal.
+38
+00:01:21.334 --> 00:01:22.620
+No complicated login.
 
-00:01:40.041 --> 00:01:43.435
-Now, let's follow a real workflow inside our demonstration environment.
+39
+00:01:22.793 --> 00:01:24.135
+Just PIN verification.
 
-00:01:43.435 --> 00:01:47.168
+40
+00:01:24.308 --> 00:01:25.744
+Selected the wrong language?
+
+41
+00:01:25.917 --> 00:01:26.825
+No problem.
+
+42
+00:01:26.998 --> 00:01:29.652
+He can change his preference during the next interaction.
+
+43
+00:01:29.825 --> 00:01:32.608
+Our AI remembers preferences across conversations,
+
+44
+00:01:32.608 --> 00:01:34.218
+while keeping the user in control.
+
+45
+00:01:34.391 --> 00:01:36.444
+Every interaction becomes more familiar,
+
+46
+00:01:36.444 --> 00:01:37.615
+accessible and personal.
+
+47
+00:01:38.060 --> 00:01:39.842
+Now, let's follow a real workflow
+
+48
+00:01:39.842 --> 00:01:41.701
+inside our demonstration environment.
+
+49
+00:01:41.875 --> 00:01:45.330
 A jeweller creates a new job-work order, records the gold issued,
 
-00:01:47.168 --> 00:01:49.543
+50
+00:01:45.330 --> 00:01:47.383
 the agreed wastage and the delivery deadline.
 
-00:01:49.543 --> 00:01:53.277
-The karigar can access his own job details instead of depending
+51
+00:01:47.556 --> 00:01:50.263
+The karigar can access his own job details instead
 
-00:01:53.277 --> 00:01:54.973
-entirely on the jeweller's records.
+52
+00:01:50.263 --> 00:01:52.492
+of depending entirely on the jeweller's records.
 
-00:01:54.973 --> 00:01:57.688
+53
+00:01:52.666 --> 00:01:54.956
 But business doesn't always go according to plan.
 
-00:01:57.688 --> 00:02:01.082
+54
+00:01:55.130 --> 00:01:57.879
 Suppose the karigar needs more time to complete an order.
 
-00:02:01.082 --> 00:02:04.815
-Our AI-assisted deadline negotiation helps prepare a proposed change for human
+55
+00:01:58.053 --> 00:02:00.527
+Our AI-assisted deadline negotiation helps
 
-00:02:04.815 --> 00:02:08.548
-approval. The AI assists with the process, but it does not
+56
+00:02:00.527 --> 00:02:02.721
+prepare a proposed change for human approval.
 
-00:02:08.548 --> 00:02:10.584
+57
+00:02:02.894 --> 00:02:05.361
+The AI assists with the process, but it does not
+
+58
+00:02:05.361 --> 00:02:07.805
 independently authorize a critical business decision.
 
-00:02:10.584 --> 00:02:14.318
-Once the work is completed, the returned gold is recorded and
+59
+00:02:07.978 --> 00:02:10.830
+Once the work is completed, the returned gold is recorded
 
-00:02:14.318 --> 00:02:16.014
-the accounting moves towards settlement.
+60
+00:02:10.830 --> 00:02:12.615
+and the accounting moves towards settlement.
 
-00:02:16.014 --> 00:02:18.105
+61
+00:02:13.060 --> 00:02:15.008
 Now comes the most important part.
 
-00:02:18.105 --> 00:02:20.892
+62
+00:02:15.182 --> 00:02:17.601
 What happens when the jeweller and karigar disagree?
 
-00:02:20.892 --> 00:02:24.724
-Here, the jeweller proposes a settlement containing a deduction that the
+63
+00:02:17.775 --> 00:02:20.344
+Here, the jeweller proposes a settlement containing
 
-00:02:24.724 --> 00:02:28.557
-karigar does not accept. In a traditional arrangement, the artisan may
+64
+00:02:20.344 --> 00:02:22.630
+a deduction that the karigar does not accept.
 
-00:02:28.557 --> 00:02:31.344
+65
+00:02:22.804 --> 00:02:25.215
+In a traditional arrangement, the artisan may
+
+66
+00:02:25.215 --> 00:02:27.486
 have little power to challenge the final account.
 
-00:02:31.344 --> 00:02:33.783
+67
+00:02:27.660 --> 00:02:29.980
 In Har Gram Hisab, watch what happens.
 
-00:02:33.783 --> 00:02:35.873
-The jeweller approves. The karigar rejects.
+68
+00:02:30.153 --> 00:02:31.546
+The jeweller approves.
 
-00:02:35.873 --> 00:02:39.706
-The settlement remains blocked. The system does not allow one party
+69
+00:02:31.719 --> 00:02:32.842
+The karigar rejects.
 
-00:02:39.706 --> 00:02:41.448
+70
+00:02:33.450 --> 00:02:35.085
+The settlement remains blocked.
+
+71
+00:02:36.532 --> 00:02:38.450
+The system does not allow one party
+
+72
+00:02:38.450 --> 00:02:40.343
 to finalize disputed terms alone.
 
-00:02:41.448 --> 00:02:45.280
-Instead, replacement terms must be proposed and approved through the settlement
+73
+00:02:40.517 --> 00:02:43.154
+Instead, replacement terms must be proposed
 
-00:02:45.280 --> 00:02:47.022
-workflow. Now, both parties agree.
+74
+00:02:43.154 --> 00:02:45.350
+and approved through the settlement workflow.
 
-00:02:47.022 --> 00:02:50.854
-Only then can the settlement proceed, subject to the system's validation.
+75
+00:02:45.524 --> 00:02:47.031
+Now, both parties agree.
 
-00:02:50.854 --> 00:02:53.293
+76
+00:02:47.204 --> 00:02:49.120
+Only then can the settlement proceed,
+
+77
+00:02:49.120 --> 00:02:50.848
+subject to the system's validation.
+
+78
+00:02:51.022 --> 00:02:53.237
 This is not simply an approval button.
 
-00:02:53.293 --> 00:02:56.429
+79
+00:02:53.411 --> 00:02:56.486
 It is an authorization boundary enforced by the system.
 
-00:02:56.429 --> 00:03:00.261
-Because financial transparency should not depend on which party has more
+80
+00:02:56.660 --> 00:02:58.841
+Because financial transparency should not
 
-00:03:00.261 --> 00:03:02.351
-power. Both parties deserve a voice.
+81
+00:02:58.841 --> 00:03:00.790
+depend on which party has more power.
 
-00:03:02.351 --> 00:03:03.745
+82
+00:03:00.963 --> 00:03:02.614
+Both parties deserve a voice.
+
+83
+00:03:02.788 --> 00:03:04.392
 Both parties must agree.
 
-00:03:03.745 --> 00:03:08.655
-Trust also requires evidence. Har Gram Hisab maintains a hash-chained transaction
+84
+00:03:05.060 --> 00:03:06.821
+Trust also requires evidence.
 
-00:03:08.655 --> 00:03:11.780
+85
+00:03:06.992 --> 00:03:09.569
+Har Gram Hisab maintains a hash-chained transaction
+
+86
+00:03:09.569 --> 00:03:12.018
 ledger designed to make record tampering detectable.
 
-00:03:11.780 --> 00:03:16.691
-The system provides receipt verification, allowing transaction records to be independently
+87
+00:03:12.189 --> 00:03:14.301
+The system provides receipt verification,
 
-00:03:16.691 --> 00:03:21.601
-checked. Phone-based interactions are protected through PIN authentication, hashed credentials and
+88
+00:03:14.301 --> 00:03:16.920
+allowing transaction records to be independently checked.
 
-00:03:21.601 --> 00:03:26.511
-failed-attempt lockout controls. Our AI assists with workflows, while sensitive decisions
+89
+00:03:17.091 --> 00:03:20.331
+Phone-based interactions are protected through PIN authentication,
 
-00:03:26.511 --> 00:03:28.743
-remain subject to human authorization.
+90
+00:03:20.331 --> 00:03:22.929
+hashed credentials and failed-attempt lockout controls.
 
-00:03:28.743 --> 00:03:33.654
-Behind this accessible experience is a tested application connecting business workflows,
+91
+00:03:23.100 --> 00:03:25.684
+Our AI assists with workflows, while sensitive
 
-00:03:33.654 --> 00:03:35.886
+92
+00:03:25.684 --> 00:03:28.026
+decisions remain subject to human authorization.
+
+93
+00:03:28.197 --> 00:03:30.562
+Behind this accessible experience is a tested
+
+94
+00:03:30.562 --> 00:03:32.661
+application connecting business workflows,
+
+95
+00:03:32.661 --> 00:03:35.403
 communication interfaces, authorization and accounting.
 
-00:03:35.886 --> 00:03:40.796
-Our verified baseline recorded 624 passing backend tests, 35 frontend tests
+96
+00:03:35.573 --> 00:03:39.792
+Our verified baseline recorded 628 passing backend tests,
 
-00:03:40.796 --> 00:03:45.260
-and 45 browser tests. A total of 704 passing tests.
+97
+00:03:39.792 --> 00:03:42.656
+51 frontend tests and 53 browser tests.
 
-00:03:45.260 --> 00:03:48.385
+98
+00:03:42.827 --> 00:03:45.562
+A total of 732 passing tests.
+
+99
+00:03:45.733 --> 00:03:47.352
 We are not only presenting an idea.
 
-00:03:48.385 --> 00:03:51.956
-We are presenting working functionality with documented evidence.
+100
+00:03:47.523 --> 00:03:49.367
+We are presenting working functionality
 
-00:03:51.956 --> 00:03:55.298
-Behind these innovations is a complete business management experience.
+101
+00:03:49.367 --> 00:03:50.620
+with documented evidence.
 
-00:03:55.298 --> 00:03:59.011
-Jewellers can manage job-work orders, gold movement, deadlines and settlements.
+102
+00:03:51.060 --> 00:03:52.999
+Behind these innovations is a complete
 
-00:03:59.011 --> 00:04:03.095
-Karigars can access their own records and participate in settlement decisions.
+103
+00:03:52.999 --> 00:03:54.507
+business management experience.
 
-00:04:03.095 --> 00:04:07.180
-The application brings these workflows together through a shared business system.
+104
+00:03:54.679 --> 00:03:56.850
+Jewellers can manage job-work orders,
 
-00:04:07.180 --> 00:04:11.264
+105
+00:03:56.850 --> 00:03:58.909
+gold movement, deadlines and settlements.
+
+106
+00:03:59.081 --> 00:04:01.133
+Karigars can access their own records
+
+107
+00:04:01.133 --> 00:04:03.064
+and participate in settlement decisions.
+
+108
+00:04:03.237 --> 00:04:05.123
+The application brings these workflows
+
+109
+00:04:05.123 --> 00:04:06.940
+together through a shared business system.
+
+110
+00:04:07.112 --> 00:04:09.936
 The dashboard is available for those who prefer it, while our
 
-00:04:11.264 --> 00:04:14.235
+111
+00:04:09.936 --> 00:04:13.315
 communication prototypes explore more accessible ways to interact.
 
-00:04:14.235 --> 00:04:17.948
-We are not replacing a notebook with another complicated notebook.
+112
+00:04:13.487 --> 00:04:15.133
+We are not replacing a notebook
 
-00:04:17.948 --> 00:04:22.032
-We are connecting people, records and decisions through one accountable workflow.
+113
+00:04:15.133 --> 00:04:16.786
+with another complicated notebook.
 
-00:04:22.032 --> 00:04:26.294
-The future of digital business should not belong only to people
+114
+00:04:16.958 --> 00:04:18.515
+We are connecting people, records
 
-00:04:26.294 --> 00:04:30.168
-who own smartphones, understand complicated applications or control the accounts.
+115
+00:04:18.515 --> 00:04:20.617
+and decisions through one accountable workflow.
 
-00:04:30.168 --> 00:04:34.430
-It should also belong to the artisan working quietly in a
+116
+00:04:21.060 --> 00:04:23.342
+The future of digital business should not belong
 
-00:04:34.430 --> 00:04:38.692
-small workshop. With Har Gram Hisab, we are building towards that
+117
+00:04:23.342 --> 00:04:25.762
+only to people who own smartphones, understand
 
-00:04:38.692 --> 00:04:41.791
-future. No mandatory new application for WhatsApp interaction.
+118
+00:04:25.762 --> 00:04:28.339
+complicated applications or control the accounts.
 
-00:04:41.791 --> 00:04:44.503
+119
+00:04:28.512 --> 00:04:30.267
+It should also belong to the artisan
+
+120
+00:04:30.267 --> 00:04:32.078
+working quietly in a small workshop.
+
+121
+00:04:32.251 --> 00:04:35.135
+With Har Gram Hisab, we are building towards that future.
+
+122
+00:04:35.308 --> 00:04:38.205
+No mandatory new application for WhatsApp interaction.
+
+123
+00:04:38.378 --> 00:04:41.556
 No smartphone requirement for ordinary voice-call access.
 
-00:04:44.503 --> 00:04:46.827
-No unilateral settlement. One shared record.
+124
+00:04:41.730 --> 00:04:43.247
+No unilateral settlement.
 
-00:04:46.827 --> 00:04:49.927
-Two accountable parties. Agentic intelligence with human authority.
+125
+00:04:43.420 --> 00:04:44.427
+One shared record.
 
-00:04:49.927 --> 00:04:54.189
-Because when gold changes hands, trust should not disappear with it.
+126
+00:04:44.600 --> 00:04:45.950
+Two accountable parties.
 
-00:04:54.189 --> 00:04:56.126
-Har Gram Hisab. Digitizing gold.
+127
+00:04:46.123 --> 00:04:48.226
+Agentic intelligence with human authority.
 
-00:04:56.126 --> 00:05:00.000
-Preserving trust. Experience it yourself through our interactive guided tour.
+128
+00:04:48.399 --> 00:04:50.150
+Because when gold changes hands,
+
+129
+00:04:50.150 --> 00:04:51.656
+trust should not disappear with it.
+
+130
+00:04:51.829 --> 00:04:52.956
+Har Gram Hisab.
+
+131
+00:04:53.129 --> 00:04:54.343
+Digitizing gold.
+
+132
+00:04:54.516 --> 00:04:55.693
+Preserving trust.
+
+133
+00:04:55.866 --> 00:04:58.942
+Experience it yourself through our interactive guided tour.

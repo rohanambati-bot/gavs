@@ -6,7 +6,7 @@ and safety controls, not a live messaging launch.
 ## Public submission entry
 
 Share the **`/welcome`** URL on the dedicated offline demo instance. Judges can
-watch the 1:10 overview or 5:00 walkthrough, inspect evidence at **`/why`**, or
+watch the 1:15 overview or 5:00 walkthrough, inspect evidence at **`/why`**, or
 choose **Start guided experience** to open a fresh practice shop without credentials.
 The new films have English narration and captions. Existing regional introductions
 are available in Hindi, Kannada and Telugu.
@@ -18,33 +18,22 @@ exercise creates a clearly labelled second practice job. The necklace remains th
 reference job for the deadline, settlement and receipt checks.
 
 The latest 15 December acceptance run passed **628 backend, 51 frontend unit and 53
-browser tests (732 total)**. The earlier run on d7b9b09 passed 726. The original
-walkthrough records an older 704-test run. The latest suite includes both a 375 px
+browser tests (732 total)**. The earlier run on d7b9b09 passed 726. The documentary walkthrough cites the 732-test run. The latest suite includes both a 375 px
 and a 1280 px start-to-finish journey with fresh-shop restart, independent exploration,
 and an India-local receipt date regression. It covered anonymous entry and refresh, isolated
 tenants, inbound and follow-up Telugu recall, backend payment refusal, and
-playback of both films from the welcome page. The films cite the 704-test baseline
-that was verified before recording. Media source and playback evidence are under
+playback of both films from the welcome page. Media source and playback evidence are under
 `video/product/` and `web/public/jury-media/`.
 
 ## Open the walkthrough
 
-1. Sign in using the demo credentials shown by the application.
-2. Choose **Try jury demo** on the home screen, or **Jury walkthrough** in navigation.
-3. Select **Start a fresh demonstration**. This switches this browser to a new
-   synthetic shop. It does not wipe or reseed any existing shop.
-4. Open **browser phone** and **karigar's receipt** in separate tabs. The displayed
-   PIN is a practice credential, not a real worker's PIN.
-5. Confirm the receipt; demonstrate the keypad menu and simulated WhatsApp.
-6. Ring the browser phone, request two more days, confirm the read-back, then
-   approve the pending request on the owner side. The guide requires this before
-   enabling the final reference return.
-7. Enter the reference return; propose a labour adjustment. On the karigar's
-   receipt choose **Disagree**, give a reason, and send it. Settlement is blocked.
-8. Propose that the shop absorbs the difference. The worker must approve this
-   fresh proposal. The earlier objection remains in history.
-9. Verify the ledger and open the job's own receipt code. A new rehearsal creates
-   another synthetic tenant; it never invokes the legacy global reset.
+1. Open the welcome screen, choose a language and select **Start guided experience**. It creates a new synthetic shop without a login.
+2. Confirm the receipt in simulated WhatsApp. Use the keypad, select Telugu, enter the practice PIN, hear the job and dial again to check language recall.
+3. Type the example job, review its terms and issue the practice draft. Return to the necklace for the rest of the walkthrough.
+4. Ring the browser phone. Request two more days, confirm the read-back and approve the pending request as owner before the final return.
+5. Record the return. Propose a labour adjustment and choose **Disagree** as the karigar. Give a reason, then **Test payment block**.
+6. Have the shop absorb the difference. Approve the new proposal as the karigar. The earlier objection stays in history.
+7. Verify the ledger and receipt, compare both views and inspect technical evidence. **Restart guide** opens a fresh shop.
 
 The original dashboard remains available. Owner/karigar job pages now also show
 replacement terms with old/new values and approve/reject/cancel actions. Agreed

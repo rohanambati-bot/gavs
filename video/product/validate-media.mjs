@@ -3,106 +3,139 @@ import http from "node:http";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-const dir = path.resolve("web/public/jury-media");
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+const { values } = parseArgs({ options: { dir: { type: "string" } } });
+const dir = path.resolve(
+  values.dir ??
+    fileURLToPath(new URL("../../web/public/jury-media/", import.meta.url)),
+);
+const media = [
+  ["impact", 75, 50],
+  ["walkthrough", 300, 156],
+];
 const server = http.createServer((req, res) => {
-  const name = decodeURIComponent((req.url || "").split("?")[0]).slice(1);
-  if (!/^(impact|walkthrough)-en(-720p)?\.mp4$/.test(name)) {
+  if (req.url === "/") {
+    res
+      .writeHead(200, { "Content-Type": "text/html" })
+      .end("<style>body{margin:0;background:#111}video{width:100%}</style>");
+    return;
+  }
+  if (!/^\/(impact|walkthrough)-en((?:-720p)?\.mp4|\.vtt)$/.test(req.url)) {
     res.writeHead(404).end();
     return;
   }
-  const file = path.join(dir, name),
-    size = fs.statSync(file).size;
-  const range = req.headers.range;
-  if (range) {
-    const [a, b] = range.replace("bytes=", "").split("-");
-    const start = Number(a),
-      end = b ? Math.min(Number(b), size - 1) : size - 1;
-    res.writeHead(206, {
-      "Content-Range": `bytes ${start}-${end}/${size}`,
-      "Accept-Ranges": "bytes",
-      "Content-Length": end - start + 1,
-      "Content-Type": "video/mp4",
-    });
-    fs.createReadStream(file, { start, end }).pipe(res);
-  } else {
-    res.writeHead(200, {
-      "Content-Length": size,
-      "Content-Type": "video/mp4",
-      "Accept-Ranges": "bytes",
-    });
-    fs.createReadStream(file).pipe(res);
+  const file = path.join(dir, req.url.slice(1));
+  const size = fs.statSync(file, { throwIfNoEntry: false })?.size;
+  if (!size) {
+    res.writeHead(404).end();
+    return;
   }
+  const range = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
+  const start = range ? Number(range[1]) : 0;
+  const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+  if (start > end) {
+    res.writeHead(416, { "Content-Range": `bytes */${size}` }).end();
+    return;
+  }
+  if (range) res.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
+  res.writeHead(range ? 206 : 200, {
+    "Accept-Ranges": "bytes",
+    "Content-Length": end - start + 1,
+    "Content-Type": file.endsWith(".vtt") ? "text/vtt" : "video/mp4",
+  });
+  const stream = fs.createReadStream(file, { start, end });
+  res.on("close", () => stream.destroy());
+  stream.on("error", () => res.destroy()).pipe(res);
 });
-await new Promise((r) => server.listen(0, "127.0.0.1", r));
-const port = server.address().port;
-const browser = await chromium.launch({
-  headless: true,
-  executablePath: "/usr/bin/chromium",
-  args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"],
-});
-const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
-const evidence = [];
-const media = [
-  ["impact", "impact-en.mp4", 50],
-  ["walkthrough", "walkthrough-en.mp4", 156],
-];
-if (fs.existsSync(path.join(dir, "walkthrough-en-720p.mp4")))
-  media.push(["walkthrough-720p", "walkthrough-en-720p.mp4", 156]);
-for (const [film, file, seek] of media) {
-  if (process.argv.length > 2 && !process.argv.slice(2).includes(film))
-    continue;
-  await page.setContent(
-    `<style>body{margin:0;background:#111}video{width:1920px;height:1080px}</style><video id="v" controls preload="auto" src="http://127.0.0.1:${port}/${file}"></video>`,
+
+async function check(page, kind, target, seek, small) {
+  const suffix = small ? "-720p" : "";
+  const film = kind + suffix;
+  const base = kind + "-en" + suffix;
+  await page.setViewportSize(
+    small ? { width: 1280, height: 720 } : { width: 1920, height: 1080 },
   );
-  const metadata = await page.evaluate(async () => {
-    const v = document.querySelector("video");
-    if (v.error) throw new Error(v.error.message);
-    if (v.readyState < 1)
-      await new Promise((ok, no) => {
-        setTimeout(() => no(new Error("Metadata timed out")), 15000);
-        v.onloadedmetadata = ok;
-        v.onerror = () => no(new Error("Native video decoder failed"));
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.evaluate(
+    ({ base, kind, seek }) => {
+      document.body.innerHTML = `<video preload="auto" src="/${base}.mp4"><track kind="captions" src="/${kind}-en.vtt" srclang="en"></video>`;
+      const video = document.querySelector("video");
+      video.textTracks[0].mode = "hidden";
+      video.currentTime = seek;
+      video.muted = true;
+      video.play().catch((error) => {
+        document.body.dataset.failure = String(error);
       });
-    return { duration: v.duration, width: v.videoWidth, height: v.videoHeight };
-  });
-  await page.evaluate(async (t) => {
-    const v = document.querySelector("video");
-    v.currentTime = t;
-    await new Promise((r) => (v.onseeked = r));
-    v.volume = 0.03;
-    await v.play();
-  }, seek);
-  await page.waitForTimeout(1200);
-  const playback = await page.evaluate(() => {
-    const v = document.querySelector("video");
-    return {
-      currentTime: v.currentTime,
-      paused: v.paused,
-      readyState: v.readyState,
-      error: v.error?.message ?? null,
-      decodedVideoFrames: v.webkitDecodedFrameCount,
-      decodedAudioBytes: v.webkitAudioDecodedByteCount,
-    };
-  });
-  if (playback.paused || playback.error || playback.currentTime <= seek)
-    throw new Error("Playback did not advance: " + film);
+    },
+    { base, kind, seek },
+  );
+  await page.waitForFunction(
+    (seek) => {
+      const video = document.querySelector("video");
+      const failure = document.body.dataset.failure || video.error?.message;
+      if (failure) throw new Error(failure);
+      if (document.querySelector("track").readyState === 3)
+        throw new Error("Caption load failed");
+      return (
+        !video.paused &&
+        !video.seeking &&
+        video.currentTime > seek + 0.5 &&
+        video.webkitDecodedFrameCount > 0 &&
+        video.webkitAudioDecodedByteCount > 0 &&
+        video.textTracks[0].cues?.length > 0
+      );
+    },
+    seek,
+    { timeout: 20000 },
+  );
+  const result = await page.locator("video").evaluate((v) => ({
+    duration: v.duration,
+    width: v.videoWidth,
+    height: v.videoHeight,
+    currentTime: v.currentTime,
+    paused: v.paused,
+    readyState: v.readyState,
+    error: v.error?.message ?? null,
+    decodedVideoFrames: v.webkitDecodedFrameCount,
+    decodedAudioBytes: v.webkitAudioDecodedByteCount,
+    captions: v.textTracks[0].cues.length,
+  }));
+  if (
+    Math.abs(result.duration - target) > 0.1 ||
+    result.width !== (small ? 1280 : 1920) ||
+    result.height !== (small ? 720 : 1080) ||
+    result.error ||
+    result.paused
+  )
+    throw new Error(`Invalid playback for ${film}: ${JSON.stringify(result)}`);
   await page
     .locator("video")
-    .screenshot({
-      path: path.join(dir, file.replace(".mp4", "-playback.jpg")),
-    });
-  evidence.push({
-    film,
-    ...metadata,
-    ...playback,
-    checkedAt: new Date().toISOString(),
-  });
-  await page.evaluate(() => document.querySelector("video").pause());
+    .screenshot({ path: path.join(dir, base + "-playback.jpg") });
+  console.log(film, result);
+  return { film, ...result, checkedAt: new Date().toISOString() };
 }
-await fsp.writeFile(
-  path.join(dir, "playback-evidence.json"),
-  JSON.stringify(evidence, null, 2),
-);
-console.log(evidence);
-await browser.close();
-await new Promise((r) => server.close(r));
+
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+  args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"],
+});
+try {
+  await new Promise((resolve, reject) =>
+    server.once("error", reject).listen(0, "127.0.0.1", resolve),
+  );
+  const page = await browser.newPage();
+  const evidence = [];
+  for (const [kind, duration, seek] of media)
+    for (const small of [false, true])
+      evidence.push(await check(page, kind, duration, seek, small));
+  await fsp.writeFile(
+    path.join(dir, "playback-evidence.json"),
+    JSON.stringify(evidence, null, 2) + "\n",
+  );
+} finally {
+  await browser.close();
+  server.close();
+}
