@@ -11,8 +11,9 @@ if [[ $# -gt 1 || ! "$port" =~ ^[0-9]{1,5}$ ]] || ((10#$port < 1 || 10#$port > 6
   exit 2
 fi
 port="$((10#$port))"
-preview_dir="$backend_dir/data/jury-preview"
+preview_dir="${JURY_PREVIEW_DIR:-$backend_dir/data/jury-preview}"
 mkdir -p "$preview_dir/uploads" "$preview_dir/backups"
+preview_dir="$(cd -- "$preview_dir" && pwd -P)"
 
 # Stable preview-only keys preserve links and keypad PINs across local restarts.
 # The existing installation's secrets and PIN pepper are never read or changed.
@@ -37,4 +38,4 @@ export PUBLIC_API_URL="http://localhost:$port"
 export CORS_ORIGINS="$PUBLIC_WEB_URL,http://localhost:3000,http://127.0.0.1:3000"
 export SESSION_COOKIE_SECURE=false
 cd "$backend_dir"
-exec uv run python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port "$port"
+exec uv run --offline --no-sync python -m uvicorn app.jury_preview:create_app --factory --host 127.0.0.1 --port "$port"

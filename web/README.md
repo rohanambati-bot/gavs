@@ -2,11 +2,13 @@
 
 Next.js 16 (App Router, Tailwind v4). The jeweller's screens live in `app/(owner)`; the karigar's
 pages (no login) in `app/p`, `app/k`, `app/r`, `app/phone` and `app/check`. All `/api/*` requests
-are proxied to the FastAPI backend (`API_URL`, read at build time).
+are proxied to the FastAPI backend (`API_URL`, read when Next.js starts in development
+and when the production app is built). Use `../scripts/run_local_demo.sh` to start both
+local demo services together after installing their dependencies.
 
 ```bash
 npm install
-npm run dev          # http://localhost:3000 (backend on :8000)
+npm run dev          # web only, expects a separate backend on :8000
 npm test             # unit + component tests (Vitest)
 npm run test:e2e     # production build + Playwright against a fresh backend on :8100
 npm run lint && npm run typecheck

@@ -55,23 +55,41 @@ requires a fresh read-back and decision.
 
 ## Safe local launch
 
-The existing running servers were not restarted or killed. The already-running
-backend will retain its old routes until restarted with the new code.
+From the repository root, install the dependencies once and start both services.
 
 ```bash
-# From repository root, after an authorized stop of the old port-8000 process:
-backend/scripts/run_jury_preview.sh
-# Separate terminal; normal app port remains 3000:
-cd web
-npm run dev
+(cd backend && uv sync --frozen)
+(cd web && npm ci)
+./scripts/run_local_demo.sh
 ```
 
-The backend helper uses `backend/data/jury-preview/` for its own SQLite database,
-uploads, backups and preview-only keys. It overrides the stale provider selection
-without editing `.env`, blanks external credentials and forces simulator messaging,
-browser calls, scripted fallback and disabled schedulers. It accepts an optional
-port for a separate review instance; the normal application defaults are unchanged.
-It binds loopback and is not a public production deployment script.
+After the readiness message, open <http://localhost:3000/welcome>. The launcher
+checks the API on `127.0.0.1:8000` and through the website on port `3000`. Ctrl+C
+stops the two services it started. If either port is occupied, the launcher exits
+with the occupied address. To choose other free ports, pass the web port first and
+the API port second, for example `./scripts/run_local_demo.sh 3200 8200`.
+
+The launcher stores SQLite data, uploads, backups and simulator keys under
+`backend/data/local-demo/`. It uses simulator messaging, browser calls and a
+scripted fallback, with external credentials and schedulers disabled. The backend
+factory skips `backend/.env`. Both services bind to loopback.
+
+If an existing web dev process on port `3000` already targets `127.0.0.1:8000`, use
+`JURY_PREVIEW_DIR="$PWD/backend/data/local-demo" backend/scripts/run_jury_preview.sh`
+to bring up the matching API on a free port `8000`. Check the full path by running
+`curl -fsS http://localhost:3000/api/health`.
+
+When Today, jury entry and live updates all fail together, check `/api/health`
+through the website and directly on the configured API port. A Next.js proxy error
+such as `connect ECONNREFUSED 127.0.0.1:8000` means the web server cannot reach a
+listener at that address.
+
+The localhost incident on 15 December returned HTTP 500 for `GET /api/health`,
+`GET /api/today`, `POST /api/demo/jury/enter` and `GET /api/stream` through port
+`3000`. The Next.js log showed `ECONNREFUSED 127.0.0.1:8000`, and port `8000`
+had no listener. The preview on `3100` returned 200 for health through its API on
+`8100`. An isolated launcher run on `3317/8317` returned 201 for jury entry, 200
+for authenticated Today and a live stream that sent `event: hello`.
 
 ## Live integration blockers — checked without sending anything
 
@@ -118,3 +136,9 @@ also blocked if the provider is later changed.
 - No existing test was removed. Earlier new-test timing failure was corrected by
   waiting for the settlement response before inspecting its state; the full rerun passes.
 - No live provider validation, external messages/calls or public deployment is claimed.
+
+### Production preview and recovery
+
+A separate development-server failure produced a Turbopack internal error about a garbage-collected task. In that case the API proxy still responded, but the welcome page itself returned HTTP 500. The local launcher builds into `web/.next-local-demo` and starts the compiled site on loopback. It checks the welcome document as well as both health endpoints. The browser regression suite has a separate build directory and simulator database.
+
+Use **Explore the demo shop** for an independent workspace. **Restart guide** provisions a fresh practice shop. Existing records stay in their original workspaces. The phone simulation remembers Telugu after PIN verification. The browser can show the text of each prompt if speech is unavailable.

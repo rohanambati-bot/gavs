@@ -48,23 +48,20 @@ For each feature, see the [feature manual](docs/FEATURES.md) and the [release au
 Needs Python 3.12 with [uv](https://docs.astral.sh/uv/) and Node 20+.
 
 ```bash
-cd backend
-uv sync
-./scripts/run_jury_preview.sh
+(cd backend && uv sync --frozen)
+(cd web && npm ci)
+./scripts/run_local_demo.sh
 ```
 
-```bash
-cd web && npm install && npm run dev
-```
+Open <http://localhost:3000/welcome> when the launcher reports that the demo is ready.
+It starts the API on `127.0.0.1:8000` and checks it through the website on port `3000`.
+Keep the terminal open during the demo. Press Ctrl+C to stop both servers.
 
-Open <http://localhost:3000>. The first start seeds the simulated shops. The AI runs on **Lyzr Agent Studio** when
-`LYZR_API_KEY` is set (one-time `uv run python -m app.cli lyzr-setup`). Everything works with **no API keys**:
-speech falls back to the browser's own voice, extraction to a rule-based Hinglish parser, the call agent to a fixed
-script, and WhatsApp to the simulator. Keys go in `backend/.env` only (see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)).
+The first start seeds the simulator database under `backend/data/local-demo/`. The
+demo uses browser speech, rule-based extraction, scripted calls and simulated WhatsApp.
+For provider-backed speech or messages, use a separate integration environment.
+[Integration setup](docs/INTEGRATIONS.md)
 
-The safe preview helper above intentionally uses its own database and keys, disables
-external providers, and never edits `.env` or stops a running server. Configure a
-separate integration environment before testing provider-backed speech or messages.
 New owner requests to replace agreed weights, wastage, labour, top-ups, returns or
 deadlines remain pending until the karigar accepts; either party can reject the
 proposal. Already settled/paid accounting terms cannot be rewritten.

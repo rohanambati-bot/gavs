@@ -19,6 +19,7 @@ from typing import Any
 from sqlalchemy import and_, insert, select, text
 
 from app.context import AppContext
+from app.core.clock import parse_iso
 from app.core.security import new_id
 from app.db import anchors, events, karigars, messages, shops, write_begin
 from app.domain.ledger import compute_hash, event_body
@@ -128,8 +129,9 @@ def check_receipt_code(ctx: AppContext, code: str) -> dict[str, Any]:
         for r in rows:
             r = dict(r)
             intact = compute_hash(r["prev_hash"], event_body(r)) == r["hash"]
+            local_date = parse_iso(r["created_at"]).astimezone(ctx.clock.tz).date().isoformat()
             matches.append({"shop": r["shop_name"], "seq": r["seq"], "type": r["type"],
-                            "date": r["created_at"][:10], "intact": intact})
+                            "date": local_date, "intact": intact})
         # A code that was sent but no longer matches any entry means the entry was rewritten.
         present = {(row["shop_id"], row["seq"]) for row in rows}
         rewritten = {(s.shop_id, s.event_seq) for s in sent if (s.shop_id, s.event_seq) not in present}

@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from sqlalchemy import select, text, update
 
 from app.db import jobs, messages
@@ -171,6 +173,17 @@ def test_receipt_code_check(seeded, shop_id, ramesh):
     assert ledger.check_receipt_code(ctx, "nonsense")["valid_format"] is False
     missing = ledger.check_receipt_code(ctx, "0000-0000")
     assert missing["valid_format"] and missing["matches"] == [] and missing["sent_but_missing"] == 0
+
+
+def test_public_receipt_date_uses_local_day_after_midnight(seeded, shop_id, ramesh, monkeypatch):
+    created_at = datetime(2026, 12, 14, 20, 11, tzinfo=UTC)  # 15 December at 01:41 IST
+    monkeypatch.setattr(seeded.clock, "now", lambda: created_at)
+    out = issue_demo_job(seeded, shop_id, ramesh)
+
+    match, = ledger.check_receipt_code(seeded, receipt_code(out.event["hash"]))["matches"]
+
+    assert match["date"] == "2026-12-15"
+    assert match["intact"]
 
 
 def test_public_receipt_witness_requires_a_sent_message_and_the_same_entry(seeded, shop_id, ramesh):

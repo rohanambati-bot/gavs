@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   // Phones on the same Wi-Fi (the judge scanning the QR, the team phone) reach the dev server by IP.
-  allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "172.*.*.*", "*.ngrok-free.app", "*.trycloudflare.com"],
+  allowedDevOrigins: ["127.0.0.1", "192.168.*.*", "10.*.*.*", "172.*.*.*", "*.ngrok-free.app", "*.trycloudflare.com"],
   turbopack: {
     rules: {
       "*.css": {
