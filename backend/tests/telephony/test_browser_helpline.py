@@ -63,6 +63,35 @@ def test_caption_says_when_there_is_no_audio_so_the_page_speaks_it(phone):
     assert f["event"] == "caption" and f["audio"] is False and f["text"]  # no Sarvam key in tests
 
 
+def test_telugu_selected_on_an_incoming_call_is_recalled_for_an_outgoing_call(phone, app_ctx, demo_job, ramesh):
+    from app.agent.calls import place_call
+    from app.db import write_begin
+    from app.helpline.ports import Verified
+    from app.helpline.service import make_outbound_session
+    from app.services.directory import set_call_consent
+
+    client, token = phone
+    with client.websocket_connect(f"/api/telephony/browser/helpline?token={token}") as ws:
+        ws.send_json(START)
+        assert "lang_option" in captions(ws, "lang_option")
+        for digit in "31" + PIN + "#":
+            ws.send_json(dtmf(digit))
+        assert captions(ws, "menu")[-1] == "menu"
+
+    with write_begin(app_ctx.engine) as connection:
+        set_call_consent(connection, app_ctx.clock, ramesh, True)
+    call = place_call(app_ctx, job_id=demo_job["id"], purpose="manual", enforce_hours=False)
+    assert call["transport"] == "browser"
+    outgoing = make_outbound_session(app_ctx, call["call_id"], now=app_ctx.clock.now)
+    prompts = outgoing.on_start()
+    assert outgoing.lang == "te"
+    assert [prompt.key for prompt in prompts] == ["lang_greet", "lang_hint", "confirm_identity"]
+    assert outgoing.on_digit("1")[-1].key == "enter_pin"
+    for digit in PIN:
+        assert not any(isinstance(event, Verified) for event in outgoing.on_digit(digit))
+    assert any(isinstance(event, Verified) for event in outgoing.on_digit("#"))
+
+
 def test_a_bad_token_is_refused(client):
     with pytest.raises(WebSocketDisconnect) as e, client.websocket_connect(
             "/api/telephony/browser/helpline?token=nope") as ws:

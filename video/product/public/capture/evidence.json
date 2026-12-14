@@ -1,0 +1,140 @@
+[
+  {
+    "name": "01-guide",
+    "description": "Fresh isolated synthetic jury shop; no external provider",
+    "url": "http://localhost:3100/jury",
+    "capturedAt": "2026-12-14T19:21:36.555Z"
+  },
+  {
+    "name": "02-whatsapp",
+    "description": "Actual browser WhatsApp simulator and job receipt message",
+    "url": "http://localhost:3100/phone/[redacted-practice-token]",
+    "capturedAt": "2026-12-14T19:21:37.577Z"
+  },
+  {
+    "name": "03-language-menu",
+    "description": "First call offers all four languages",
+    "url": "http://localhost:3100/phone/[redacted-practice-token]",
+    "capturedAt": "2026-12-14T19:21:41.207Z"
+  },
+  {
+    "name": "04-telugu-pin",
+    "description": "Telugu chosen and PIN authenticated on real helpline",
+    "url": "http://localhost:3100/phone/[redacted-practice-token]",
+    "capturedAt": "2026-12-14T19:21:44.026Z"
+  },
+  {
+    "name": "05-return-telugu",
+    "description": "Later call retains Telugu without repeating first language menu",
+    "url": "http://localhost:3100/phone/[redacted-practice-token]",
+    "capturedAt": "2026-12-14T19:21:45.127Z"
+  },
+  {
+    "name": "06-return-pin",
+    "description": "Returning call requires and accepts the saved PIN",
+    "url": "http://localhost:3100/phone/[redacted-practice-token]",
+    "capturedAt": "2026-12-14T19:21:47.660Z"
+  },
+  {
+    "name": "07-switch-language",
+    "description": "Language remains changeable with menu key 8",
+    "url": "http://localhost:3100/phone/[redacted-practice-token]",
+    "capturedAt": "2026-12-14T19:21:48.861Z"
+  },
+  {
+    "name": "08-receipt",
+    "description": "Actual worker receipt before confirmation",
+    "url": "http://localhost:3100/p/[redacted-practice-token]",
+    "capturedAt": "2026-12-14T19:21:50.988Z"
+  },
+  {
+    "name": "09-confirmed",
+    "description": "Worker confirmed the issued job",
+    "url": "http://localhost:3100/p/[redacted-practice-token]",
+    "capturedAt": "2026-12-14T19:21:52.007Z"
+  },
+  {
+    "name": "10-ai-call",
+    "description": "Authenticated browser AI conversation with scripted offline brain",
+    "url": "http://localhost:3100/phone/[redacted-practice-token]",
+    "capturedAt": "2026-12-14T19:21:55.105Z"
+  },
+  {
+    "name": "11-date-readback",
+    "description": "Worker asks for two more days; assistant reads it back",
+    "url": "http://localhost:3100/phone/[redacted-practice-token]",
+    "capturedAt": "2026-12-14T19:21:56.091Z"
+  },
+  {
+    "name": "12-date-pending",
+    "description": "Date proposal pending; owner approval is required before final return",
+    "url": "http://localhost:3100/jury",
+    "capturedAt": "2026-12-14T19:21:57.571Z"
+  },
+  {
+    "name": "13-date-approved",
+    "description": "Owner approved date before the final return",
+    "url": "http://localhost:3100/jury",
+    "capturedAt": "2026-12-14T19:21:58.587Z"
+  },
+  {
+    "name": "14-loss",
+    "description": "Real 62.400g issue and 52.310g piece + 2.940g scrap + 0.538g dust calculation",
+    "url": "http://localhost:3100/jury",
+    "capturedAt": "2026-12-14T19:21:59.622Z"
+  },
+  {
+    "name": "15-proposal",
+    "description": "Worker sees the actual labour adjustment proposal",
+    "url": "http://localhost:3100/p/[redacted-practice-token]",
+    "capturedAt": "2026-12-14T19:22:00.721Z"
+  },
+  {
+    "name": "16-objection",
+    "description": "Worker enters an objection in the real dispute dialog",
+    "url": "http://localhost:3100/p/[redacted-practice-token]",
+    "capturedAt": "2026-12-14T19:22:01.819Z"
+  },
+  {
+    "name": "17-blocked",
+    "description": "Disputed adjustment is blocked; original payment terms remain",
+    "url": "http://localhost:3100/jury",
+    "capturedAt": "2026-12-14T19:22:03.059Z"
+  },
+  {
+    "name": "18-revised",
+    "description": "Fresh replacement proposal requires worker approval",
+    "url": "http://localhost:3100/p/[redacted-practice-token]",
+    "capturedAt": "2026-12-14T19:22:04.137Z"
+  },
+  {
+    "name": "19-both-approved",
+    "description": "Both sides approved; disputed proposal retained in history",
+    "url": "http://localhost:3100/jury",
+    "capturedAt": "2026-12-14T19:22:05.356Z"
+  },
+  {
+    "name": "20-verified",
+    "description": "Actual successful shop hash-chain verification",
+    "url": "http://localhost:3100/jury",
+    "capturedAt": "2026-12-14T19:22:06.386Z"
+  },
+  {
+    "name": "21-receipt-check",
+    "description": "Actual job receipt code check",
+    "url": "http://localhost:3100/check?code=AFAD-4A75",
+    "capturedAt": "2026-12-14T19:22:07.383Z"
+  },
+  {
+    "name": "22-job-final",
+    "description": "Final job record with settlement and audit history",
+    "url": "http://localhost:3100/jobs/job_ca6478bdfd6f",
+    "capturedAt": "2026-12-14T19:22:08.388Z"
+  },
+  {
+    "name": "23-history",
+    "description": "Preserved event timeline",
+    "url": "http://localhost:3100/jobs/job_ca6478bdfd6f",
+    "capturedAt": "2026-12-14T19:22:09.351Z"
+  }
+]

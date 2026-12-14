@@ -6,10 +6,10 @@ import secrets
 from datetime import timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 
-from app.api.deps import ApiError, get_ctx, limit, require_demo, set_session, shop_admin
+from app.api.deps import ApiError, check_origin, get_ctx, limit, require_demo, set_session, shop_admin
 from app.context import AppContext
 from app.core.security import new_id
 from app.db import write_begin
@@ -27,6 +27,22 @@ class JuryStartIn(BaseModel):
 @router.post("/start", status_code=201, dependencies=[Depends(limit("jury_start", 10))])
 def start(response: Response, body: JuryStartIn | None = None, _shop_id: str = Depends(shop_admin),
           ctx: AppContext = Depends(get_ctx)):
+    return _start_workspace(response, body, ctx)
+
+
+@router.post("/enter", status_code=201, dependencies=[Depends(limit("jury_start", 10))])
+def enter(request: Request, response: Response, body: JuryStartIn, ctx: AppContext = Depends(get_ctx)):
+    """Issue a session for a new synthetic shop without accessing the seed shop."""
+    check_origin(request, ctx)
+    if ctx.settings.scheduler_enabled or ctx.settings.demo_nightly_reset:
+        raise ApiError(409, "jury_requires_isolation", "Jury practice requires paused schedulers")
+    if (ctx.settings.sarvam_enabled or ctx.settings.gemini_enabled
+            or ctx.settings.gemini_api_key_secondary or ctx.settings.lyzr_api_key):
+        raise ApiError(409, "jury_requires_offline", "Jury practice requires offline preview settings")
+    return _start_workspace(response, body, ctx)
+
+
+def _start_workspace(response: Response, body: JuryStartIn | None, ctx: AppContext):
     """Create a fresh synthetic workspace and switch only this browser's owner session.
 
     Provider checks happen before any writes. A repeat creates a separate shop;

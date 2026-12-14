@@ -3,6 +3,7 @@
 import { CheckCircle2, MessageCircle, Phone, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
+import { JuryStory, type JuryPractice } from "@/components/owner/jury-story";
 import { DateChangeCard } from "@/components/owner/date-change";
 import { LossCard } from "@/components/parchi/loss-card";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -12,7 +13,7 @@ import { useMe } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import type { JobDetail } from "@/lib/types";
 
-type Practice = { shop_id: string; job_id: string; phone_url: string; parchi_url: string; portal_url: string; pin_hint: string };
+type Practice = JuryPractice;
 const KEY = "hgh-jury-session";
 const local = (url: string) => url.replace(/^https?:\/\/[^/]+/, "");
 
@@ -87,40 +88,41 @@ export function JuryScreen() {
       </header>
       {problem && <p role="alert" className="rounded-xl bg-bad-soft p-3 text-sm text-bad">{problem}</p>}
       {sameShop && practice && job && <>
+        <JuryStory key={practice.job_id} practice={practice} job={job} me={me} verified={verified} />
         <div className="sticky top-14 z-20 flex flex-wrap gap-2 rounded-xl border border-line bg-paper/95 p-3 backdrop-blur md:top-2">
           <ButtonLink href={local(practice.phone_url)} target="_blank" variant="secondary" size="sm" icon={<Phone className="size-4" />}>{t("jury.open_phone")} ↗</ButtonLink>
           <ButtonLink href={local(practice.parchi_url)} target="_blank" variant="secondary" size="sm" icon={<MessageCircle className="size-4" />}>{t("jury.open_worker")} ↗</ButtonLink>
           <span className="self-center text-xs text-muted">{t("jury.pin", { pin: practice.pin_hint })}</span>
         </div>
         <ol className="divide-y divide-line">
-          <JuryStep title={t("jury.confirm_title")} done={confirmed}>
+          <JuryStep anchor="confirm" title={t("jury.confirm_title")} done={confirmed}>
             <p>{t("jury.confirm_text")}</p>
           </JuryStep>
-          <JuryStep title={t("jury.date_title")} done={dateAgreed}>
+          <JuryStep anchor="date" title={t("jury.date_title")} done={dateAgreed}>
             <p>{t("jury.date_text")}</p>
             <Button size="sm" variant="secondary" disabled={busy !== null || !confirmed || closed}
               loading={busy === "call"} onClick={() => perform("call", `/api/jobs/${job.id}/calls`, { purpose: "manual" })}>{t("jury.ring")}</Button>
             {pending && <DateChangeCard jobId={job.id} jobNo={job.job_no} karigar={job.karigar.name} proposal={pending} />}
           </JuryStep>
-          <JuryStep title={t("jury.return_title")} done={closed}>
+          <JuryStep anchor="return" title={t("jury.return_title")} done={closed}>
             <p>{t("jury.return_text")}</p>
             {!closed && <Button size="sm" variant="secondary" disabled={busy !== null || !confirmed || !dateAgreed || Boolean(pending)} loading={busy === "return"}
               onClick={() => perform("return", `/api/jobs/${job.id}/returns`, { piece_g: "52.310", scrap_g: "2.940", dust_g: "0.538", final: true })}>{t("jury.reference_return")}</Button>}
             {job.state.loss && <LossCard loss={job.state.loss} lang={lang} showNote={false} />}
           </JuryStep>
-          <JuryStep title={t("jury.settle_title")} done={Boolean(proposal?.dispute || state?.settlement_history?.some((p) => p.dispute))}>
+          <JuryStep anchor="settle" title={t("jury.settle_title")} done={Boolean(proposal?.dispute || state?.settlement_history?.some((p) => p.dispute))}>
             <p>{t("jury.settle_text")}</p>
             {!proposal && <Button size="sm" disabled={!state?.loss || busy !== null} loading={busy === "proposal"}
               onClick={() => perform("proposal", `/api/jobs/${job.id}/settlement`, { option: "adjust_pay" })}>{t("jury.propose")}</Button>}
             {proposal?.dispute && <p role="status" className="rounded-xl bg-bad-soft p-3 font-semibold text-bad">{t("jury.blocked")}<span className="mt-1 block font-normal">“{proposal.dispute.text}”</span></p>}
           </JuryStep>
-          <JuryStep title={t("jury.revise_title")} done={agreed}>
+          <JuryStep anchor="revise" title={t("jury.revise_title")} done={agreed}>
             <p>{t("jury.revise_text")}</p>
             {proposal?.dispute && <Button size="sm" disabled={busy !== null} loading={busy === "revise"}
               onClick={() => perform("revise", `/api/jobs/${job.id}/settlement`, { option: "absorb" })}>{t("jury.revise")}</Button>}
             {agreed && <p role="status" className="font-semibold text-ok">{t("jury.done")}</p>}
           </JuryStep>
-          <JuryStep title={t("jury.verify_title")} done={verified}>
+          <JuryStep anchor="verify" title={t("jury.verify_title")} done={verified}>
             <p>{t("jury.verify_text")}</p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" disabled={busy !== null || !agreed} loading={busy === "verify"} icon={<ShieldCheck className="size-4" />}
@@ -142,6 +144,7 @@ export function JuryScreen() {
   );
 }
 
-function JuryStep({ title, done, children }: { title: string; done: boolean; children: React.ReactNode }) {
-  return <li className="space-y-3 py-5 first:pt-0"><h2 className="flex items-center gap-2 font-display text-xl font-semibold">{done && <CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden />}{title}</h2><div className="space-y-3 text-sm leading-relaxed text-ink-soft">{children}</div></li>;
+function JuryStep({ anchor, title, done, children }: { anchor: string; title: string; done: boolean; children: React.ReactNode }) {
+  const { t } = useT();
+  return <li data-jury-anchor={anchor} className="scroll-mt-24 space-y-3 rounded-xl py-5 first:pt-0"><h2 className="flex items-center gap-2 font-display text-xl font-semibold">{done && <CheckCircle2 className="size-5 shrink-0 text-ok" aria-hidden />}{title}</h2><div className="space-y-3 text-sm leading-relaxed text-ink-soft">{children}</div><a href="#jury-guided-story" className="inline-block pt-2 text-xs font-semibold text-bahi underline underline-offset-2">{t("jury.return")}</a></li>;
 }

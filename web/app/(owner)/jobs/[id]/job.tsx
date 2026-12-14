@@ -79,7 +79,7 @@ export function JobScreen() {
   }
 
   return (
-    <div className="space-y-6">
+    <div data-jury="owner-record" className="space-y-6">
       <div className="no-print">
         <Link href="/jobs" className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-ink">
           <ArrowLeft className="size-4" aria-hidden /> {t("nav.jobs")}

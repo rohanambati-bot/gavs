@@ -92,7 +92,7 @@ export function WaThread({ token, messages, onSent, shopName, language, uiLangua
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#efe7da]">
+    <div data-jury="chat" className="flex h-full min-h-0 flex-col bg-[#efe7da]">
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-4 [background-image:radial-gradient(rgb(33_25_21/0.05)_1px,transparent_1px)] [background-size:14px_14px]" lang={language}>
         <p className="mx-auto w-fit rounded-lg bg-white/80 px-3 py-1 text-center text-[11px] font-semibold text-muted">
           {word("wa.simulated")} · {shopName}

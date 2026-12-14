@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, createContext, useContext, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { toast } from "@/components/ui/toast";
+import { WhyDifferentLink } from "@/components/public/public-shell";
 import { fetcher } from "@/lib/api";
 import { LANG_NAMES, LANGS, type Lang } from "@/lib/format";
 import { type Key, readStored, useT, writeStored } from "@/lib/i18n";
@@ -15,7 +16,7 @@ import type { JobCard } from "@/lib/types";
 const TOUR_READY = true;
 const SEEN = "hgh-welcome-seen";
 const PENDING = "hgh-tour-pending";
-const NOT_FOR_WELCOME = ["/p/", "/k/", "/r/", "/phone/", "/check"]; // the karigar's own pages: no welcome there
+const NOT_FOR_WELCOME = ["/p/", "/k/", "/r/", "/phone/", "/check", "/welcome", "/why"]; // the karigar's own pages: no welcome there
 
 type StepId = "new" | "parchi" | "helpline" | "return" | "pay" | "verify";
 type Step = { id: StepId; target: string; href: (jobId?: string) => string; jobIn?: string[] };
@@ -55,6 +56,7 @@ function HelpLayer({ welcome, setWelcome }: { welcome: boolean; setWelcome: (v: 
   const pathname = usePathname();
   const [tour, setTour] = useState(false);
   const loggedOut = pathname === "/login";
+  const excluded = NOT_FOR_WELCOME.some((p) => pathname.startsWith(p));
   const { data: health } = useSWR<{ demo: boolean }>("/api/health", fetcher);
   const demo = health?.demo === true;
 
@@ -87,13 +89,13 @@ function HelpLayer({ welcome, setWelcome }: { welcome: boolean; setWelcome: (v: 
 
   return (
     <>
-      {welcome && <Welcome onClose={closeWelcome} onTour={demo ? startTour : undefined}
+      {welcome && !excluded && <Welcome onClose={closeWelcome} onTour={demo ? startTour : undefined}
         onJury={demo ? () => {
           closeWelcome();
           writeStored(PENDING, "");
-          router.push(loggedOut ? "/login?next=/jury" : "/jury");
+          router.push(loggedOut ? "/welcome" : "/jury");
         } : undefined} showDemoHint={demo && loggedOut} />}
-      {demo && tour && <Tour onExit={() => setTour(false)} />}
+      {demo && tour && !excluded && <Tour onExit={() => setTour(false)} />}
     </>
   );
 }
@@ -199,7 +201,7 @@ function Welcome({ onClose, onTour, onJury, showDemoHint }: { onClose: () => voi
           {failed && <p role="status" className="absolute inset-x-3 bottom-3 rounded-xl bg-paper p-3 text-center text-sm">{t("welcome.no_video")}</p>}
         </div>
 
-        <div role="group" aria-label={t("welcome.play")} className="mt-2 grid grid-cols-2 gap-2">
+        <div role="group" aria-label={t("welcome.play")} className="mt-2 grid grid-cols-3 gap-2">
           {(["quick", "full"] as const).map((k) => {
             const off = k === "full" && !FULL_LANGS.includes(lang);
             return (
@@ -210,6 +212,7 @@ function Welcome({ onClose, onTour, onJury, showDemoHint }: { onClose: () => voi
               </button>
             );
           })}
+          <WhyDifferentLink className="!min-h-9 !rounded-lg !px-1 !text-xs [&>svg]:hidden" />
         </div>
 
         <div className="mt-3 grid gap-1">

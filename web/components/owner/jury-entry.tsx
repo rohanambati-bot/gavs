@@ -17,7 +17,7 @@ export function JuryEntry({ compact = false, loggedOut = false }: { compact?: bo
         ))}
       </ul>
       {!compact && <p className="mt-2 text-sm text-muted">{t("jury.ledger")} · {t("jury.ai")}</p>}
-      <Link href={loggedOut ? "/login?next=/jury" : "/jury"}
+      <Link href={loggedOut ? "/welcome" : "/jury"}
         className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-bahi px-4 py-2 text-sm font-semibold text-white hover:bg-bahi-deep">
         {t("jury.open")}<ArrowRight className="size-4" aria-hidden />
       </Link>

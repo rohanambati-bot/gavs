@@ -214,7 +214,7 @@ export function KeypadCall({ token, caller, onEnded, call, onAi, uiLanguage }: {
         {state !== "calling" ? (
           <div className="flex flex-col gap-3">
             {!call && (
-              <button type="button" onClick={dial}
+              <button data-jury="dial-keypad" type="button" onClick={dial}
                 className="h-12 rounded-full bg-[#2f9e5b] font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e9c46a]">
                 {t(state === "ended" ? "phone.dial_again" : "phone.dial")}
               </button>

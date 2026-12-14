@@ -72,6 +72,28 @@ def test_jury_start_requires_owner_login(anon):
     assert anon.post("/api/demo/jury/start").status_code == 401
 
 
+def test_public_jury_entry_needs_no_credentials_and_cannot_reach_seed_data(anon, demo_job):
+    assert anon.get("/api/auth/me").status_code == 401
+    entry = anon.post("/api/demo/jury/enter", json={"language": "te"})
+    assert entry.status_code == 201
+    practice = entry.json()
+    assert anon.get("/api/auth/me").json()["shop_id"] == practice["shop_id"]
+    assert anon.get(f"/api/jobs/{demo_job['id']}").status_code == 404
+    assert anon.get(f"/api/jobs/{practice['job_id']}").status_code == 200
+    assert anon.post("/api/demo/reset").status_code == 403
+    second = anon.post("/api/demo/jury/enter", json={}).json()
+    assert second["job_id"] != practice["job_id"]
+    assert anon.get(f"/api/jobs/{practice['job_id']}").status_code == 404
+
+
+def test_public_jury_entry_checks_origin_and_paid_service_configuration(anon, app_ctx):
+    path = "/api/demo/jury/enter"
+    assert anon.post(path, json={}, headers={"Origin": "http://other.test"}).status_code == 403
+    app_ctx.settings.gemini_api_key_secondary = "fixture"
+    assert anon.post(path, json={}).status_code == 409
+    assert anon.get("/api/auth/me").status_code == 401
+
+
 def test_jury_never_queues_live_messages_or_places_live_calls(owner, app_ctx):
     from app.agent.calls import CallRefused, place_call
     from app.db import messages

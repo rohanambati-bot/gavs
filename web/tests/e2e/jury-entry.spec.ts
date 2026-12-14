@@ -5,7 +5,7 @@ test("jury entry leads to a fresh isolated guided shop and waits for the date ne
   await skipWelcome(page);
   await page.addInitScript(() => localStorage.setItem("hgh-lang", "en"));
   await page.goto("/login");
-  await expect(page.getByRole("link", { name: "Try jury demo" })).toHaveAttribute("href", "/login?next=/jury");
+  await expect(page.getByRole("link", { name: "Try jury demo" })).toHaveAttribute("href", "/welcome");
   await login(page);
   await page.getByRole("link", { name: "Try jury demo" }).click();
   await expect(page.getByRole("heading", { name: "Hear the job. Challenge a deduction. Check the record." })).toBeVisible();

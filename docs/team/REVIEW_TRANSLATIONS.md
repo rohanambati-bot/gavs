@@ -54,3 +54,7 @@ Jury walkthrough and agreed-term changes: review all Hindi, Kannada and Telugu e
 `web/lib/i18n-jury.ts`, particularly the difference between a proposal and effective terms,
 worker rejection versus owner cancellation, the browser phone PIN instructions, and synthetic
 communications. These are machine translations awaiting native comprehension review.
+
+Review the public introduction and evidence copy in `web/lib/submission-copy.ts`
+and the ten jury stages in `web/lib/i18n-jury.ts`. Check the language-selection
+and returning-call prompts with Telugu speakers.

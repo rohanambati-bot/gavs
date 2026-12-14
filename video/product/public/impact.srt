@@ -1,0 +1,79 @@
+1
+00:00:00,000 --> 00:00:02,046
+Gold is measured in milligrams.
+
+2
+00:00:02,046 --> 00:00:02,864
+Trust isn't.
+
+3
+00:00:04,087 --> 00:00:08,552
+Across small jewellery workshops, handwritten records can turn gold accounting into
+
+4
+00:00:08,552 --> 00:00:10,175
+disputes and delayed payments.
+
+5
+00:00:11,398 --> 00:00:15,991
+Introducing Har Gram Hisab. Why force artisans to learn another application?
+
+6
+00:00:15,991 --> 00:00:20,583
+Through our WhatsApp prototype, a familiar conversation becomes a business interface.
+
+7
+00:00:21,806 --> 00:00:26,849
+No smartphone? Our multilingual voice-call prototype is designed for ordinary keypad
+
+8
+00:00:26,849 --> 00:00:27,766
+phones too.
+
+9
+00:00:28,989 --> 00:00:30,965
+And our AI remembers you.
+
+10
+00:00:30,965 --> 00:00:34,917
+Choose Telugu once, and your next conversation begins in Telugu.
+
+11
+00:00:34,917 --> 00:00:38,870
+No repeated registration. Just your secure PIN, and you're ready.
+
+12
+00:00:40,093 --> 00:00:42,699
+But accessibility is only the beginning.
+
+13
+00:00:42,699 --> 00:00:45,739
+Watch this. A jeweller proposes a settlement.
+
+14
+00:00:45,739 --> 00:00:47,910
+The karigar rejects the deduction.
+
+15
+00:00:47,910 --> 00:00:51,819
+Settlement blocked. Neither party can finalize a settlement alone.
+
+16
+00:00:53,042 --> 00:00:55,622
+Agentic AI assists with decisions.
+
+17
+00:00:55,622 --> 00:01:00,782
+Humans retain authority. And a tamper-evident ledger makes transactions verifiable.
+
+18
+00:01:02,005 --> 00:01:04,262
+Har Gram Hisab. Digitizing gold.
+
+19
+00:01:04,262 --> 00:01:06,971
+Preserving trust. Built for the jeweller.
+
+20
+00:01:06,971 --> 00:01:08,777
+Designed for the karigar.

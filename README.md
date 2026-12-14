@@ -7,8 +7,9 @@ plus an AI agent that chases deadlines and dues. The karigar gets his own copy, 
 confirm, and he can use it by voice or keypad in his language. *Every gram accounted for. Every
 agreement remembered.*
 
-For the implemented jury experience, sign in and choose **Try jury demo** or open
-**`/jury`**. It creates an isolated practice shop, guides deadline negotiation before
+For the jury experience, open **`/welcome`** and choose **Start guided experience**.
+The introduction and technical evidence at **`/why`** are public. Starting the guide
+creates an isolated practice shop without requiring a login. It guides deadline negotiation before
 return, then demonstrates a disputed deduction, revised agreement and receipt checks.
 See the [jury run instructions and integration blockers](docs/JURY_RUN.md).
 

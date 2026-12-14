@@ -35,6 +35,14 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // The jury walkthrough embeds these real screens on the same origin.
+      ...["/phone/:token", "/p/:token", "/jobs/:id", "/check"].map((source) => ({
+        source,
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+        ],
+      })),
       {
         // The service worker must never be cached, or a fix to it would not reach phones (Next.js PWA guide).
         source: "/sw.js",

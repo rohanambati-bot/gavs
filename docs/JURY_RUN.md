@@ -3,6 +3,27 @@
 Branch: `sai/submission-main`. These instructions describe the implemented screens
 and safety controls, not a live messaging launch.
 
+## Public submission entry
+
+Share the **`/welcome`** URL on the dedicated offline demo instance. Judges can
+watch the 1:10 overview or 5:00 walkthrough, inspect evidence at **`/why`**, or
+choose **Start guided experience** to open a fresh practice shop without credentials.
+The new films have English narration and captions. Existing regional introductions
+are available in Hindi, Kannada and Telugu.
+
+The guided experience opens the actual phone, owner and worker screens in sequence.
+For Telugu recall, choose Telugu on the first call, enter the practice PIN and hear
+the jobs. Dial again to hear the saved language and pass the PIN check. The drafting
+exercise creates a clearly labelled second practice job. The necklace remains the
+reference job for the deadline, settlement and receipt checks.
+
+The 15 December acceptance run passed **627 backend, 49 frontend unit and 50
+browser tests (726 total)**. It covered anonymous entry and refresh, isolated
+tenants, inbound and follow-up Telugu recall, backend payment refusal, and
+playback of both films from the welcome page. The films cite the 704-test baseline
+that was verified before recording. Media source and playback evidence are under
+`video/product/` and `web/public/jury-media/`.
+
 ## Open the walkthrough
 
 1. Sign in using the demo credentials shown by the application.
