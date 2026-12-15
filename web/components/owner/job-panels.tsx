@@ -36,7 +36,7 @@ export function SettlementPanel({ job }: { job: JobDetail }) {
   if (st && !st.dispute) {
     const both = Boolean(st.approvals.owner && st.approvals.karigar);
     return (
-      <Card className="p-5">
+      <Card data-tour="settlement-owner" className="p-5">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">{t("settle.title")}</p>
         <div className="mt-3 flex items-center gap-3">
           {both ? <CheckCircle2 className="size-7 text-ok" aria-hidden /> : <Hourglass className="size-7 text-gold" aria-hidden />}
@@ -77,11 +77,11 @@ export function SettlementPanel({ job }: { job: JobDetail }) {
   ];
 
   return (
-    <Card className="p-5">
+    <Card data-tour="settlement-owner" className="p-5">
       <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">{t("settle.title")}</p>
       <p className="mt-1 text-sm text-muted">{t("settle.subtitle")}</p>
       {st?.dispute && (
-        <p className="mt-3 flex items-start gap-2 rounded-xl bg-bad-soft px-3 py-2 text-sm text-bad">
+        <p data-tour="settlement-blocked" className="mt-3 flex items-start gap-2 rounded-xl bg-bad-soft px-3 py-2 text-sm text-bad">
           <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span><strong>{t("settle.disputed")}:</strong> “{st.dispute.text}”</span>
         </p>

@@ -18,11 +18,14 @@ A jeweller gives gold to a **karigar** (artisan) to make a necklace. When the pi
 
 ## Try both sides of one job
 
-Open the public demo and choose **Start guided experience**. Each run creates a fresh practice shop with synthetic records. No login or provider keys are required.
+Choose **Start guided experience** to open a fresh practice shop with synthetic records. If the backend is waking up, the welcome page retries automatically while the films remain available. No login or provider keys are required.
 
-1. **As Ramesh**, confirm the *parchi* (job slip) in the WhatsApp simulator. Call the browser helpline, select Telugu and enter the practice PIN `2468#`. Call again to hear Telugu from the start.
-2. **As the jeweller**, review a draft job, then return to the necklace. Ring Ramesh, hear his request for two more days and decide whether to approve it.
-3. **Switch sides** to challenge a proposed deduction. Select **Test payment block**, revise the proposal, approve it as Ramesh and check the receipt code.
+1. **Open the gold book** on the dashboard.
+2. **Issue a practice parchi** after reviewing the prefilled terms.
+3. **Confirm the latest parchi as Ramesh** in the WhatsApp browser simulation.
+4. **Try the keypad phone browser simulation.** Select Telugu and enter the practice PIN `2468#`. Redial to hear Telugu, then verify the PIN again.
+5. **Record the return and challenge a deduction.** Propose it as the jeweller, reject it as Ramesh and see the blocked settlement.
+6. **Verify the objection receipt** and review the steps you completed.
 
 For a read-only tour, open **Why we're different** at `/why`. The [intro transcript](web/public/jury-media/impact-en.txt) and [walkthrough transcript](web/public/jury-media/walkthrough-en.txt) are available without video.
 
@@ -30,12 +33,12 @@ For a read-only tour, open **Why we're different** at `/why`. The [intro transcr
 
 > A smartphone should never be a prerequisite for financial transparency.
 
-The helpline is designed for **basic keypad phones (feature phones)**. A karigar can hear open jobs and dues, review proposed changes and respond with number keys. A saved language makes the next call easier, while a fresh PIN check protects job details. The demo simulates the handset in a browser. The hosted assistant follows a scripted, testable dialogue when external AI and speech credentials are disabled. Physical phone validation remains open.
+The helpline is designed for **basic keypad phones (feature phones)**. A karigar can hear open jobs and dues, review proposed changes and respond with number keys. A saved language makes the next call easier, while a fresh PIN check protects job details. The handset is a browser simulation. The hosted assistant follows a scripted, testable dialogue when external AI and speech credentials are disabled. Physical phone validation remains open.
 
 <p align="center">
-  <img src="docs/assets/whatsapp.webp" width="38%" alt="Simulated WhatsApp parchi with confirmation and objection buttons">
-  <img src="docs/assets/keypad.webp" width="22%" alt="Four-language browser keypad menu">
-  <img src="docs/assets/telugu.webp" width="22%" alt="Returning call in Telugu">
+  <img src="docs/assets/whatsapp.webp" width="38%" alt="WhatsApp browser simulation parchi with confirmation and objection buttons">
+  <img src="docs/assets/keypad.webp" width="22%" alt="Four-language keypad phone browser simulation">
+  <img src="docs/assets/telugu.webp" width="22%" alt="Returning call in Telugu in the browser simulation">
 </p>
 <p align="center"><em>English · हिन्दी · ಕನ್ನಡ · తెలుగు</em></p>
 
@@ -68,14 +71,14 @@ Ramesh asks the shop to check the dust recovery before reducing his pay. The sho
 
 ## Architecture
 
-The public demo runs on Vercel Hobby. Render Free serves the FastAPI backend, and Supabase hosts the dedicated PostgreSQL database in Mumbai. The Next.js proxy handles API requests and server-sent events. The browser keypad uses a direct WebSocket to Render. Both communication channels use synthetic records and simulated delivery. The local launcher runs both services on loopback with SQLite. [Backend readiness](https://har-gram-hisab-api.onrender.com/api/ready) · [Deployment and validation](docs/HOSTED_JURY.md) · [WhatsApp integration handoff](docs/WHATSAPP_HANDOFF.md) · [Local launcher](scripts/run_local_demo.sh)
+The public demo runs on Vercel Hobby. Render Free serves the FastAPI backend, and Supabase hosts the dedicated PostgreSQL database in Mumbai. The Next.js proxy handles API requests and server-sent events. The browser keypad uses a direct WebSocket to Render. Both communication channels are browser simulations with synthetic records. The local launcher runs both services on loopback with SQLite. [Backend readiness](https://har-gram-hisab-api.onrender.com/api/ready) · [Deployment and validation](docs/HOSTED_JURY.md) · [WhatsApp integration handoff](docs/WHATSAPP_HANDOFF.md) · [Local launcher](scripts/run_local_demo.sh)
 
 ```mermaid
 flowchart TD
   J[Jeweller dashboard] --> W["Vercel · Next.js 16"]
   K[Karigar portal and browser phone] --> W
-  K -->|Browser phone over WSS| A
-  K --> S[Simulated WhatsApp]
+  K -->|Keypad phone browser simulation over WSS| A
+  K --> S[WhatsApp browser simulation]
   S --> W
   W -->|/api requests| A["Render · FastAPI"]
   A -->|Server-sent events| W
@@ -165,7 +168,9 @@ Open <http://localhost:3000/welcome> when ready. The launcher checks the API on 
 
 ## Verification
 
-The release checks recorded **677 backend**, **54 frontend unit** and **53 browser** tests passing across the full suites and targeted reruns. The backend count includes three PostgreSQL-only tests. The walkthrough cites the earlier 732-test run. [Validation details](docs/HOSTED_JURY.md)
+Verified locally on 15 December 2026. **674 backend tests passed on SQLite**. A separate **56-test PostgreSQL run** passed, including the three tests skipped on SQLite. **54 frontend unit tests** and **59 browser tests** passed.
+
+[Hosted validation details](docs/HOSTED_JURY.md)
 
 Run each command from the repository root. The browser suite needs Google Chrome and free ports 3100 and 8100.
 
@@ -186,7 +191,7 @@ The hourly workflow checks Vercel and Render independently. Render readiness inc
 
 ## Demo boundaries
 
-- The local experience uses scripted calls, browser telephony and simulated WhatsApp. [Provider integrations](docs/INTEGRATIONS.md) require separate validation. The demo establishes no real delivery or measured social impact.
+- The keypad phone and WhatsApp channels are browser simulations. Live carrier calls and live WhatsApp are not yet connected. [Provider integrations](docs/INTEGRATIONS.md) require separate validation.
 - Private worker and record links grant access to anyone who holds them. Keep them private. Hash checks can reveal edits but cannot verify the physical weight on a scale.
 - UPI links open a payment app. Har Gram Hisab records payments and never transfers funds. GST documents are drafts for professional review.
 - Regional translations still need [native-speaker review](docs/team/REVIEW_TRANSLATIONS.md). See the [production checklist](docs/PRODUCTION_REVIEW.md) before using real shop data.

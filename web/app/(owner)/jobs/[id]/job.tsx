@@ -101,7 +101,7 @@ export function JobScreen() {
           )}
           {/* The next step for this job comes first; on a phone the rest sit under More. */}
           <div className="flex flex-wrap gap-2">
-            {open && <ButtonLink href={`/jobs/${job.id}/return`} icon={<PackageOpen className="size-4" />}>{t("job.detail.log_return")}</ButtonLink>}
+            {open && <ButtonLink data-tour="begin-return" href={`/jobs/${job.id}/return`} icon={<PackageOpen className="size-4" />}>{t("job.detail.log_return")}</ButtonLink>}
             {open && <Button variant="secondary" loading={calling} onClick={callNow} icon={<PhoneCall className="size-4" />}>{t("job.detail.call_now")}</Button>}
             <div className="hidden gap-2 lg:flex">
               {extra.map((a) => (

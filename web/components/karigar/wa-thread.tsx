@@ -112,7 +112,7 @@ export function WaThread({ token, messages, onSent, shopName, language, uiLangua
               {!mine && m.buttons && m.buttons.length > 0 && (
                 <div className="mt-1 flex w-full max-w-[86%] flex-col gap-1">
                   {m.buttons.map((b) => (
-                    <button key={b.id} type="button" disabled={busy || answered.has(m.id)} onClick={() => send({ button_id: b.id, button_title: b.title })}
+                    <button key={b.id} data-tour-reply={b.id} type="button" disabled={busy || answered.has(m.id)} onClick={() => send({ button_id: b.id, button_title: b.title })}
                       className="rounded-xl bg-white px-3 py-2 text-center text-[14.5px] font-semibold text-info shadow-sm hover:bg-white/80 disabled:opacity-50">
                       {b.title}
                     </button>

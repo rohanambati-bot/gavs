@@ -12,6 +12,9 @@ for (const width of [375, 1280]) {
     const entry = page.waitForResponse(r => r.url().endsWith("/api/demo/jury/enter"));
     await page.locator("#story-chapter").getByRole("button", { name: "Start guided experience" }).click();
     const session = await (await entry).json();
+    await expect(page.getByTestId("product-tour")).toBeVisible();
+    await page.evaluate(() => sessionStorage.removeItem("hgh-immersive-practice"));
+    await page.goto("/jury?guided=1");
     const detail = () => page.request.get(`/api/jobs/${session.job_id}`).then(r => r.json());
     const click = (name: string) => page.getByRole("button", {name, exact: true}).click();
     const next = async (n: number) => {
