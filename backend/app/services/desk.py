@@ -9,6 +9,7 @@ nudge to the owner when a settled job is not paid. Times are local to the shop.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -196,13 +197,16 @@ def agent_desk(ctx: AppContext, shop_id: str, *, job_id: str | None = None, limi
 def pay_days(ctx: AppContext, shop_id: str, *, window_days: int = 90) -> dict[str, Any]:
     """How long karigars wait for labour after both sides settled: the average over jobs paid in the window, and the
     longest wait among those still unpaid."""
-    now = ctx.clock.now()
     with ctx.engine.connect() as conn:
         states = [s for (s,) in conn.execute(select(jobs.c.state).where(and_(
             jobs.c.shop_id == shop_id, jobs.c.status.in_((Status.SETTLED.value, Status.PAID.value)))))]
+    return pay_days_view(states, ctx.clock.now(), window_days=window_days)
+
+
+def pay_days_view(states: Iterable[dict], now: datetime, *, window_days: int = 90) -> dict[str, Any]:
     waits, open_waits = [], []
     for s in states:
-        if not s.get("settled_at"):
+        if s["status"] not in (Status.SETTLED.value, Status.PAID.value) or not s.get("settled_at"):
             continue
         settled = parse_iso(s["settled_at"])
         if s["status"] == Status.PAID.value and s.get("payments"):

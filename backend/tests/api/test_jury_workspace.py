@@ -94,6 +94,27 @@ def test_public_jury_entry_checks_origin_and_paid_service_configuration(anon, ap
     assert anon.get("/api/auth/me").status_code == 401
 
 
+def test_public_demo_login_uses_an_isolated_shop(anon, demo_job):
+    path = "/api/auth/login"
+    assert anon.post(path, json={"shop_id": "admin", "passcode": "wrong"}).status_code == 401
+    credentials = {"shop_id": "admin", "passcode": "admin123"}
+    first = anon.post(path, json=credentials)
+    assert first.status_code == 200
+    shop_id = first.json()["shop_id"]
+    assert anon.get("/api/auth/me").json()["shop_id"] == shop_id
+    assert anon.get(f"/api/jobs/{demo_job['id']}").status_code == 404
+    second = anon.post(path, json=credentials)
+    assert second.status_code == 200
+    assert second.json()["shop_id"] != shop_id
+
+
+def test_public_demo_credentials_do_not_sign_in_outside_demo(anon, app_ctx, monkeypatch):
+    monkeypatch.setattr(app_ctx.settings, "demo_mode", False)
+    response = anon.post("/api/auth/login", json={"shop_id": "admin", "passcode": "admin123"})
+    assert response.status_code == 401
+    assert anon.get("/api/auth/me").status_code == 401
+
+
 def test_jury_never_queues_live_messages_or_places_live_calls(owner, app_ctx):
     from app.agent.calls import CallRefused, place_call
     from app.db import messages

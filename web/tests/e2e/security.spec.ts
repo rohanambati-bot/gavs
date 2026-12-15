@@ -34,7 +34,21 @@ test("security headers on pages and the API", async ({ request }) => {
 test("the login redirect never sends you to another site", async ({ page }) => {  await skipWelcome(page);
 
   await page.goto("/login?next=//evil.example");
+  await page.getByLabel("Demo user ID").fill("shop_sharma");
   await page.getByLabel("Passcode").fill("2026");
   await page.getByRole("button", { name: "Open" }).click();
   await expect(page).toHaveURL("http://localhost:3100/");
+});
+
+test("the public login shows credentials and opens a practice workspace", async ({ page }) => {
+  await skipWelcome(page);
+  await page.goto("/login");
+  await expect(page.getByText("Demo user ID admin · passcode admin123")).toBeVisible();
+  await expect(page.getByLabel("Demo user ID")).toHaveValue("admin");
+  await page.getByLabel("Passcode").fill("admin123");
+  await page.getByRole("button", { name: "Open" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  const response = await page.request.get("/api/auth/me");
+  expect(response.ok()).toBeTruthy();
+  expect((await response.json()).shop_id).toMatch(/^shop_jury_/);
 });

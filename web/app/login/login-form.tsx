@@ -19,7 +19,8 @@ export function LoginForm() {
   const { mutate } = useSWRConfig();
   const { data: health } = useSWR<{ demo: boolean }>("/api/health", fetcher);
   const [enteredShop, setShop] = useState<string | null>(null);
-  const shop = enteredShop ?? (health?.demo ? "shop_sharma" : "");
+  const shop = enteredShop ?? (health?.demo ? "admin" : "");
+  const demoLogin = health?.demo && shop.trim() === "admin";
   const [username, setUsername] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +31,7 @@ export function LoginForm() {
     setBusy(true);
     setError(null);
     try {
-      await api("/api/auth/login", { body: { shop_id: shop.trim(), username: username.trim() || undefined, passcode: code } });
+      await api("/api/auth/login", { body: { shop_id: shop.trim(), username: demoLogin ? undefined : username.trim() || undefined, passcode: code } });
       // Clear data scoped to the previous session. Public health also drives the welcome screen and tour.
       await mutate((key) => key !== "/api/health", undefined, { revalidate: false });
       await mutate("/api/auth/me");
@@ -72,13 +73,13 @@ export function LoginForm() {
           <h1 className="font-display text-3xl font-semibold tracking-tight">{t("login.title")}</h1>
           <p className="mt-2 text-muted">{t("login.subtitle")}</p>
           <form onSubmit={submit} className="mt-8 space-y-4">
-            <Field label={t("login.shop")} htmlFor="shop">
+            <Field label={t(health?.demo ? "login.demo_user" : "login.shop")} htmlFor="shop">
               <Input id="shop" value={shop} onChange={(e) => setShop(e.target.value)} autoComplete="username" required />
             </Field>
-            <Field label={t("login.staff_user")} htmlFor="staff-username">
+            {!demoLogin && <Field label={t("login.staff_user")} htmlFor="staff-username">
               <Input id="staff-username" value={username} onChange={(e) => setUsername(e.target.value)}
                 autoComplete="username" autoCapitalize="none" maxLength={40} />
-            </Field>
+            </Field>}
             <Field label={t("login.passcode")} htmlFor="code" error={error}>
               <Input id="code" type="password" value={code} onChange={(e) => setCode(e.target.value)}
                 autoComplete="current-password" required autoFocus invalid={Boolean(error)} />

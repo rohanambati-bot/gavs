@@ -10,6 +10,7 @@ export async function skipWelcome(page: Page) {
 export async function login(page: Page) {
   await skipWelcome(page);
   await page.goto("/login");
+  await page.getByLabel("Demo user ID").fill("shop_sharma");
   await page.getByLabel("Passcode").fill(PASSCODE);
   await page.getByRole("button", { name: "Open" }).click();
   await expect(page).toHaveURL(/\/$/);

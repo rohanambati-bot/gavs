@@ -71,12 +71,15 @@ def create_request(ctx: AppContext, *, shop_id: str, job_id: str) -> dict[str, A
     return {"id": rid, "url": refiner_url(ctx.settings, token), "dust_mg": ret["dust_mg"]}
 
 
-def for_job(ctx: AppContext, job_id: str, conn) -> list[dict[str, Any]]:
+def for_job(ctx: AppContext, job_id: str, conn, state: dict) -> list[dict[str, Any]]:
     """The job's refiner links (the owner can show one again: tokens are derived, not stored) and their reports."""
     rows = conn.execute(select(refiner_requests).where(refiner_requests.c.job_id == job_id)
                         .order_by(refiner_requests.c.created_at)).mappings().all()
-    state = conn.execute(select(jobs.c.state).where(jobs.c.id == job_id)).scalar()
-    dust = {r["seq"]: r.get("dust_mg", 0) for r in (state or {}).get("returns", [])}
+    return job_refiner_view(ctx, state, rows)
+
+
+def job_refiner_view(ctx: AppContext, state: dict, rows) -> list[dict[str, Any]]:
+    dust = {r["seq"]: r.get("dust_mg", 0) for r in state.get("returns", [])}
     return [{**_view(dict(r)), "url": refiner_url(ctx.settings, refiner_token(ctx.settings, r["id"])),
              "dust_mg": dust.get(r["return_seq"], 0)} for r in rows]
 

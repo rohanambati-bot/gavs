@@ -55,6 +55,7 @@ for (const lang of ["kn", "te"] as const) {
     // owner screens
     await page.goto("/login");
     await fits(page, `${lang} login`);
+    await page.locator("#shop").fill("shop_sharma");
     await page.locator("#passcode, input[type=password]").first().fill(PASSCODE);
     await page.locator("form button[type=submit], form button").first().click();
     await expect(page).toHaveURL(/\/$/);
