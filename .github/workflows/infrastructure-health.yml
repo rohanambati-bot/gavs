@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
+    inputs:
+      hosted_tour:
+        description: Run five mobile tours against the public simulator
+        type: boolean
+        default: false
   pull_request:
     paths:
       - '.github/workflows/infrastructure-health.yml'
@@ -15,6 +20,7 @@ permissions:
 
 jobs:
   validate:
+    if: github.event_name != 'workflow_dispatch' || !inputs.hosted_tour
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -54,3 +60,22 @@ jobs:
         env:
           PROBE_PREVIOUS: ${{ steps.previous.outputs.conclusion }}
         run: python3 scripts/infra_health.py
+
+  hosted-tour:
+    if: github.event_name == 'workflow_dispatch' && inputs.hosted_tour && github.repository == 'rohanambati-bot/gavs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: hosted-tour-production
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run five fresh mobile sessions against the public simulator
+        run: node scripts/hosted-tour.mjs
