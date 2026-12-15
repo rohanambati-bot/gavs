@@ -154,7 +154,21 @@ for (const { width, stall, lag } of [
     const proposal = page.waitForResponse(r => r.url().endsWith(`/api/jobs/${id}/settlement`) && r.request().method() === "POST",
       { timeout: 30_000 });
     let holdWorkerView = lag;
+    let routeProbes = 0;
     if (lag) {
+      let heldFirstRoute = false;
+      await page.route(url => /^\/p\/[\w-]+$/.test(url.pathname), async route => {
+        if (new URL(route.request().url()).searchParams.get("guided") === "1") {
+          if (!route.request().isNavigationRequest()) routeProbes++;
+          await route.continue();
+        } else if (!route.request().isNavigationRequest() && !heldFirstRoute) {
+          heldFirstRoute = true;
+          await new Promise(resolve => setTimeout(resolve, 8000));
+          await route.abort().catch(() => {}); // the document retry may already have cancelled the request
+        } else {
+          await route.continue();
+        }
+      });
       await page.route("**/api/p/*", async route => {
         if (holdWorkerView) {
           await route.fulfill({ status: 503 });
@@ -171,6 +185,7 @@ for (const { width, stall, lag } of [
     if (lag) {
       const recovery = guide.getByRole("button", { name: "Taking longer than usual, continue", exact: true });
       await expect(recovery).toBeVisible({ timeout: 16_000 });
+      expect(routeProbes).toBeGreaterThan(0);
       await expect(guide.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
       expect((await job()).state.settlement.dispute).toBeNull();
       holdWorkerView = false;

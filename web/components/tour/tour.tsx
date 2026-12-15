@@ -78,12 +78,31 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
 
   useEffect(() => {
     if (!active || missingJob || pathMatches) return;
-    // The preview can stall while fetching a route's streamed payload.
-    // A document navigation retains the tab's verified tour progress.
+    const controller = new AbortController();
+    const destination = step.path.split("?")[0];
     const retry = window.setTimeout(() => {
-      if (window.location.pathname !== step.path.split("?")[0]) window.location.assign(step.path);
+      if (window.location.pathname === destination) return;
+      if (!openingWorker) {
+        window.location.assign(step.path);
+        return;
+      }
+      // Probe a fresh document before replacing the current one. A pending
+      // top-level navigation can prevent the judge from using the recovery control.
+      const url = `${step.path}?guided=1`;
+      void fetch(url, { redirect: "error", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) })
+        .then(async response => {
+          if (!response.ok) return;
+          await response.text();
+          if (!controller.signal.aborted && window.location.pathname !== destination) {
+            window.location.assign(url);
+          }
+        })
+        .catch(() => { /* The 10-second recovery control remains available. */ });
     }, openingWorker ? 3_000 : 5_000);
-    return () => window.clearTimeout(retry);
+    return () => {
+      window.clearTimeout(retry);
+      controller.abort();
+    };
   }, [active, missingJob, openingWorker, pathMatches, step.path]);
 
   useEffect(() => {
