@@ -1,0 +1,69 @@
+name: Infrastructure health
+
+on:
+  schedule:
+    - cron: '3-58/5 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/infrastructure-health.yml'
+
+permissions: {}
+
+concurrency:
+  group: infrastructure-health
+  cancel-in-progress: false
+
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify backend and database readiness
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import time
+          import urllib.request
+          import urllib.error
+
+          URL = "https://har-gram-hisab-api.onrender.com/api/ready"
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = urllib.request.build_opener(NoRedirect())
+
+          def probe():
+              request = urllib.request.Request(URL, headers={
+                  "Accept": "application/json", "Cache-Control": "no-cache"
+              })
+              with opener.open(request, timeout=40) as response:
+                  if response.status != 200:
+                      raise ValueError("unexpected HTTP status")
+                  if response.headers.get_content_type() != "application/json":
+                      raise ValueError("unexpected content type")
+                  raw = response.read(4097)
+                  if len(raw) > 4096:
+                      raise ValueError("response too large")
+                  data = json.loads(raw)
+                  if not isinstance(data, dict) or data.get("ok") is not True:
+                      raise ValueError("readiness not confirmed")
+
+          for attempt in range(1, 4):
+              start = time.monotonic()
+              try:
+                  probe()
+              except Exception as exc:
+                  detail = f"HTTP {exc.code}" if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__
+                  print(f"Attempt {attempt}: failed ({detail}) after {time.monotonic()-start:.2f}s", flush=True)
+                  if attempt == 3:
+                      print("::error::Backend/database readiness failed after three attempts.")
+                      raise SystemExit(1)
+                  time.sleep(5 * 2 ** (attempt - 1))
+              else:
+                  print(f"Backend/database ready in {time.monotonic()-start:.2f}s (attempt {attempt})")
+                  break
+          PY
