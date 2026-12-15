@@ -68,7 +68,7 @@ Ramesh asks the shop to check the dust recovery before reducing his pay. The sho
 
 ## Architecture
 
-The public demo runs on Vercel Hobby. Render Free serves the FastAPI backend, and Supabase hosts the dedicated PostgreSQL database in Mumbai. The Next.js proxy handles API requests and server-sent events. The browser keypad uses a direct WebSocket to Render. Both communication channels use synthetic records and simulated delivery. The local launcher runs both services on loopback with SQLite. [Backend readiness](https://har-gram-hisab-api.onrender.com/api/ready) · [Deployment and validation](docs/HOSTED_JURY.md) · [Local launcher](scripts/run_local_demo.sh)
+The public demo runs on Vercel Hobby. Render Free serves the FastAPI backend, and Supabase hosts the dedicated PostgreSQL database in Mumbai. The Next.js proxy handles API requests and server-sent events. The browser keypad uses a direct WebSocket to Render. Both communication channels use synthetic records and simulated delivery. The local launcher runs both services on loopback with SQLite. [Backend readiness](https://har-gram-hisab-api.onrender.com/api/ready) · [Deployment and validation](docs/HOSTED_JURY.md) · [WhatsApp integration handoff](docs/WHATSAPP_HANDOFF.md) · [Local launcher](scripts/run_local_demo.sh)
 
 ```mermaid
 flowchart TD

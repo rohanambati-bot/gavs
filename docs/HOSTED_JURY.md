@@ -9,9 +9,9 @@ The educational demo is deployed on Vercel Hobby and Render Free, with a dedicat
 ## Configuration and release
 
 1. Follow [the database runbook](POSTGRES.md) to migrate with the schema owner and grant the separate runtime role. The hosted service uses the TLS-verified IPv4 session pooler. Set the restricted `DATABASE_URL` and the public CA, `SECRET_KEY`, `PIN_PEPPER` and `PUBLIC_WEB_URL` on Render as service settings. Keep secrets in the provider dashboard or private operator files. Use `WHATSAPP_PROVIDER=simulator` and `TELEPHONY_PROVIDER=browser`. The public jury profile disables external providers and background dialling.
-2. Launch from `backend/` with `bash scripts/start_render.sh` after installing the locked dependencies with `python -m uv sync --frozen --no-dev`. Set Render's health-check path to `/api/ready`. The script binds to Render's `PORT`.
-3. Set Vercel's `API_URL` and `NEXT_PUBLIC_API_ORIGIN` to the Render HTTPS origin. Deploy the existing Next.js production build. API requests and SSE use the same-origin rewrite. Browser phone WebSockets connect directly to Render.
-4. The review build on Render uses a checksum-verified backend archive in private storage because the submission branch is pending push approval. The signed build download expires on 22 December 2026. The deployed image can still start after expiry. Before a fresh build after expiry, refresh the private build URL, or connect Render to the reviewed Git branch after the approved push. For the branch-based build, provide the same database CA at a stable path and set that path in the database URI.
+2. Use GitHub `main` as the Render source and `backend/` as its root directory. Install the pinned bootstrap with `python -m pip install --quiet uv==0.9.30`, then run `python -m uv sync --frozen --no-dev`. Supply the same public database CA as a Render file named `ca.crt` in the service root so the existing relative `sslrootcert` setting keeps working. Use `bash scripts/start_render.sh` and set the health-check path to `/api/ready`. The script binds to Render’s `PORT`.
+3. Use GitHub `main` and the `web/` project root on Vercel. Set the production `API_URL` and `NEXT_PUBLIC_API_ORIGIN` to the Render HTTPS origin. Deploy the existing Next.js production build. API requests and SSE use the same-origin rewrite. Browser phone WebSockets connect directly to Render.
+4. Trigger the reviewed Git commit on Render. Automatic deploys require a connected Git provider. The earlier review deployment used a private signed archive and remains useful as a rollback image. The Git build takes its source directly from the repository. Keep the same Supabase project, schema, application login and session keys.
 5. Verify `/api/ready`, then open the welcome page in a fresh browser. Play the two films, start a guided practice, challenge a settlement, test the payment block, approve revised terms and verify the resulting receipt. Use **Restart guide** to create a fresh practice without changing the previous shop.
 
 [Render Free limits](https://render.com/docs/free) · [Vercel Hobby eligibility](https://vercel.com/docs/plans/hobby) · [Supabase connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres)
@@ -43,7 +43,7 @@ The published WhatsApp and feature-phone interactions run through simulators. Fo
 
 ## Release audit
 
-The rollback reference is `sai/pre-deploy-fd3ab85`. Gitleaks scanned the submission tree and 79 relevant commits, with an additional scan of 1,199 historical text blobs. Reviewed matches were test fixture strings or empty configuration examples. The largest published asset is the 23.2 MB 1080p walkthrough. Provider credentials and database backups are held outside the repository. The submission destination is `rohanambati-bot/gavs:sai/submission-main`, pending approval to push.
+Rollback references `sai/pre-main-merge-739fb5f` and `sai/pre-main-merge-8fd10e9` preserve the pre-merge main and verified submission tips. The prior Render and Vercel production deployments remain available for rollback. Gitleaks scans the candidate tree and repository history. Reviewed matches were test fixture strings or empty configuration examples. The largest current asset is the 23.2 MB 1080p walkthrough. Provider credentials and database backups are held outside the repository.
 
 ## Test evidence
 
