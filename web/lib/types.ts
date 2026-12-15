@@ -105,6 +105,17 @@ export type Payment = {
   at: string;
 };
 
+export type TermChange = {
+  seq: number;
+  kind: "correction" | "top_up" | "due_date";
+  payload: { target_seq?: number; changes?: Record<string, number | string | null>; gross_mg?: number; fineness?: number; new_date?: string; old_date?: string };
+  status: "pending" | "approved" | "rejected";
+  approvals: { owner: number | null; karigar: number | null };
+  reason?: string;
+  before?: Record<string, number | string | null>;
+  basis?: { issues?: { seq: number; gross_mg: number; fineness: number }[]; returns?: ({ seq: number } & Record<string, number | string | null>)[]; labour_paise?: number; wastage_bp?: number; due_date?: string; item?: string };
+};
+
 export type JobState = {
   job_id: string;
   job_no: number;
@@ -127,6 +138,8 @@ export type JobState = {
   loss: Loss | null;
   loss_seq: number | null;
   settlement: Settlement | null;
+  settlement_history?: Settlement[];
+  term_changes?: TermChange[];
   payments: Payment[];
   due_proposals: DueProposal[];
   notes: { seq: number; text: string; by: string; at: string }[];
@@ -268,6 +281,7 @@ export type Dues = {
 };
 
 export type ParchiView = {
+  term_changes?: TermChange[];
   shop: { name: string; name_local: string | null };
   karigar: { name: string; name_local: string | null; language: Lang };
   job: {

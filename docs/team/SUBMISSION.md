@@ -1,7 +1,13 @@
 # Submission package (P0-6)
 
-Prototype due 13 Dec (team notes; the site still says "to be announced", so confirm on HackCulture). Finale 27 Dec,
-Bangalore Palace. Owners: Rohan (README, deck), Saisiddi (call recording, deploy).
+Historical team dates: prototype 13 Dec, finale 27 Dec. As of 14 Dec, confirm
+the current deadline and event details on HackCulture; do not call it “tomorrow”.
+Owners: Rohan (README, deck), Saisiddi (recording, deploy).
+
+Use the current [five-minute script](../SUBMISSION_DEMO.md) and
+[verified feature claims](../SUBMISSION_FEATURES.md). The older shot list below
+uses **browser calls and simulated WhatsApp only**. It is not evidence of handset
+delivery, a running background scheduler, or a bank transfer.
 
 ## Product video, 2 to 3 minutes (record on the deployed demo)
 Record the real flow, not the intro animation. Screen-record the owner's laptop and film the phone in hand.
@@ -9,11 +15,11 @@ Record the real flow, not the intro animation. Screen-record the owner's laptop 
 | Time | Shot | What must be visible |
 |---|---|---|
 | 0:00 | Owner at the counter speaks the job ("Ramesh ko 62.4 gram 22 carat haar diya, 8% wastage, 5 tareekh tak") | The form fills; the read-back plays; Issue |
-| 0:25 | The karigar's phone gets the parchi on WhatsApp and taps Confirm | The owner's screen turns green without a refresh |
-| 0:45 | Demo clock jumps to the day before; the phone rings | Language menu, "1" for yes, PIN `2468#`, then the agent speaks |
+| 0:25 | The browser phone gets the parchi in the WhatsApp simulator and taps Confirm | Simulator label; owner's screen turns green without a refresh |
+| 0:45 | Controlled demo action rings the browser phone | Language menu, "1" for yes, PIN `2468#`, then the assistant speaks; no carrier call |
 | 1:05 | Karigar: "do din aur lagenge" | The date request appears on the owner's screen during the call; the owner approves |
 | 1:30 | The return: piece 52.310, scrap 2.940, dust 0.538 | Loss 1.620 g over the agreed wastage, ₹19,947, the rate and its source |
-| 1:50 | Both approve the settlement; the owner pays by UPI | The UPI app opens with the amount; "I paid by UPI: record it"; the receipt code reaches the karigar |
+| 1:50 | Both approve the settlement; optionally record a simulated payment | No money is transferred. UPI is an optional handoff, not bank verification; receipt appears in the simulator. |
 | 2:10 | Agent desk on Today | Plan, Done, Needs you, Recovered |
 | 2:25 | Insider edits one weight; Verify | The break, against the receipt code on the karigar's phone |
 | 2:40 | Ramesh's own page | Both jewellers, his dues, and the work record a lender can check |

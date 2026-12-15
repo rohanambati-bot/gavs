@@ -16,6 +16,7 @@ from sqlalchemy import (
     JSON,
     BigInteger,
     Column,
+    Connection,
     Engine,
     ForeignKey,
     Index,
@@ -134,6 +135,9 @@ events = Table(
     Index("ix_events_job", "job_id", "seq"),
     Index("ix_events_hash8", "hash"),
 )
+
+# Migration 001 adds a PostgreSQL FK to jobs. Demo reset must remove events first.
+events.add_is_dependent_on(jobs)
 
 gold_rates = Table(
     "gold_rates", metadata,
@@ -338,7 +342,10 @@ def make_engine(url: str) -> Engine:
             conn.exec_driver_sql("BEGIN IMMEDIATE" if immediate else "BEGIN")
 
         return eng
-    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5)
+    # Supabase supplies plain PostgreSQL URLs. Use the installed psycopg v3 driver.
+    if url.startswith(("postgres://", "postgresql://")):
+        url = "postgresql+psycopg://" + url.split("://", 1)[1]
+    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5, hide_parameters=True)
 
 
 def write_begin(engine: Engine):
@@ -353,42 +360,68 @@ def install_append_only(engine: Engine) -> None:
             conn.execute(text(stmt))
 
 
-def _add_missing_columns(engine: Engine, table: Table, names: tuple[str, ...]) -> None:
+def _add_missing_columns(conn: Connection, table: Table, names: tuple[str, ...]) -> None:
     """Additive only: create_all never adds columns to a table that already exists."""
-    have = {c["name"] for c in inspect(engine).get_columns(table.name)}
+    have = {c["name"] for c in inspect(conn).get_columns(table.name)}
     missing = [table.c[n] for n in names if n not in have]
     if not missing:
         return
-    with engine.begin() as conn:
-        for col in missing:
-            ddl = f"ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(engine.dialect)}"
-            if not col.nullable:
-                ddl += f" NOT NULL DEFAULT {col.server_default.arg}"
-            conn.execute(text(ddl))
+    for col in missing:
+        ddl = f"ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(conn.dialect)}"
+        if not col.nullable:
+            ddl += f" NOT NULL DEFAULT {col.server_default.arg}"
+        conn.execute(text(ddl))
+
+
+_MIGRATIONS = (Path(__file__).with_name("migrations") / "001_shop_integrity.sql",)
+_HISTORY = """CREATE TABLE IF NOT EXISTS hgh_migrations (
+    version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now()
+)"""
+
+
+def _migrate_postgres(conn: Connection) -> None:
+    conn.execute(text(_HISTORY))
+    applied = set(conn.scalars(text("SELECT version FROM hgh_migrations")))
+    for migration in _MIGRATIONS:
+        if migration.stem not in applied:
+            conn.exec_driver_sql(migration.read_text(encoding="utf-8"))
+            conn.execute(text("INSERT INTO hgh_migrations(version) VALUES (:v)"), {"v": migration.stem})
 
 
 def init_db(engine: Engine) -> None:
-    metadata.create_all(engine)
-    _add_missing_columns(engine, karigars, ("pin_hash", "pin_salt", "pin_set_at", "failed_pin_attempts",
-                                            "locked_until", "upi_id"))
-    _add_missing_columns(engine, idempotency_keys, ("request_hash",))
-    _add_missing_columns(engine, calls, ("trace",))
-    _add_missing_columns(engine, messages, ("template_text", "language", "attempted_at"))
-    _add_missing_columns(engine, share_links, ("linked_ids",))
-    _add_missing_columns(engine, shops, ("gstin",))
-    install_append_only(engine)
+    with engine.begin() as conn:
+        postgres = conn.dialect.name == "postgresql"
+        if postgres:
+            conn.execute(text("SELECT pg_advisory_xact_lock(hashtext('hgh:migrations'))"))
+        metadata.create_all(conn)
+        _add_missing_columns(conn, karigars, ("pin_hash", "pin_salt", "pin_set_at", "failed_pin_attempts",
+                                              "locked_until", "upi_id"))
+        _add_missing_columns(conn, idempotency_keys, ("request_hash",))
+        _add_missing_columns(conn, calls, ("trace",))
+        _add_missing_columns(conn, messages, ("template_text", "language", "attempted_at"))
+        _add_missing_columns(conn, share_links, ("linked_ids",))
+        _add_missing_columns(conn, shops, ("gstin",))
+        if postgres:
+            _migrate_postgres(conn)
+        for stmt in POSTGRES_TRIGGERS if postgres else SQLITE_TRIGGERS:
+            conn.execute(text(stmt))
 
 
 def verify_schema(engine: Engine) -> None:
     """Read-only startup check for a production runtime with no schema ownership."""
-    inspector = inspect(engine)
-    present = set(inspector.get_table_names())
-    for table in metadata.sorted_tables:
-        columns = {c["name"] for c in inspector.get_columns(table.name)} if table.name in present else set()
-        if set(table.c.keys()) - columns:
-            raise RuntimeError(f"Schema incomplete at {table.name}. Run init-db with the migration role.")
     with engine.connect() as conn:
+        inspector = inspect(conn)
+        present = set(inspector.get_table_names())
+        reflected = inspector.get_multi_columns(filter_names=list(metadata.tables))
+        for table in metadata.sorted_tables:
+            columns = {col["name"] for col in reflected.get((None, table.name), ())}
+            if set(table.c.keys()) - columns:
+                raise RuntimeError(f"Schema incomplete at {table.name}. Run init-db with the migration role.")
         if conn.dialect.name == "postgresql":
+            if "hgh_migrations" not in present or {m.stem for m in _MIGRATIONS} - set(
+                conn.scalars(text("SELECT version FROM hgh_migrations"))
+            ):
+                raise RuntimeError("Schema incomplete. Run init-db with the migration role.")
             triggers = conn.execute(text(
                 "SELECT tgname FROM pg_trigger WHERE tgrelid = 'events'::regclass AND tgenabled IN ('O', 'A')"
             )).scalars()
@@ -412,6 +445,11 @@ def postgres_ddl() -> str:
     for table in metadata.sorted_tables:
         parts.append(str(CreateTable(table).compile(dialect=dialect)).strip() + ";")
         parts.extend(str(CreateIndex(ix).compile(dialect=dialect)).strip() + ";" for ix in table.indexes)
+    parts.append(_HISTORY + ";")
+    for migration in _MIGRATIONS:
+        parts.append(migration.read_text(encoding="utf-8"))
+        insert_version = text("INSERT INTO hgh_migrations(version) VALUES (:v)").bindparams(v=migration.stem)
+        parts.append(str(insert_version.compile(dialect=dialect, compile_kwargs={"literal_binds": True})) + ";")
     parts.extend(s.strip() + ";" for s in POSTGRES_TRIGGERS)
     parts.append(
         "-- The app's own role must not be able to rewrite history, even without the trigger:\n"

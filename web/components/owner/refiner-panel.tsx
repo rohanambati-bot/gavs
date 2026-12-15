@@ -21,6 +21,7 @@ export function RefinerPanel({ job }: { job: JobDetail }) {
   const requests = job.refiner ?? [];
   const unrefined = s.returns.some((r) => r.dust_mg > 0 && r.dust_recovered_fine_mg === null);
   const canSend = unrefined && (s.status === "returned" || s.status === "loss_checked");
+  const waiting = s.term_changes?.some((p) => p.status === "pending");
   const open = requests.filter((r) => !r.applied_at);
   if (!canSend && requests.length === 0) return null;
 
@@ -40,8 +41,8 @@ export function RefinerPanel({ job }: { job: JobDetail }) {
   async function apply(id: string) {
     setBusy(id);
     try {
-      await api(`/api/jobs/${job.id}/refiner/${id}/apply`, { method: "POST" });
-      toast(t("refiner.applied"));
+      const updated = await api<JobDetail>(`/api/jobs/${job.id}/refiner/${id}/apply`, { method: "POST" });
+      toast(t(updated.state.term_changes?.some((p) => p.status === "pending") ? "terms.pending" : "refiner.applied"));
       refresh();
     } catch (e) {
       toast(errorText(e), "bad");
@@ -89,7 +90,7 @@ export function RefinerPanel({ job }: { job: JobDetail }) {
                 {r.applied_at ? (
                   <p className="text-sm font-semibold text-ok">{t("refiner.applied")} · {fmtDateTime(r.applied_at, lang)}</p>
                 ) : (
-                  <Button size="sm" loading={busy === r.id} onClick={() => apply(r.id)}>{t("refiner.apply")}</Button>
+                  <Button size="sm" disabled={waiting} loading={busy === r.id} onClick={() => apply(r.id)}>{t("refiner.apply")}</Button>
                 )}
               </div>
             )}

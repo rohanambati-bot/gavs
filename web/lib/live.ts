@@ -18,8 +18,8 @@ export type LiveMessage = {
 };
 
 /**
- * Subscribe to server-sent events. EventSource reconnects by itself; we only add a short
- * debounce so a burst of events (issue + message + dispatch) triggers one refresh.
+ * EventSource retries ordinary disconnects. A proxy error can close the stream
+ * permanently, so recreate closed sources with backoff and refresh after gaps.
  */
 export function useLive(url: string | null, onMessage: (m: LiveMessage) => void, debounceMs = 120) {
   const handler = useRef(onMessage);
@@ -31,7 +31,10 @@ export function useLive(url: string | null, onMessage: (m: LiveMessage) => void,
 
   useEffect(() => {
     if (!url || typeof EventSource === "undefined") return;
-    const es = new EventSource(url);
+    let es: EventSource;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let delay = 2000;
+    let interrupted = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let pending: LiveMessage[] = [];
     const flush = () => {
@@ -39,10 +42,9 @@ export function useLive(url: string | null, onMessage: (m: LiveMessage) => void,
       pending = [];
       for (const m of batch) handler.current(m);
     };
-    es.addEventListener("hello", () => setConnected(true));
-    es.addEventListener("update", (ev) => {
+    const update = (ev: MessageEvent) => {
       try {
-        const msg = JSON.parse((ev as MessageEvent).data) as LiveMessage;
+        const msg = JSON.parse(ev.data) as LiveMessage;
         if (["call_ringing", "call_ended", "call", "language"].includes(msg.kind)) {
           handler.current(msg); // a ringing phone must not wait
           return;
@@ -53,10 +55,28 @@ export function useLive(url: string | null, onMessage: (m: LiveMessage) => void,
       } catch {
         /* ignore malformed events */
       }
-    });
-    es.onerror = () => setConnected(false);
-    es.onopen = () => setConnected(true);
+    };
+    const connect = () => {
+      es = new EventSource(url);
+      es.addEventListener("update", update);
+      es.onerror = () => {
+        setConnected(false);
+        interrupted = true;
+        if (es.readyState === EventSource.CLOSED) {
+          retry = setTimeout(connect, delay);
+          delay = Math.min(delay * 2, 30000);
+        }
+      };
+      es.onopen = () => {
+        setConnected(true);
+        delay = 2000;
+        if (interrupted) handler.current({ topic: url, kind: "reconnected" });
+        interrupted = false;
+      };
+    };
+    connect();
     return () => {
+      clearTimeout(retry);
       clearTimeout(timer);
       es.close();
       setConnected(false);

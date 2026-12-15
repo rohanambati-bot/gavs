@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { BrandMark } from "@/components/brand";
+import { JuryEntry } from "@/components/owner/jury-entry";
 import { HeaderTools } from "@/components/owner/shell";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
@@ -86,6 +87,7 @@ export function LoginForm() {
               {t("login.submit")}
             </Button>
           </form>
+          {health?.demo && <JuryEntry compact loggedOut />}
           {health?.demo && <p className="mt-6 rounded-xl border border-dashed border-gold/50 bg-gold-soft/40 px-3 py-2 text-center text-sm text-ink-soft">
             {t("login.demo_hint")}
           </p>}

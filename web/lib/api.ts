@@ -64,3 +64,10 @@ export function errorText(e: unknown): string {
   if (e instanceof ApiError) return e.message.charAt(0).toUpperCase() + e.message.slice(1);
   return "Something went wrong. Please try again.";
 }
+
+/** The browser phone uses a scoped call token. Keep owner cookies on the web origin. */
+export function keypadSocketUrl(path: string) {
+  const url = new URL(path, process.env.NEXT_PUBLIC_API_ORIGIN || window.location.origin);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  return url.href;
+}

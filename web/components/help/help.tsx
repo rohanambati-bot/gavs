@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, createContext, useContext, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { toast } from "@/components/ui/toast";
+import { WhyDifferentLink } from "@/components/public/public-shell";
 import { fetcher } from "@/lib/api";
 import { LANG_NAMES, LANGS, type Lang } from "@/lib/format";
 import { type Key, readStored, useT, writeStored } from "@/lib/i18n";
@@ -15,7 +16,7 @@ import type { JobCard } from "@/lib/types";
 const TOUR_READY = true;
 const SEEN = "hgh-welcome-seen";
 const PENDING = "hgh-tour-pending";
-const NOT_FOR_WELCOME = ["/p/", "/k/", "/r/", "/phone/", "/check"]; // the karigar's own pages: no welcome there
+const NOT_FOR_WELCOME = ["/p/", "/k/", "/r/", "/phone/", "/check", "/welcome", "/why"]; // the karigar's own pages: no welcome there
 
 type StepId = "new" | "parchi" | "helpline" | "return" | "pay" | "verify";
 type Step = { id: StepId; target: string; href: (jobId?: string) => string; jobIn?: string[] };
@@ -51,9 +52,11 @@ export function HelpProvider({ children }: { children: React.ReactNode }) {
 
 function HelpLayer({ welcome, setWelcome }: { welcome: boolean; setWelcome: (v: boolean) => void }) {
   const { t } = useT();
+  const router = useRouter();
   const pathname = usePathname();
   const [tour, setTour] = useState(false);
   const loggedOut = pathname === "/login";
+  const excluded = NOT_FOR_WELCOME.some((p) => pathname.startsWith(p));
   const { data: health } = useSWR<{ demo: boolean }>("/api/health", fetcher);
   const demo = health?.demo === true;
 
@@ -86,8 +89,13 @@ function HelpLayer({ welcome, setWelcome }: { welcome: boolean; setWelcome: (v: 
 
   return (
     <>
-      {welcome && <Welcome onClose={closeWelcome} onTour={demo ? startTour : undefined} showDemoHint={demo && loggedOut} />}
-      {demo && tour && <Tour onExit={() => setTour(false)} />}
+      {welcome && !excluded && <Welcome onClose={closeWelcome} onTour={demo ? startTour : undefined}
+        onJury={demo ? () => {
+          closeWelcome();
+          writeStored(PENDING, "");
+          router.push(loggedOut ? "/welcome" : "/jury");
+        } : undefined} showDemoHint={demo && loggedOut} />}
+      {demo && tour && !excluded && <Tour onExit={() => setTour(false)} />}
     </>
   );
 }
@@ -117,7 +125,7 @@ function useEscape(onEscape: () => void) {
 const FULL_LANGS: Lang[] = ["en", "hi"];
 
 /** The first screen a judge sees. Phone first: language, video, tour button and skip all fit in 375x667 without scrolling. */
-function Welcome({ onClose, onTour, showDemoHint }: { onClose: () => void; onTour?: () => void; showDemoHint: boolean }) {
+function Welcome({ onClose, onTour, onJury, showDemoHint }: { onClose: () => void; onTour?: () => void; onJury?: () => void; showDemoHint: boolean }) {
   const { t, lang, setLang } = useT();
   const [started, setStarted] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -187,10 +195,13 @@ function Welcome({ onClose, onTour, showDemoHint }: { onClose: () => void; onTou
               </span>
             </button>
           )}
+          {!started && onJury && <p className="pointer-events-none absolute inset-x-3 top-3 rounded-xl bg-paper/95 px-3 py-2 text-center text-xs font-semibold leading-relaxed text-ink">
+            {t("jury.chat")} · {t("jury.keypad")}<br />{t("jury.trust")} · {t("jury.ledger")}
+          </p>}
           {failed && <p role="status" className="absolute inset-x-3 bottom-3 rounded-xl bg-paper p-3 text-center text-sm">{t("welcome.no_video")}</p>}
         </div>
 
-        <div role="group" aria-label={t("welcome.play")} className="mt-2 grid grid-cols-2 gap-2">
+        <div role="group" aria-label={t("welcome.play")} className="mt-2 grid grid-cols-3 gap-2">
           {(["quick", "full"] as const).map((k) => {
             const off = k === "full" && !FULL_LANGS.includes(lang);
             return (
@@ -201,11 +212,15 @@ function Welcome({ onClose, onTour, showDemoHint }: { onClose: () => void; onTou
               </button>
             );
           })}
+          <WhyDifferentLink className="!min-h-9 !rounded-lg !px-1 !text-xs [&>svg]:hidden" />
         </div>
 
         <div className="mt-3 grid gap-1">
           {onTour && <button type="button" onClick={onTour} className="h-12 rounded-xl bg-bahi px-4 font-semibold text-white hover:bg-bahi-deep">{t("welcome.start_tour")}</button>}
-          <button type="button" onClick={onClose} className="h-11 rounded-xl px-4 text-[15px] font-semibold text-muted hover:bg-paper-deep">{t("welcome.skip_app")}</button>
+          <div className={onJury ? "grid grid-cols-2 gap-1" : "grid"}>
+            <button type="button" onClick={onClose} className="h-11 rounded-xl px-2 text-sm font-semibold text-muted hover:bg-paper-deep">{t("welcome.skip_app")}</button>
+            {onJury && <button type="button" onClick={onJury} className="h-11 rounded-xl border border-bahi/30 px-2 text-sm font-semibold leading-tight text-bahi hover:bg-paper-deep">{t("jury.open")}</button>}
+          </div>
         </div>
         {showDemoHint && <p className="mt-1 text-center text-sm text-muted">{t("login.demo_hint")}</p>}
       </div>

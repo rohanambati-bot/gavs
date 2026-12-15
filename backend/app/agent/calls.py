@@ -86,6 +86,8 @@ def place_call(ctx: AppContext, *, job_id: str, purpose: str, enforce_hours: boo
         job = conn.execute(select(jobs).where(jobs.c.id == job_id)).mappings().first()
         if job is None:
             raise CallRefused("no_job", "job not found")
+        if job["shop_id"].startswith("shop_jury_") and ctx.settings.telephony_provider != "browser":
+            raise CallRefused("jury_requires_browser", "Jury practice never places real calls")
         k = conn.execute(select(karigars).where(karigars.c.id == job["karigar_id"])).mappings().one()
         busy = conn.execute(select(calls.c.id).where(and_(calls.c.karigar_id == k["id"],
                                                           calls.c.status.in_(("ringing", "in_progress"))))).first()

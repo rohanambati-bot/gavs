@@ -1,0 +1,58 @@
+[
+  {
+    "film": "impact",
+    "duration": 75,
+    "width": 1920,
+    "height": 1080,
+    "currentTime": 50.536178,
+    "paused": false,
+    "readyState": 4,
+    "error": null,
+    "decodedVideoFrames": 156,
+    "decodedAudioBytes": 127830,
+    "captions": 28,
+    "checkedAt": "2026-12-14T21:08:42.390Z"
+  },
+  {
+    "film": "impact-720p",
+    "duration": 75,
+    "width": 1280,
+    "height": 720,
+    "currentTime": 50.535085,
+    "paused": false,
+    "readyState": 4,
+    "error": null,
+    "decodedVideoFrames": 156,
+    "decodedAudioBytes": 64303,
+    "captions": 28,
+    "checkedAt": "2026-12-14T21:08:43.097Z"
+  },
+  {
+    "film": "walkthrough",
+    "duration": 300,
+    "width": 1920,
+    "height": 1080,
+    "currentTime": 156.520221,
+    "paused": false,
+    "readyState": 4,
+    "error": null,
+    "decodedVideoFrames": 152,
+    "decodedAudioBytes": 92740,
+    "captions": 132,
+    "checkedAt": "2026-12-14T21:08:43.821Z"
+  },
+  {
+    "film": "walkthrough-720p",
+    "duration": 300,
+    "width": 1280,
+    "height": 720,
+    "currentTime": 156.527684,
+    "paused": false,
+    "readyState": 4,
+    "error": null,
+    "decodedVideoFrames": 100,
+    "decodedAudioBytes": 27636,
+    "captions": 132,
+    "checkedAt": "2026-12-14T21:08:44.496Z"
+  }
+]

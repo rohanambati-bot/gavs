@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { Suspense, useState } from "react";
 import { useSWRConfig } from "swr";
 import { BrandMark } from "@/components/brand";
+import { WhyDifferentLink } from "@/components/public/public-shell";
 import { HelpButton } from "@/components/help/help";
 import { LANG_NAMES, LANGS, type Lang } from "@/lib/format";
 import { DemoRibbon, Skeleton } from "@/components/ui/primitives";
@@ -58,7 +59,7 @@ export function LangToggle({ className = "", compact = false }: { className?: st
 
 /** Language switcher plus the "?" that reopens the welcome screen. */
 export function HeaderTools({ compact = false }: { compact?: boolean }) {
-  return <div className="flex items-center gap-2"><LangToggle compact={compact} /><HelpButton /></div>;
+  return <div className="flex items-center gap-2"><WhyDifferentLink compact={compact} className={compact ? "" : "[&>span]:hidden sm:[&>span]:inline"} /><LangToggle compact={compact} /><HelpButton /></div>;
 }
 
 /** When the demo clock has been moved, every screen says so, with a way back to real time. */
@@ -131,10 +132,11 @@ export function OwnerShell({ children }: { children: ReactNode }) {
         {/* The active link depends on the URL, so it renders in the browser (inside Suspense). */}
         <Suspense fallback={<RailNav demo={demo} path={null} />}><LiveRailNav demo={demo} /></Suspense>
         <div className="mt-auto space-y-3 px-1">
+          <WhyDifferentLink className="w-full" />
           {demo && <DemoRibbon label={t("common.simulated")} />}
           <div className="flex items-center justify-between">
             <LiveDot connected={connected} />
-            <HeaderTools />
+            <LangToggle compact /><HelpButton />
           </div>
         </div>
       </aside>
@@ -174,7 +176,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
 function RailNav({ demo, path }: { demo: boolean; path: string | null }) {
   const { t } = useT();
   const items = [...NAV, { href: "/settings", tkey: "nav.settings" as Key, icon: Settings },
-    ...(demo ? [{ href: "/demo", tkey: "nav.demo" as Key, icon: FlaskConical }] : [])];
+    ...(demo ? [{ href: "/jury", tkey: "jury.label" as Key, icon: BookOpenCheck }, { href: "/demo", tkey: "nav.demo" as Key, icon: FlaskConical }] : [])];
   return (
     <nav className="flex flex-col gap-1" aria-label={t("nav.main")}>
       {items.map((n) => {

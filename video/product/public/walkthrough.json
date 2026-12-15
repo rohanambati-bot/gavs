@@ -1,0 +1,974 @@
+{
+  "duration": 300,
+  "audio": "walkthrough-mix.wav",
+  "scenes": [
+    {
+      "title": "When records disagree, who decides?",
+      "image": null,
+      "phone": false,
+      "body": "Gold issued. Agreed wastage. Delivery deadlines. Payments.",
+      "dark": true,
+      "start": 0.0,
+      "duration": 8.170551607744697,
+      "eyebrow": "01 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "One shared record.",
+      "image": "08-receipt",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 8.170551607744697,
+      "duration": 8.170551607744697,
+      "eyebrow": "01 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "A record both parties can access.",
+      "image": "02-whatsapp",
+      "phone": true,
+      "body": "A familiar business interface for the karigar.",
+      "dark": false,
+      "start": 16.341103215489394,
+      "duration": 8.170551607744697,
+      "eyebrow": "01 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Technology should adapt to people.",
+      "image": "02-whatsapp",
+      "phone": true,
+      "body": "WhatsApp prototype \u00b7 familiar messaging",
+      "dark": false,
+      "start": 24.51165482323409,
+      "duration": 12.943204052333927,
+      "eyebrow": "02 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "No smartphone?",
+      "image": "03-language-menu",
+      "phone": true,
+      "body": "Voice-call prototype designed for ordinary keypad phones.",
+      "dark": false,
+      "start": 37.454858875568014,
+      "duration": 12.943204052333927,
+      "eyebrow": "02 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Phone-based authentication.",
+      "image": "04-telugu-pin",
+      "phone": true,
+      "body": "A registered phone and a private PIN connect to the same record.",
+      "dark": false,
+      "start": 50.39806292790195,
+      "duration": 12.943204052333927,
+      "eyebrow": "02 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "First interaction. Choose Telugu.",
+      "image": "03-language-menu",
+      "phone": true,
+      "body": "Four languages. One connected system.",
+      "dark": false,
+      "start": 63.34126698023587,
+      "duration": 7.339953963835536,
+      "eyebrow": "03 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Preference saved.",
+      "image": "04-telugu-pin",
+      "phone": true,
+      "body": "The first Telugu session reaches the authenticated helpline.",
+      "dark": false,
+      "start": 70.68122094407141,
+      "duration": 7.339953963835536,
+      "eyebrow": "03 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Next call. Already in Telugu.",
+      "image": "05-return-telugu",
+      "phone": true,
+      "body": "The real returning session skips the first language menu.",
+      "dark": false,
+      "start": 78.02117490790694,
+      "duration": 7.339953963835536,
+      "eyebrow": "03 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Verify the saved PIN.",
+      "image": "06-return-pin",
+      "phone": true,
+      "body": "A familiar experience with PIN protection.",
+      "dark": false,
+      "start": 85.36112887174248,
+      "duration": 7.339953963835536,
+      "eyebrow": "03 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Change language when you choose.",
+      "image": "07-switch-language",
+      "phone": true,
+      "body": "Language stays under the karigar\u2019s control.",
+      "dark": false,
+      "start": 92.70108283557802,
+      "duration": 7.339953963835536,
+      "eyebrow": "03 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Follow an actual demonstration job.",
+      "image": "08-receipt",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 100.04103679941355,
+      "duration": 5.1390582968044525,
+      "eyebrow": "04 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "The karigar confirms the job.",
+      "image": "09-confirmed",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 105.180095096218,
+      "duration": 5.1390582968044525,
+      "eyebrow": "04 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "An authenticated conversation.",
+      "image": "10-ai-call",
+      "phone": true,
+      "body": "Browser call \u00b7 offline scripted assistant",
+      "dark": false,
+      "start": 110.31915339302245,
+      "duration": 5.1390582968044525,
+      "eyebrow": "04 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "\u201cTwo more days.\u201d",
+      "image": "11-date-readback",
+      "phone": true,
+      "body": "The assistant reads back the request.",
+      "dark": false,
+      "start": 115.45821168982691,
+      "duration": 5.1390582968044525,
+      "eyebrow": "04 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "The proposal waits for the owner.",
+      "image": "12-date-pending",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 120.59726998663136,
+      "duration": 5.1390582968044525,
+      "eyebrow": "04 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Owner approval comes first.",
+      "image": "13-date-approved",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 125.73632828343581,
+      "duration": 5.1390582968044525,
+      "eyebrow": "04 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Then record the final return.",
+      "image": "14-loss",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 130.87538658024027,
+      "duration": 5.1390582968044525,
+      "eyebrow": "04 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "What happens when they disagree?",
+      "image": "15-proposal",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 136.01444487704472,
+      "duration": 7.955105052888068,
+      "eyebrow": "05 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "The karigar rejects the deduction.",
+      "image": "16-objection",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 143.96954992993278,
+      "duration": 7.955105052888068,
+      "eyebrow": "05 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Disputed terms remain blocked.",
+      "image": "17-blocked",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 151.92465498282087,
+      "duration": 7.955105052888068,
+      "eyebrow": "05 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "A fresh proposal needs fresh approval.",
+      "image": "18-revised",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 159.87976003570893,
+      "duration": 7.955105052888068,
+      "eyebrow": "05 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Both parties agree.",
+      "image": "19-both-approved",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 167.83486508859698,
+      "duration": 7.955105052888068,
+      "eyebrow": "05 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "The earlier objection is preserved.",
+      "image": "22-job-final",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 175.78997014148507,
+      "duration": 7.955105052888068,
+      "eyebrow": "05 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Trust also requires evidence.",
+      "image": "20-verified",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 183.74507519437313,
+      "duration": 9.642153616238314,
+      "eyebrow": "06 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Check the receipt independently.",
+      "image": "21-receipt-check",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 193.38722881061145,
+      "duration": 9.642153616238314,
+      "eyebrow": "06 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "PIN authentication.",
+      "image": "06-return-pin",
+      "phone": true,
+      "body": "Registered phone \u00b7 hashed credentials \u00b7 failed-attempt lockout",
+      "dark": false,
+      "start": 203.02938242684976,
+      "duration": 9.642153616238314,
+      "eyebrow": "06 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "AI assistance. Human authority.",
+      "image": "12-date-pending",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 212.67153604308808,
+      "duration": 9.642153616238314,
+      "eyebrow": "06 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "704 passing tests.",
+      "image": null,
+      "phone": false,
+      "body": "Previously verified baseline: 624 backend \u00b7 35 frontend \u00b7 45 browser tests",
+      "dark": true,
+      "start": 222.31368965932637,
+      "duration": 9.642153616238314,
+      "eyebrow": "06 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "A connected business workflow.",
+      "image": "22-job-final",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 231.9558432755647,
+      "duration": 10.025443359975418,
+      "eyebrow": "07 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Gold. Deadlines. Shared decisions.",
+      "image": "23-history",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 241.9812866355401,
+      "duration": 10.025443359975418,
+      "eyebrow": "07 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "The same shared record.",
+      "image": "02-whatsapp",
+      "phone": true,
+      "body": "Accessible communication prototypes connect people to their records.",
+      "dark": false,
+      "start": 252.0067299955155,
+      "duration": 10.025443359975418,
+      "eyebrow": "07 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "One shared record. Two accountable parties.",
+      "image": null,
+      "phone": false,
+      "body": null,
+      "dark": true,
+      "start": 262.03217335549095,
+      "duration": 12.655942214836351,
+      "eyebrow": "08 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Every agreement remembered.",
+      "image": "20-verified",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 274.6881155703273,
+      "duration": 12.655942214836351,
+      "eyebrow": "08 / 08 \u00b7 Product walkthrough"
+    },
+    {
+      "title": "Digitizing gold. Preserving trust.",
+      "image": null,
+      "phone": false,
+      "body": "Har Gram Hisab \u00b7 Experience the interactive guided tour.",
+      "dark": true,
+      "start": 287.34405778516367,
+      "duration": 12.655942214836351,
+      "eyebrow": "08 / 08 \u00b7 Product walkthrough"
+    }
+  ],
+  "captions": [
+    {
+      "text": "Imagine a goldsmith working from a small workshop.",
+      "startMs": 0,
+      "endMs": 2762,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Every day, he receives gold from jewellers, creates jewellery and returns",
+      "startMs": 2762,
+      "endMs": 6559,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "the finished pieces. But the weight issued, agreed wastage, delivery deadlines",
+      "startMs": 6559,
+      "endMs": 10357,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "and payments are often recorded in notebooks or agreed over phone",
+      "startMs": 10357,
+      "endMs": 14155,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "calls. When those records disagree, who decides what is fair?",
+      "startMs": 14155,
+      "endMs": 17607,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "The jeweller? The karigar? Or whoever holds the notebook?",
+      "startMs": 17607,
+      "endMs": 20714,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "This is the problem Har Gram Hisab is designed to solve.",
+      "startMs": 20714,
+      "endMs": 24512,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Most digital solutions begin with a website, an application and a",
+      "startMs": 24512,
+      "endMs": 28503,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "new interface to learn. We asked a different question.",
+      "startMs": 28503,
+      "endMs": 31770,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "What if the karigar never needed to open our website?",
+      "startMs": 31770,
+      "endMs": 35398,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Our WhatsApp prototype brings business interactions into a familiar messaging interface.",
+      "startMs": 35398,
+      "endMs": 39390,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "A karigar can interact with the system without learning another complicated",
+      "startMs": 39390,
+      "endMs": 43382,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "dashboard. But what about someone who doesn't own a smartphone?",
+      "startMs": 43382,
+      "endMs": 47011,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Our multilingual voice-call prototype extends this experience to ordinary keypad phones.",
+      "startMs": 47011,
+      "endMs": 51003,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "With phone-based authentication and conversational assistance, the system is designed to",
+      "startMs": 51003,
+      "endMs": 54995,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "reach users who would otherwise be excluded.",
+      "startMs": 54995,
+      "endMs": 57535,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Two accessible channels. One connected system.",
+      "startMs": 57535,
+      "endMs": 59712,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Technology should adapt to people, not the other way around.",
+      "startMs": 59712,
+      "endMs": 63341,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "But we didn't stop at accessibility.",
+      "startMs": 63341,
+      "endMs": 65659,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "We made it personal. Imagine a karigar selecting Telugu during his",
+      "startMs": 65659,
+      "endMs": 69909,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "first phone interaction. The next time he calls, or our AI",
+      "startMs": 69909,
+      "endMs": 74158,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "contacts him for a follow-up, the conversation begins directly in Telugu.",
+      "startMs": 74158,
+      "endMs": 78407,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "The system recognizes his registered phone number and remembers his language",
+      "startMs": 78407,
+      "endMs": 82657,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "preference. No repeated registration. No complicated login.",
+      "startMs": 82657,
+      "endMs": 85361,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Just PIN verification. Selected the wrong language?",
+      "startMs": 85361,
+      "endMs": 88065,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "No problem. He can change his preference during the next interaction.",
+      "startMs": 88065,
+      "endMs": 92315,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Our AI remembers preferences across conversations, while keeping the user in",
+      "startMs": 92315,
+      "endMs": 96564,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "control. Every interaction becomes more familiar, accessible and personal.",
+      "startMs": 96564,
+      "endMs": 100041,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Now, let's follow a real workflow inside our demonstration environment.",
+      "startMs": 100041,
+      "endMs": 103435,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "A jeweller creates a new job-work order, records the gold issued,",
+      "startMs": 103435,
+      "endMs": 107168,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "the agreed wastage and the delivery deadline.",
+      "startMs": 107168,
+      "endMs": 109543,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "The karigar can access his own job details instead of depending",
+      "startMs": 109543,
+      "endMs": 113277,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "entirely on the jeweller's records.",
+      "startMs": 113277,
+      "endMs": 114973,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "But business doesn't always go according to plan.",
+      "startMs": 114973,
+      "endMs": 117688,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Suppose the karigar needs more time to complete an order.",
+      "startMs": 117688,
+      "endMs": 121082,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Our AI-assisted deadline negotiation helps prepare a proposed change for human",
+      "startMs": 121082,
+      "endMs": 124815,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "approval. The AI assists with the process, but it does not",
+      "startMs": 124815,
+      "endMs": 128548,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "independently authorize a critical business decision.",
+      "startMs": 128548,
+      "endMs": 130584,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Once the work is completed, the returned gold is recorded and",
+      "startMs": 130584,
+      "endMs": 134318,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "the accounting moves towards settlement.",
+      "startMs": 134318,
+      "endMs": 136014,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Now comes the most important part.",
+      "startMs": 136014,
+      "endMs": 138105,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "What happens when the jeweller and karigar disagree?",
+      "startMs": 138105,
+      "endMs": 140892,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Here, the jeweller proposes a settlement containing a deduction that the",
+      "startMs": 140892,
+      "endMs": 144724,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "karigar does not accept. In a traditional arrangement, the artisan may",
+      "startMs": 144724,
+      "endMs": 148557,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "have little power to challenge the final account.",
+      "startMs": 148557,
+      "endMs": 151344,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "In Har Gram Hisab, watch what happens.",
+      "startMs": 151344,
+      "endMs": 153783,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "The jeweller approves. The karigar rejects.",
+      "startMs": 153783,
+      "endMs": 155873,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "The settlement remains blocked. The system does not allow one party",
+      "startMs": 155873,
+      "endMs": 159706,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "to finalize disputed terms alone.",
+      "startMs": 159706,
+      "endMs": 161448,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Instead, replacement terms must be proposed and approved through the settlement",
+      "startMs": 161448,
+      "endMs": 165280,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "workflow. Now, both parties agree.",
+      "startMs": 165280,
+      "endMs": 167022,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Only then can the settlement proceed, subject to the system's validation.",
+      "startMs": 167022,
+      "endMs": 170854,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "This is not simply an approval button.",
+      "startMs": 170854,
+      "endMs": 173293,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "It is an authorization boundary enforced by the system.",
+      "startMs": 173293,
+      "endMs": 176429,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Because financial transparency should not depend on which party has more",
+      "startMs": 176429,
+      "endMs": 180261,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "power. Both parties deserve a voice.",
+      "startMs": 180261,
+      "endMs": 182351,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Both parties must agree.",
+      "startMs": 182351,
+      "endMs": 183745,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Trust also requires evidence. Har Gram Hisab maintains a hash-chained transaction",
+      "startMs": 183745,
+      "endMs": 188655,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "ledger designed to make record tampering detectable.",
+      "startMs": 188655,
+      "endMs": 191780,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "The system provides receipt verification, allowing transaction records to be independently",
+      "startMs": 191780,
+      "endMs": 196691,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "checked. Phone-based interactions are protected through PIN authentication, hashed credentials and",
+      "startMs": 196691,
+      "endMs": 201601,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "failed-attempt lockout controls. Our AI assists with workflows, while sensitive decisions",
+      "startMs": 201601,
+      "endMs": 206511,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "remain subject to human authorization.",
+      "startMs": 206511,
+      "endMs": 208743,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Behind this accessible experience is a tested application connecting business workflows,",
+      "startMs": 208743,
+      "endMs": 213654,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "communication interfaces, authorization and accounting.",
+      "startMs": 213654,
+      "endMs": 215886,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Our verified baseline recorded 624 passing backend tests, 35 frontend tests",
+      "startMs": 215886,
+      "endMs": 220796,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "and 45 browser tests. A total of 704 passing tests.",
+      "startMs": 220796,
+      "endMs": 225260,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "We are not only presenting an idea.",
+      "startMs": 225260,
+      "endMs": 228385,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "We are presenting working functionality with documented evidence.",
+      "startMs": 228385,
+      "endMs": 231956,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Behind these innovations is a complete business management experience.",
+      "startMs": 231956,
+      "endMs": 235298,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Jewellers can manage job-work orders, gold movement, deadlines and settlements.",
+      "startMs": 235298,
+      "endMs": 239011,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Karigars can access their own records and participate in settlement decisions.",
+      "startMs": 239011,
+      "endMs": 243095,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "The application brings these workflows together through a shared business system.",
+      "startMs": 243095,
+      "endMs": 247180,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "The dashboard is available for those who prefer it, while our",
+      "startMs": 247180,
+      "endMs": 251264,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "communication prototypes explore more accessible ways to interact.",
+      "startMs": 251264,
+      "endMs": 254235,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "We are not replacing a notebook with another complicated notebook.",
+      "startMs": 254235,
+      "endMs": 257948,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "We are connecting people, records and decisions through one accountable workflow.",
+      "startMs": 257948,
+      "endMs": 262032,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "The future of digital business should not belong only to people",
+      "startMs": 262032,
+      "endMs": 266294,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "who own smartphones, understand complicated applications or control the accounts.",
+      "startMs": 266294,
+      "endMs": 270168,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "It should also belong to the artisan working quietly in a",
+      "startMs": 270168,
+      "endMs": 274430,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "small workshop. With Har Gram Hisab, we are building towards that",
+      "startMs": 274430,
+      "endMs": 278692,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "future. No mandatory new application for WhatsApp interaction.",
+      "startMs": 278692,
+      "endMs": 281791,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "No smartphone requirement for ordinary voice-call access.",
+      "startMs": 281791,
+      "endMs": 284503,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "No unilateral settlement. One shared record.",
+      "startMs": 284503,
+      "endMs": 286827,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Two accountable parties. Agentic intelligence with human authority.",
+      "startMs": 286827,
+      "endMs": 289927,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Because when gold changes hands, trust should not disappear with it.",
+      "startMs": 289927,
+      "endMs": 294189,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Har Gram Hisab. Digitizing gold.",
+      "startMs": 294189,
+      "endMs": 296126,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Preserving trust. Experience it yourself through our interactive guided tour.",
+      "startMs": 296126,
+      "endMs": 300000,
+      "timestampMs": null,
+      "confidence": null
+    }
+  ]
+}

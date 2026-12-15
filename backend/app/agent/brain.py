@@ -141,6 +141,12 @@ def validate(raw: Any, *, lang: str, corpus: str) -> BrainOut:
     if not isinstance(raw, dict) or not isinstance(raw.get("say"), str):
         raise BadOutput("not an object with a `say` string")
     say = raw["say"].strip()
+    # Reject malformed model JSON before truthiness, set membership or dict operations.
+    for field in ("tool", "end_outcome"):
+        if raw.get(field) is not None and not isinstance(raw[field], str):
+            raise BadOutput(f"{field} must be a string or null")
+    if raw.get("args") is not None and not isinstance(raw["args"], dict):
+        raise BadOutput("args must be an object")
     tool = raw.get("tool") or None
     end = raw.get("end_outcome") or None
     if tool is not None and tool not in {t["name"] for t in TOOLS}:

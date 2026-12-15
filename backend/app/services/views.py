@@ -84,6 +84,28 @@ def _event_view(e: dict) -> dict[str, Any]:
             "created_at": e["created_at"], "payload": e["payload"], "receipt_code": receipt_code(e["hash"])}
 
 
+def _term_change_view(change: dict, *, public: bool = False) -> dict:
+    """Expose only the old accounting fields needed to review a correction."""
+    out = {key: value for key, value in change.items() if key != "basis" or not public}
+    if change["kind"] != "correction":
+        return out
+    basis = change.get("basis", {})
+    payload = change["payload"]
+    target = next((row for row in [*basis.get("issues", []), *basis.get("returns", [])]
+                   if row["seq"] == payload.get("target_seq")), {})
+    allowed = {"gross_mg", "piece_mg", "stones_mg", "scrap_mg", "dust_mg", "dust_recovered_fine_mg",
+               "fineness", "karat", "item", "labour_paise", "wastage_bp"}
+    before = {}
+    for key in payload.get("changes", {}):
+        if key not in allowed:
+            continue
+        source = basis if key in {"karat", "item", "labour_paise", "wastage_bp"} else target
+        if key in source and (source[key] is None or type(source[key]) in (int, str)):
+            before[key] = source[key]
+    out["before"] = before
+    return out
+
+
 def job_detail(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, Any]:
     state = job_row["state"]
     k = conn.execute(select(karigars).where(karigars.c.id == state["karigar_id"])).mappings().first()
@@ -98,7 +120,7 @@ def job_detail(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, An
         **job_card(state, dict(k) if k else None, ctx.clock.today()),
         "karigar": {"id": state["karigar_id"], "name": display_name(k), "phone": k["phone"] if k else None,
                     "language": k["language"] if k else None, "upi_id": k.get("upi_id") if k else None},
-        "state": state,
+        "state": {**state, "term_changes": [_term_change_view(change) for change in state.get("term_changes", [])]},
         "timeline": [_event_view(dict(e)) for e in evs],
         "calls": [_call_view(dict(c)) for c in call_rows.mappings()],
         "messages": [dict(m) for m in msg_rows.mappings()],
@@ -139,6 +161,7 @@ def parchi_view(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, A
             "labour_paise": state["labour_paise"], "due_date": state["due_date"], "status": state["status"],
             "issued_at": state["issued_at"],
         },
+        "term_changes": [_term_change_view(change, public=True) for change in state.get("term_changes", [])],
         "version_seq": state["version_seq"],
         "receipt": {"id": f"HGH-{state['job_no']:04d}-{state['version_seq']}",
                     "code": receipt_code(version["hash"]) if version else None},

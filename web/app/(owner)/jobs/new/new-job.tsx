@@ -169,7 +169,7 @@ export function NewJobScreen() {
   }, [todayIso, lang]);
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div data-jury-parsed={heard ? "true" : "false"} className="mx-auto max-w-5xl">
       <Link href="/" className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-muted hover:text-ink">
         <ArrowLeft className="size-4" aria-hidden /> {t("common.back")}
       </Link>

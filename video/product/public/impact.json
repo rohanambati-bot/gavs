@@ -1,0 +1,278 @@
+{
+  "duration": 70,
+  "audio": "impact-mix.wav",
+  "scenes": [
+    {
+      "title": "Gold is measured in milligrams. Trust isn't.",
+      "image": null,
+      "phone": false,
+      "body": null,
+      "dark": true,
+      "start": 0.0,
+      "duration": 4.086659166666666,
+      "eyebrow": "01 / 08 \u00b7 Impact"
+    },
+    {
+      "title": "One shared record. Two accountable parties.",
+      "image": "08-receipt",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 4.086659166666666,
+      "duration": 7.3116525,
+      "eyebrow": "02 / 08 \u00b7 Impact"
+    },
+    {
+      "title": "A familiar conversation.",
+      "image": "02-whatsapp",
+      "phone": true,
+      "body": "WhatsApp prototype \u00b7 connected to the shared record",
+      "dark": false,
+      "start": 11.398311666666666,
+      "duration": 10.407646944444444,
+      "eyebrow": "03 / 08 \u00b7 Impact"
+    },
+    {
+      "title": "Ordinary keypad phones.",
+      "image": "03-language-menu",
+      "phone": true,
+      "body": "Multilingual voice-call prototype \u00b7 browser demonstration",
+      "dark": false,
+      "start": 21.80595861111111,
+      "duration": 7.18265361111111,
+      "eyebrow": "04 / 08 \u00b7 Impact"
+    },
+    {
+      "title": "Choose Telugu once.",
+      "image": "04-telugu-pin",
+      "phone": true,
+      "body": "A language preference that continues across conversations.",
+      "dark": false,
+      "start": 28.98861222222222,
+      "duration": 3.701415277777778,
+      "eyebrow": "05 / 08 \u00b7 Impact"
+    },
+    {
+      "title": "Your next conversation. In Telugu.",
+      "image": "05-return-telugu",
+      "phone": true,
+      "body": "Same registered phone. Saved preference. PIN verification.",
+      "dark": false,
+      "start": 32.6900275,
+      "duration": 3.701415277777778,
+      "eyebrow": "05 / 08 \u00b7 Impact"
+    },
+    {
+      "title": "Secure PIN. User control.",
+      "image": "06-return-pin",
+      "phone": true,
+      "body": "A returning call still requires PIN verification.",
+      "dark": false,
+      "start": 36.391442777777776,
+      "duration": 3.701415277777778,
+      "eyebrow": "05 / 08 \u00b7 Impact"
+    },
+    {
+      "title": "The jeweller proposes.",
+      "image": "15-proposal",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 40.09285805555555,
+      "duration": 4.316313796296296,
+      "eyebrow": "06 / 08 \u00b7 Impact"
+    },
+    {
+      "title": "The karigar disagrees.",
+      "image": "16-objection",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 44.40917185185185,
+      "duration": 4.316313796296296,
+      "eyebrow": "06 / 08 \u00b7 Impact"
+    },
+    {
+      "title": "Settlement blocked.",
+      "image": "17-blocked",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 48.725485648148144,
+      "duration": 4.316313796296296,
+      "eyebrow": "06 / 08 \u00b7 Impact"
+    },
+    {
+      "title": "AI proposes. People decide.",
+      "image": "12-date-pending",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 53.041799444444436,
+      "duration": 4.481424583333333,
+      "eyebrow": "07 / 08 \u00b7 Impact"
+    },
+    {
+      "title": "A record both sides can check.",
+      "image": "20-verified",
+      "phone": false,
+      "body": null,
+      "dark": false,
+      "start": 57.52322402777777,
+      "duration": 4.481424583333333,
+      "eyebrow": "07 / 08 \u00b7 Impact"
+    },
+    {
+      "title": "Digitizing gold. Preserving trust.",
+      "image": null,
+      "phone": false,
+      "body": "Built for the jeweller. Designed for the karigar.",
+      "dark": true,
+      "start": 62.0046486111111,
+      "duration": 7.9953513888888885,
+      "eyebrow": "08 / 08 \u00b7 Impact"
+    }
+  ],
+  "captions": [
+    {
+      "text": "Gold is measured in milligrams.",
+      "startMs": 0,
+      "endMs": 2046,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Trust isn't.",
+      "startMs": 2046,
+      "endMs": 2864,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Across small jewellery workshops, handwritten records can turn gold accounting into",
+      "startMs": 4087,
+      "endMs": 8552,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "disputes and delayed payments.",
+      "startMs": 8552,
+      "endMs": 10175,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Introducing Har Gram Hisab. Why force artisans to learn another application?",
+      "startMs": 11398,
+      "endMs": 15991,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Through our WhatsApp prototype, a familiar conversation becomes a business interface.",
+      "startMs": 15991,
+      "endMs": 20583,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "No smartphone? Our multilingual voice-call prototype is designed for ordinary keypad",
+      "startMs": 21806,
+      "endMs": 26849,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "phones too.",
+      "startMs": 26849,
+      "endMs": 27766,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "And our AI remembers you.",
+      "startMs": 28989,
+      "endMs": 30965,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Choose Telugu once, and your next conversation begins in Telugu.",
+      "startMs": 30965,
+      "endMs": 34917,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "No repeated registration. Just your secure PIN, and you're ready.",
+      "startMs": 34917,
+      "endMs": 38870,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "But accessibility is only the beginning.",
+      "startMs": 40093,
+      "endMs": 42699,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Watch this. A jeweller proposes a settlement.",
+      "startMs": 42699,
+      "endMs": 45739,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "The karigar rejects the deduction.",
+      "startMs": 45739,
+      "endMs": 47910,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Settlement blocked. Neither party can finalize a settlement alone.",
+      "startMs": 47910,
+      "endMs": 51819,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Agentic AI assists with decisions.",
+      "startMs": 53042,
+      "endMs": 55622,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Humans retain authority. And a tamper-evident ledger makes transactions verifiable.",
+      "startMs": 55622,
+      "endMs": 60782,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Har Gram Hisab. Digitizing gold.",
+      "startMs": 62005,
+      "endMs": 64262,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Preserving trust. Built for the jeweller.",
+      "startMs": 64262,
+      "endMs": 66971,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "Designed for the karigar.",
+      "startMs": 66971,
+      "endMs": 68777,
+      "timestampMs": null,
+      "confidence": null
+    }
+  ]
+}

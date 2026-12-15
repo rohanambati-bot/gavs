@@ -13,12 +13,15 @@ export function Sheet({ open, onClose, title, description, children, footer, wid
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
+  const close = useRef(onClose);
+
+  useEffect(() => { close.current = onClose; }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
     lastFocus.current = document.activeElement as HTMLElement;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") close.current();
       if (e.key === "Tab" && panel.current) {
         const items = panel.current.querySelectorAll<HTMLElement>(
           'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
@@ -33,13 +36,15 @@ export function Sheet({ open, onClose, title, description, children, footer, wid
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    setTimeout(() => panel.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus(), 30);
+    const focusTimer = setTimeout(() =>
+      panel.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus({ preventScroll: true }), 30);
     return () => {
+      clearTimeout(focusTimer);
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
-      lastFocus.current?.focus?.();
+      lastFocus.current?.focus({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || typeof document === "undefined") return null;
   return createPortal(

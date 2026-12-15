@@ -27,6 +27,7 @@ from app.api.schemas import (
     PortalLinksIn,
     SayIn,
     SettleDecisionIn,
+    TermChangeDecisionIn,
 )
 from app.context import AppContext
 from app.core.security import new_id
@@ -38,7 +39,7 @@ from app.services import jobs as cmd
 
 router = APIRouter(prefix="/api")
 
-PUBLIC_LIMIT = [Depends(limit("public", 60))]
+PUBLIC_LIMIT = [Depends(limit("public"))]
 
 
 def _job(ctx: AppContext, token: str) -> dict:
@@ -365,3 +366,14 @@ def call_tts(call_id: str, body: SayIn, token: str = Query(...), ctx: AppContext
     except SpeechUnavailable as exc:
         raise ApiError(503, "speech_unavailable", str(exc)) from exc
     return Response(content=wav, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/p/{token}/term-change", dependencies=PUBLIC_LIMIT)
+def parchi_term_change(token: str, body: TermChangeDecisionIn, ctx: AppContext = Depends(get_ctx)):
+    from app.domain.job import Actor
+
+    job = _job(ctx, token)
+    out = cmd.decide_term_change(ctx, job_id=job["id"], proposal_seq=body.proposal_seq,
+                                 approve=body.approve, reason=body.reason, actor=Actor.KARIGAR,
+                                 karigar_id=job["karigar_id"], channel="parchi_link")
+    return {"result": out.result, "parchi": _parchi(ctx, job["id"])}

@@ -1,0 +1,233 @@
+{
+  "id": "impact",
+  "lang": "en",
+  "src": "/jury-media/impact-en.mp4",
+  "poster": "/jury-media/impact-en.jpg",
+  "captions": "/jury-media/impact-en.vtt",
+  "transcript": "Gold is measured in milligrams. Trust isn't.\n\nAcross small jewellery workshops, handwritten records can turn gold accounting into disputes and delayed payments.\n\nIntroducing Har Gram Hisab. Our WhatsApp prototype puts receipts in a familiar chat. For rural artisans, we simulate calls to basic keypad phones, also called feature phones.\n\nA smartphone should never be a prerequisite for financial transparency.\n\nAnd our AI remembers you. Choose Telugu once, and your next conversation begins in Telugu. No repeated registration. Just your secure PIN, and you're ready.\n\nBut accessibility is only the beginning. Watch this. A jeweller proposes a settlement. The karigar rejects the deduction. Settlement blocked. Neither party can finalize a settlement alone.\n\nAgentic AI assists with decisions. Humans retain authority. And a tamper-evident ledger makes transactions verifiable.\n\nHar Gram Hisab. Digitizing gold. Preserving trust. Built for the jeweller. Designed for the karigar.",
+  "durationSeconds": 75.0,
+  "title": "Impact film",
+  "lowBandwidthSrc": "/jury-media/impact-en-720p.mp4",
+  "lowBandwidthBytes": 1920134,
+  "transcriptFile": "/jury-media/impact-en.txt",
+  "srt": "/jury-media/impact-en.srt",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "videoCodec": "h264",
+  "audioCodec": "aac",
+  "pixelFormat": "yuv420p",
+  "colorSpace": "bt709",
+  "faststart": true,
+  "sha256": "ce1a503f44320284df9464b511c5911dc40b2e1670cb4ea87b8637ebb0a3761a",
+  "bytes": 5851698,
+  "narration": {
+    "provider": "Indic Tiny TTS by Sulabh Katiyar (local ONNX)",
+    "voice": "Indian English female · Documentary B",
+    "license": "CC BY 4.0 acoustic model, MIT Vocos decoder",
+    "training": "LIMMITS 2024 SYSPIN, Indian Institute of Science, Bangalore",
+    "modelCard": "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-english/blob/c2b1dd7607a2198483a7373a4d861e6663cc1c7c/LICENSE.md",
+    "paidCalls": 0
+  },
+  "verification": {
+    "label": "Autonomous jury acceptance run",
+    "date": "2026-12-15",
+    "source": "docs/JURY_RUN.md",
+    "backend": 628,
+    "frontendUnit": 51,
+    "browser": 53,
+    "total": 732
+  },
+  "chapters": [
+    {
+      "start": 0,
+      "end": 4.3,
+      "captions": [
+        {
+          "start": 0.28,
+          "end": 2.432,
+          "text": "Gold is measured in milligrams."
+        },
+        {
+          "start": 2.739,
+          "end": 3.655,
+          "text": "Trust isn't."
+        }
+      ]
+    },
+    {
+      "start": 4.3,
+      "end": 11.5,
+      "captions": [
+        {
+          "start": 4.36,
+          "end": 7.828,
+          "text": "Across small jewellery workshops, handwritten records can"
+        },
+        {
+          "start": 7.828,
+          "end": 10.963,
+          "text": "turn gold accounting into disputes and delayed payments."
+        }
+      ]
+    },
+    {
+      "start": 11.5,
+      "end": 24.9,
+      "captions": [
+        {
+          "start": 11.56,
+          "end": 14.088,
+          "text": "Introducing Har Gram Hisab."
+        },
+        {
+          "start": 14.378,
+          "end": 18.107,
+          "text": "Our WhatsApp prototype puts receipts in a familiar chat."
+        },
+        {
+          "start": 18.397,
+          "end": 21.105,
+          "text": "For rural artisans, we simulate calls to"
+        },
+        {
+          "start": 21.105,
+          "end": 24.378,
+          "text": "basic keypad phones, also called feature phones."
+        }
+      ]
+    },
+    {
+      "start": 24.9,
+      "end": 30,
+      "captions": [
+        {
+          "start": 24.96,
+          "end": 26.918,
+          "text": "A smartphone should never be a"
+        },
+        {
+          "start": 26.918,
+          "end": 29.472,
+          "text": "prerequisite for financial transparency."
+        }
+      ]
+    },
+    {
+      "start": 30,
+      "end": 41.3,
+      "captions": [
+        {
+          "start": 30.06,
+          "end": 31.676,
+          "text": "And our AI remembers you."
+        },
+        {
+          "start": 31.965,
+          "end": 35.942,
+          "text": "Choose Telugu once, and your next conversation begins in Telugu."
+        },
+        {
+          "start": 36.232,
+          "end": 38.052,
+          "text": "No repeated registration."
+        },
+        {
+          "start": 38.341,
+          "end": 40.779,
+          "text": "Just your secure PIN, and you're ready."
+        }
+      ]
+    },
+    {
+      "start": 41.3,
+      "end": 56.1,
+      "captions": [
+        {
+          "start": 41.36,
+          "end": 43.913,
+          "text": "But accessibility is only the beginning."
+        },
+        {
+          "start": 44.207,
+          "end": 45.208,
+          "text": "Watch this."
+        },
+        {
+          "start": 45.502,
+          "end": 47.751,
+          "text": "A jeweller proposes a settlement."
+        },
+        {
+          "start": 48.045,
+          "end": 50.005,
+          "text": "The karigar rejects the deduction."
+        },
+        {
+          "start": 50.299,
+          "end": 51.632,
+          "text": "Settlement blocked."
+        },
+        {
+          "start": 52.662,
+          "end": 55.57,
+          "text": "Neither party can finalize a settlement alone."
+        }
+      ]
+    },
+    {
+      "start": 56.1,
+      "end": 65.5,
+      "captions": [
+        {
+          "start": 56.16,
+          "end": 58.698,
+          "text": "Agentic AI assists with decisions."
+        },
+        {
+          "start": 58.992,
+          "end": 60.998,
+          "text": "Humans retain authority."
+        },
+        {
+          "start": 61.292,
+          "end": 64.971,
+          "text": "And a tamper-evident ledger makes transactions verifiable."
+        }
+      ]
+    },
+    {
+      "start": 65.5,
+      "end": 75,
+      "captions": [
+        {
+          "start": 65.56,
+          "end": 66.757,
+          "text": "Har Gram Hisab."
+        },
+        {
+          "start": 67.047,
+          "end": 68.48,
+          "text": "Digitizing gold."
+        },
+        {
+          "start": 68.771,
+          "end": 70.183,
+          "text": "Preserving trust."
+        },
+        {
+          "start": 70.473,
+          "end": 71.833,
+          "text": "Built for the jeweller."
+        },
+        {
+          "start": 72.123,
+          "end": 73.936,
+          "text": "Designed for the karigar."
+        }
+      ]
+    }
+  ],
+  "captionsTiming": "Absolute cue boundaries from the documentary narration timeline",
+  "captureEvidence": "video/product/public/capture/evidence.json"
+}

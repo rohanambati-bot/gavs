@@ -315,8 +315,8 @@ export function TopUpSheet({ job, open, onClose }: { job: JobDetail; open: boole
     setBusy(true);
     setError(null);
     try {
-      await api(`/api/jobs/${job.id}/top-up`, { body: { weight_g: weight } });
-      toast(t("topup.done"));
+      const updated = await api<JobDetail>(`/api/jobs/${job.id}/top-up`, { body: { weight_g: weight } });
+      toast(t(updated.state.term_changes?.some((p) => p.status === "pending") ? "terms.pending" : "topup.done"));
       onClose();
       refresh();
     } catch (e) {
@@ -356,8 +356,8 @@ export function CorrectionSheet({ job, open, onClose }: { job: JobDetail; open: 
     setBusy(true);
     setError(null);
     try {
-      await api(`/api/jobs/${job.id}/corrections`, { body: { target_seq: target, reason, [field]: value } });
-      toast(t(kind === "issue" ? "correct.done_issue" : "correct.done_return"));
+      const updated = await api<JobDetail>(`/api/jobs/${job.id}/corrections`, { body: { target_seq: target, reason, [field]: value } });
+      toast(t(updated.state.term_changes?.some((p) => p.status === "pending") ? "terms.pending" : kind === "issue" ? "correct.done_issue" : "correct.done_return"));
       onClose();
       refresh();
     } catch (e) {

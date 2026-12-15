@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import make_url, select
 
 from app.config import Settings
 from app.context import AppContext, build_context
@@ -17,6 +17,14 @@ from app.services.links import parchi_token, portal_token
 
 def make_settings(tmp_path, **overrides) -> Settings:
     url = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{tmp_path / 'test.db'}"
+    if os.environ.get("TEST_DATABASE_URL"):
+        target = make_url(url)
+        # Fixtures wipe the whole database, including the protected event history.
+        if target.get_backend_name() in {"postgres", "postgresql"} and (
+            target.host not in {"127.0.0.1", "::1", "localhost"} or target.database != "hgh_test"
+            or target.query or os.environ.get("DATABASE_ADMIN_URL", url) != url
+        ):
+            raise RuntimeError("Use scripts/check_postgres.sh with a disposable local hgh_test database")
     base = dict(
         app_env="test", demo_mode=True, demo_language="hi", secret_key="test-secret-key-that-is-long-enough-123",
         database_url=url, storage_dir=tmp_path / "uploads", backup_dir=tmp_path / "backups",
@@ -36,7 +44,7 @@ def settings(tmp_path) -> Settings:
 @pytest.fixture
 def ctx(settings) -> AppContext:
     c = build_context(settings)
-    if settings.database_url.startswith("postgresql"):
+    if settings.database_url.startswith("postgres"):
         from app.seed import wipe
 
         wipe(c)

@@ -1,0 +1,61 @@
+{
+  "product": "Har Gram Hisab",
+  "verification": {
+    "label": "Hosted submission validation",
+    "date": "2026-12-15",
+    "source": "docs/HOSTED_JURY.md",
+    "backend": 677,
+    "frontendUnit": 54,
+    "browser": 53,
+    "total": 784
+  },
+  "recordedVerification": {
+    "label": "Autonomous jury acceptance run",
+    "date": "2026-12-15",
+    "source": "docs/JURY_RUN.md",
+    "backend": 628,
+    "frontendUnit": 51,
+    "browser": 53,
+    "total": 732
+  },
+  "features": [
+    {
+      "id": "receipt",
+      "implementation": "backend/app/services/jobs.py:karigar_confirm / karigar_dispute / correct",
+      "tests": "backend/tests/unit/test_job_state.py:test_dispute_then_correction_then_confirm"
+    },
+    {
+      "id": "settlement",
+      "implementation": "backend/app/domain/job.py:SETTLEMENT_PROPOSED / SETTLEMENT_APPROVED / SETTLEMENT_DISPUTED",
+      "tests": "backend/tests/unit/test_job_state.py:test_karigar_dispute_blocks_settlement_until_a_new_proposal"
+    },
+    {
+      "id": "access",
+      "implementation": "backend/app/helpline/machine.py:HelplineSession.on_digit",
+      "tests": "backend/tests/telephony/test_browser_call.py:test_the_wrong_pin_never_reaches_the_job"
+    },
+    {
+      "id": "assistant",
+      "implementation": "backend/app/agent/tools.py:ToolBox.propose_due_date",
+      "tests": "backend/tests/unit/test_job_state.py:test_agent_can_only_propose"
+    },
+    {
+      "id": "ledger",
+      "implementation": "backend/app/services/store.py:append_event / verify_shop_chain",
+      "tests": "web/tests/e2e/demo-story.spec.ts"
+    },
+    {
+      "id": "gold",
+      "implementation": "backend/app/domain/loss.py:compute_loss",
+      "tests": "backend/tests/unit/test_loss.py"
+    }
+  ],
+  "boundaries": [
+    "Synthetic demo records; WhatsApp simulator and browser telephony.",
+    "Private worker and record URLs are bearer links with scoped access; keep them private.",
+    "Speech prepares reviewable drafts; assistant date requests require owner decisions.",
+    "Settlement requires both role approvals; this is not a universal veto over all operations.",
+    "Tamper-evident history is not a claim of tamper-proof security.",
+    "Public educational demo uses synthetic data. Live communications, bank transfers and measured social impact remain unverified."
+  ]
+}

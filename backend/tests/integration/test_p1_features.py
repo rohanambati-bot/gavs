@@ -204,14 +204,23 @@ def test_refiner_link_report_and_apply_rerun_the_loss_check(owner, anon, demo_jo
     assert owner.get(f"/api/uploads/{upload}").content == image
     # A new weighing can reduce the dust available between reporting and applying.
     correction = {"target_seq": r.json()["state"]["returns"][-1]["seq"], "reason": "weighed again"}
-    assert owner.post(f"/api/jobs/{jid}/corrections", json={**correction, "dust_g": "0.350"}).is_success
+    proposed = owner.post(f"/api/jobs/{jid}/corrections", json={**correction, "dust_g": "0.350"})
+    assert proposed.is_success
+    assert proposed.json()["state"]["returns"][-1]["dust_mg"] == 538
+    worker_path = f"/api/p/{demo_job['token']}/term-change"
+    seq = proposed.json()["state"]["term_changes"][-1]["seq"]
+    assert anon.post(worker_path, json={"proposal_seq": seq, "approve": True}).is_success
     apply_url = f"/api/jobs/{jid}/refiner/{made['id']}/apply"
     assert owner.post(apply_url).status_code == 400
     assert anon.get(f"/api/f/{token}").json()["applied"] is False
     assert anon.post(f"/api/f/{token}", data={"fine_g": "0.310"}).is_success
     assert anon.get(f"/api/f/{token}").json()["report"]["upload_id"] == upload
     assert owner.get("/api/agent/desk").json()["waiting"][-1]["kind"] in ("refiner", "settle", "pay", "date")
-    job = owner.post(apply_url).json()
+    proposed = owner.post(apply_url).json()
+    assert proposed["refiner"][0]["applied_at"] is None
+    seq = proposed["state"]["term_changes"][-1]["seq"]
+    assert anon.post(worker_path, json={"proposal_seq": seq, "approve": True}).is_success
+    job = owner.get(f"/api/jobs/{jid}").json()
     assert job["refiner"][0]["applied_at"] and job["state"]["loss"] is not None
     assert job["refiner"][0]["url"] == made["url"] and job["refiner"][0]["dust_mg"] == 350
     assert anon.post(f"/api/f/{token}", data={"fine_g": "0.400"}).status_code == 409  # used: cannot change now
@@ -372,7 +381,10 @@ def test_itc04_counts_a_job_s_losses_once_after_a_refiner_recheck(owner, demo_jo
                                                  "final": True})
     made = owner.post(f"/api/jobs/{jid}/refiner").json()
     owner.post(f"/api/f/{made['url'].rsplit('/', 1)[1]}", data={"fine_g": "0.410"})
-    owner.post(f"/api/jobs/{jid}/refiner/{made['id']}/apply")
+    pending = owner.post(f"/api/jobs/{jid}/refiner/{made['id']}/apply").json()
+    seq = pending["state"]["term_changes"][-1]["seq"]
+    assert owner.post(f"/api/p/{demo_job['token']}/term-change", json={
+        "proposal_seq": seq, "approve": True}).is_success
     ch = owner.get(f"/api/jobs/{jid}").json()["challan"]["no"]
     text = owner.get(f"/api/reports/itc04?fy={fy_of(app_ctx.clock.today())[0]}").text
     losses = [x["losses_g"] for x in csv.DictReader(text.splitlines()[1:])

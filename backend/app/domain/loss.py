@@ -113,6 +113,8 @@ def compute_loss(
     if tolerance_mg < 0:
         raise LossInputError("tolerance cannot be negative")
     for r in returns:
+        if r.dust_recovered_fine_mg is not None and not 0 <= r.dust_recovered_fine_mg <= r.dust_mg:
+            raise LossInputError("fine gold recovered must be between zero and the weight of the dust")
         if r.stones_mg > r.piece_mg:
             raise LossInputError("stones cannot weigh more than the piece they are set in")
         for v in (r.piece_mg, r.stones_mg, r.scrap_mg, r.dust_mg):

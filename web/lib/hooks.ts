@@ -42,7 +42,10 @@ export function useRequireLogin() {
   const me = useMe();
   const router = useRouter();
   useEffect(() => {
-    if (me.error && isAuthError(me.error)) router.replace(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+    if (me.error && isAuthError(me.error)) {
+      const path = window.location.pathname;
+      router.replace(path === "/jury" ? "/welcome" : `/login?next=${encodeURIComponent(path)}`);
+    }
   }, [me.error, router]);
   return me;
 }

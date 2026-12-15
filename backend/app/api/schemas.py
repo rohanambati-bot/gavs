@@ -303,3 +303,9 @@ class InboundCallIn(Strict):
 class TamperIn(Strict):
     seq: int | None = None
     piece_g: str = "54.310"
+
+
+class TermChangeDecisionIn(Strict):
+    proposal_seq: int = Field(ge=1)
+    approve: bool
+    reason: str = Field(default="", max_length=300)

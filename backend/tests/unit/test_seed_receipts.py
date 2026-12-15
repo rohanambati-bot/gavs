@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.config import Settings
 from app.context import build_context
 from app.db import events, jobs
 from app.domain.units import receipt_code
+from app.main import create_app
 from app.seed import seed_demo
-from app.services import ledger
 
 INTRO_VIDEO_CODE = "3DEF-33F7"
 
@@ -31,7 +32,11 @@ def _seeded(tmp_path, name: str, day: str | None = None):
 
 def test_the_intro_receipt_is_found_by_the_public_check_on_a_fresh_seed(tmp_path):
     ctx, _ = _seeded(tmp_path, "a")
-    res = ledger.check_receipt_code(ctx, INTRO_VIDEO_CODE)
+    # Exercise the public URL a judge uses, not only the ledger function.
+    with TestClient(create_app(ctx.settings, ctx=ctx)) as client:
+        response = client.get(f"/api/check/{INTRO_VIDEO_CODE}")
+    assert response.status_code == 200
+    res = response.json()
     assert res["matches"] and res["matches"][0]["intact"] is True
 
 

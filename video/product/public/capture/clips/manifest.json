@@ -1,0 +1,140 @@
+[
+  {
+    "image": "01-guide",
+    "source": "owner.webm",
+    "startSeconds": 0.635,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "02-whatsapp",
+    "source": "phone.webm",
+    "startSeconds": 0.29700000000000015,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "03-language-menu",
+    "source": "phone.webm",
+    "startSeconds": 3.9269999999999996,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "04-telugu-pin",
+    "source": "phone.webm",
+    "startSeconds": 6.7459999999999996,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "05-return-telugu",
+    "source": "phone.webm",
+    "startSeconds": 7.847,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "06-return-pin",
+    "source": "phone.webm",
+    "startSeconds": 10.38,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "07-switch-language",
+    "source": "phone.webm",
+    "startSeconds": 11.581000000000001,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "08-receipt",
+    "source": "receipt.webm",
+    "startSeconds": 0,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "09-confirmed",
+    "source": "receipt.webm",
+    "startSeconds": 0.16700000000000004,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "10-ai-call",
+    "source": "phone.webm",
+    "startSeconds": 17.825,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "11-date-readback",
+    "source": "phone.webm",
+    "startSeconds": 18.811,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "12-date-pending",
+    "source": "owner.webm",
+    "startSeconds": 21.651,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "13-date-approved",
+    "source": "owner.webm",
+    "startSeconds": 22.667,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "14-loss",
+    "source": "owner.webm",
+    "startSeconds": 23.702,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "15-proposal",
+    "source": "receipt.webm",
+    "startSeconds": 8.881,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "16-objection",
+    "source": "receipt.webm",
+    "startSeconds": 9.979000000000001,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "17-blocked",
+    "source": "owner.webm",
+    "startSeconds": 27.139,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "18-revised",
+    "source": "receipt.webm",
+    "startSeconds": 12.297,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "19-both-approved",
+    "source": "owner.webm",
+    "startSeconds": 29.436,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "20-verified",
+    "source": "owner.webm",
+    "startSeconds": 30.465999999999998,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "21-receipt-check",
+    "source": "owner.webm",
+    "startSeconds": 31.462999999999997,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "22-job-final",
+    "source": "owner.webm",
+    "startSeconds": 32.467999999999996,
+    "durationSeconds": 1.7
+  },
+  {
+    "image": "23-history",
+    "source": "owner.webm",
+    "startSeconds": 33.431,
+    "durationSeconds": 1.7
+  }
+]

@@ -31,6 +31,7 @@ from app.services.store import UnitOfWork
 log = logging.getLogger(__name__)
 
 WINDOW = timedelta(hours=24)
+INBOUND_PREFIX = {"openwa": "owa_", "meta": "mwa_"}
 
 
 def queue(uow: UnitOfWork, ctx: AppContext, *, shop_id: str, to_role: str, kind: str, body: str,
@@ -45,7 +46,8 @@ def queue(uow: UnitOfWork, ctx: AppContext, *, shop_id: str, to_role: str, kind:
         id=mid, shop_id=shop_id, karigar_id=karigar_id, to_role=to_role, direction="out", kind=kind, body=body,
         buttons=[{"id": b, "title": tt} for b, tt in (buttons or [])] or None, link=link, job_id=job_id,
         event_seq=event["seq"] if event else None, receipt_code=receipt_code(event["hash"]) if event else None,
-        provider=ctx.whatsapp.name, status="queued", created_at=ctx.clock.now_iso(),
+        provider="simulator" if shop_id.startswith("shop_jury_") else ctx.whatsapp.name,
+        status="queued", created_at=ctx.clock.now_iso(),
         template_text=template_text, language=language or "en",
     ))
     if ctx.wake_whatsapp is not None:
@@ -58,14 +60,23 @@ def queue(uow: UnitOfWork, ctx: AppContext, *, shop_id: str, to_role: str, kind:
 def log_inbound(conn: Connection, ctx: AppContext, *, shop_id: str, karigar_id: str | None, to_role: str,
                 body: str, provider_message_id: str | None, kind: str = "inbound", job_id: str | None = None,
                 button_id: str | None = None) -> str | None:
-    dedupe = ctx.whatsapp.name == "openwa" and provider_message_id
-    mid = "owa_" + sha256(provider_message_id.encode()).hexdigest()[:36] if dedupe else new_id("msg")
+    prefix = INBOUND_PREFIX.get(ctx.whatsapp.name)
+    if prefix and provider_message_id:
+        # Older Meta rows used random IDs. The deterministic PK also covers concurrent deliveries.
+        if ctx.whatsapp.name == "meta" and conn.scalar(select(messages.c.id).where(
+            messages.c.provider == "meta", messages.c.direction == "in",
+            messages.c.provider_message_id == provider_message_id,
+        ).limit(1)):
+            return None
+        mid = prefix + sha256(provider_message_id.encode()).hexdigest()[:36]
+    else:
+        mid = new_id("msg")
     stmt = insert(messages).values(
         id=mid, shop_id=shop_id, karigar_id=karigar_id, to_role=to_role, direction="in", kind=kind, body=body,
         provider=ctx.whatsapp.name, provider_message_id=provider_message_id, status="received", job_id=job_id,
         created_at=ctx.clock.now_iso(), buttons=[{"id": button_id, "title": body}] if button_id else None,
     )
-    if dedupe:
+    if prefix and provider_message_id:
         try:
             with conn.begin_nested():
                 conn.execute(stmt)
@@ -178,7 +189,7 @@ def openwa_receipt(ctx: AppContext, receipt: StatusUpdate) -> bool:
 
 
 class Outbox:
-    """Recover pending OpenWA confirmations and send committed outbound messages."""
+    """Recover pending WhatsApp confirmations and send committed outbound messages."""
 
     def __init__(self, ctx: AppContext):
         self.ctx = ctx
@@ -206,7 +217,7 @@ class Outbox:
             if self.stopping.is_set():
                 return
             try:
-                if self.ctx.whatsapp.name == "openwa":
+                if self.ctx.whatsapp.name in INBOUND_PREFIX:
                     self._recover_confirmations()
                 with write_begin(self.ctx.engine) as conn:
                     stale = iso(datetime.now(UTC) - timedelta(minutes=1))
@@ -235,7 +246,9 @@ class Outbox:
         from app.services.inbound import complete_confirmation
 
         with self.ctx.engine.connect() as conn:
-            pending = conn.execute(select(pending_confirmations.c.message_id).order_by(
+            pending = conn.execute(select(pending_confirmations.c.message_id).join(
+                messages, messages.c.id == pending_confirmations.c.message_id,
+            ).where(messages.c.provider == self.ctx.whatsapp.name).order_by(
                 pending_confirmations.c.message_id).limit(25)).scalars().all()
         for message_id in pending:
             if self.stopping.is_set():

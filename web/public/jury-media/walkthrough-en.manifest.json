@@ -1,0 +1,753 @@
+{
+  "id": "walkthrough",
+  "lang": "en",
+  "src": "/jury-media/walkthrough-en.mp4",
+  "poster": "/jury-media/walkthrough-en.jpg",
+  "captions": "/jury-media/walkthrough-en.vtt",
+  "transcript": "Imagine a goldsmith working from a small workshop. Every day, he receives gold from jewellers, creates jewellery and returns the finished pieces. But the weight issued, agreed wastage, delivery deadlines and payments are often recorded in notebooks or agreed over phone calls. When those records disagree, who decides what is fair? The jeweller? The karigar? Or whoever holds the notebook? This is the problem Har Gram Hisab is designed to solve.\n\nMost digital solutions begin with a website, an application and a new interface to learn. We asked a different question. What if the karigar never needed to open our website? Our WhatsApp prototype brings business interactions into a familiar messaging interface. A karigar can interact with the system without learning another complicated dashboard. What if a rural artisan uses a basic keypad phone? These are also called feature phones. Our multilingual prototype simulates a voice call in the browser. Ramesh chooses a language, enters his PIN and hears the details of his order. A smartphone should never be a prerequisite for financial transparency.\n\nBut we didn't stop at accessibility. We made it personal. Imagine a karigar selecting Telugu during his first phone interaction. The next time he calls, or our AI contacts him for a follow-up, the conversation begins directly in Telugu. The system recognizes his registered phone number and remembers his language preference. No repeated registration. No complicated login. Just PIN verification. Selected the wrong language? No problem. He can change his preference during the next interaction. Our AI remembers preferences across conversations, while keeping the user in control. Every interaction becomes more familiar, accessible and personal.\n\nNow, let's follow a real workflow inside our demonstration environment. A jeweller creates a new job-work order, records the gold issued, the agreed wastage and the delivery deadline. The karigar can access his own job details instead of depending entirely on the jeweller's records. But business doesn't always go according to plan. Suppose the karigar needs more time to complete an order. Our AI-assisted deadline negotiation helps prepare a proposed change for human approval. The AI assists with the process, but it does not independently authorize a critical business decision. Once the work is completed, the returned gold is recorded and the accounting moves towards settlement.\n\nNow comes the most important part. What happens when the jeweller and karigar disagree? Here, the jeweller proposes a settlement containing a deduction that the karigar does not accept. In a traditional arrangement, the artisan may have little power to challenge the final account. In Har Gram Hisab, watch what happens. The jeweller approves. The karigar rejects. The settlement remains blocked. The system does not allow one party to finalize disputed terms alone. Instead, replacement terms must be proposed and approved through the settlement workflow. Now, both parties agree. Only then can the settlement proceed, subject to the system's validation. This is not simply an approval button. It is an authorization boundary enforced by the system. Because financial transparency should not depend on which party has more power. Both parties deserve a voice. Both parties must agree.\n\nTrust also requires evidence. Har Gram Hisab maintains a hash-chained transaction ledger designed to make record tampering detectable. The system provides receipt verification, allowing transaction records to be independently checked. Phone-based interactions are protected through PIN authentication, hashed credentials and failed-attempt lockout controls. Our AI assists with workflows, while sensitive decisions remain subject to human authorization. Behind this accessible experience is a tested application connecting business workflows, communication interfaces, authorization and accounting. Our verified baseline recorded 628 passing backend tests, 51 frontend tests and 53 browser tests. A total of 732 passing tests. We are not only presenting an idea. We are presenting working functionality with documented evidence.\n\nBehind these innovations is a complete business management experience. Jewellers can manage job-work orders, gold movement, deadlines and settlements. Karigars can access their own records and participate in settlement decisions. The application brings these workflows together through a shared business system. The dashboard is available for those who prefer it, while our communication prototypes explore more accessible ways to interact. We are not replacing a notebook with another complicated notebook. We are connecting people, records and decisions through one accountable workflow.\n\nThe future of digital business should not belong only to people who own smartphones, understand complicated applications or control the accounts. It should also belong to the artisan working quietly in a small workshop. With Har Gram Hisab, we are building towards that future. No mandatory new application for WhatsApp interaction. No smartphone requirement for ordinary voice-call access. No unilateral settlement. One shared record. Two accountable parties. Agentic intelligence with human authority. Because when gold changes hands, trust should not disappear with it. Har Gram Hisab. Digitizing gold. Preserving trust. Experience it yourself through our interactive guided tour.",
+  "durationSeconds": 300.0,
+  "title": "Full product walkthrough",
+  "lowBandwidthSrc": "/jury-media/walkthrough-en-720p.mp4",
+  "lowBandwidthBytes": 7531934,
+  "transcriptFile": "/jury-media/walkthrough-en.txt",
+  "srt": "/jury-media/walkthrough-en.srt",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "videoCodec": "h264",
+  "audioCodec": "aac",
+  "pixelFormat": "yuv420p",
+  "colorSpace": "bt709",
+  "faststart": true,
+  "sha256": "ca223291ae4270eaedede3062008069cfa8ac33b83ea13ea860998043d8bcfd2",
+  "bytes": 23178011,
+  "narration": {
+    "provider": "Indic Tiny TTS by Sulabh Katiyar (local ONNX)",
+    "voice": "Indian English female · Documentary B",
+    "license": "CC BY 4.0 acoustic model, MIT Vocos decoder",
+    "training": "LIMMITS 2024 SYSPIN, Indian Institute of Science, Bangalore",
+    "modelCard": "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-english/blob/c2b1dd7607a2198483a7373a4d861e6663cc1c7c/LICENSE.md",
+    "paidCalls": 0
+  },
+  "verification": {
+    "label": "Autonomous jury acceptance run",
+    "date": "2026-12-15",
+    "source": "docs/JURY_RUN.md",
+    "backend": 628,
+    "frontendUnit": 51,
+    "browser": 53,
+    "total": 732
+  },
+  "chapters": [
+    {
+      "start": 0,
+      "end": 24,
+      "captions": [
+        {
+          "start": 0.28,
+          "end": 3.017,
+          "text": "Imagine a goldsmith working from a small workshop."
+        },
+        {
+          "start": 3.191,
+          "end": 5.316,
+          "text": "Every day, he receives gold from jewellers,"
+        },
+        {
+          "start": 5.316,
+          "end": 7.562,
+          "text": "creates jewellery and returns the finished pieces."
+        },
+        {
+          "start": 7.737,
+          "end": 9.81,
+          "text": "But the weight issued, agreed wastage,"
+        },
+        {
+          "start": 9.81,
+          "end": 11.724,
+          "text": "delivery deadlines and payments are often"
+        },
+        {
+          "start": 11.724,
+          "end": 14.242,
+          "text": "recorded in notebooks or agreed over phone calls."
+        },
+        {
+          "start": 14.416,
+          "end": 17.109,
+          "text": "When those records disagree, who decides what is fair?"
+        },
+        {
+          "start": 17.283,
+          "end": 18.061,
+          "text": "The jeweller?"
+        },
+        {
+          "start": 18.235,
+          "end": 18.908,
+          "text": "The karigar?"
+        },
+        {
+          "start": 19.082,
+          "end": 20.607,
+          "text": "Or whoever holds the notebook?"
+        },
+        {
+          "start": 20.782,
+          "end": 23.612,
+          "text": "This is the problem Har Gram Hisab is designed to solve."
+        }
+      ]
+    },
+    {
+      "start": 24,
+      "end": 62,
+      "captions": [
+        {
+          "start": 24.06,
+          "end": 26.659,
+          "text": "Most digital solutions begin with a website,"
+        },
+        {
+          "start": 26.659,
+          "end": 28.999,
+          "text": "an application and a new interface to learn."
+        },
+        {
+          "start": 29.169,
+          "end": 30.815,
+          "text": "We asked a different question."
+        },
+        {
+          "start": 30.985,
+          "end": 33.749,
+          "text": "What if the karigar never needed to open our website?"
+        },
+        {
+          "start": 33.918,
+          "end": 36.05,
+          "text": "Our WhatsApp prototype brings business"
+        },
+        {
+          "start": 36.05,
+          "end": 38.676,
+          "text": "interactions into a familiar messaging interface."
+        },
+        {
+          "start": 38.845,
+          "end": 41.305,
+          "text": "A karigar can interact with the system without"
+        },
+        {
+          "start": 41.305,
+          "end": 43.382,
+          "text": "learning another complicated dashboard."
+        },
+        {
+          "start": 43.551,
+          "end": 46.6,
+          "text": "What if a rural artisan uses a basic keypad phone?"
+        },
+        {
+          "start": 46.77,
+          "end": 48.937,
+          "text": "These are also called feature phones."
+        },
+        {
+          "start": 49.106,
+          "end": 51.267,
+          "text": "Our multilingual prototype simulates"
+        },
+        {
+          "start": 51.267,
+          "end": 52.802,
+          "text": "a voice call in the browser."
+        },
+        {
+          "start": 52.971,
+          "end": 55.51,
+          "text": "Ramesh chooses a language, enters his PIN"
+        },
+        {
+          "start": 55.51,
+          "end": 57.399,
+          "text": "and hears the details of his order."
+        },
+        {
+          "start": 57.568,
+          "end": 59.328,
+          "text": "A smartphone should never be a"
+        },
+        {
+          "start": 59.328,
+          "end": 61.624,
+          "text": "prerequisite for financial transparency."
+        }
+      ]
+    },
+    {
+      "start": 62,
+      "end": 98,
+      "captions": [
+        {
+          "start": 62.06,
+          "end": 63.986,
+          "text": "But we didn't stop at accessibility."
+        },
+        {
+          "start": 64.159,
+          "end": 65.439,
+          "text": "We made it personal."
+        },
+        {
+          "start": 65.612,
+          "end": 67.531,
+          "text": "Imagine a karigar selecting Telugu"
+        },
+        {
+          "start": 67.531,
+          "end": 69.127,
+          "text": "during his first phone interaction."
+        },
+        {
+          "start": 69.3,
+          "end": 72.727,
+          "text": "The next time he calls, or our AI contacts him for a follow-up,"
+        },
+        {
+          "start": 72.727,
+          "end": 74.86,
+          "text": "the conversation begins directly in Telugu."
+        },
+        {
+          "start": 75.033,
+          "end": 77.559,
+          "text": "The system recognizes his registered phone number"
+        },
+        {
+          "start": 77.559,
+          "end": 79.425,
+          "text": "and remembers his language preference."
+        },
+        {
+          "start": 79.598,
+          "end": 81.16,
+          "text": "No repeated registration."
+        },
+        {
+          "start": 81.334,
+          "end": 82.62,
+          "text": "No complicated login."
+        },
+        {
+          "start": 82.793,
+          "end": 84.135,
+          "text": "Just PIN verification."
+        },
+        {
+          "start": 84.308,
+          "end": 85.744,
+          "text": "Selected the wrong language?"
+        },
+        {
+          "start": 85.917,
+          "end": 86.825,
+          "text": "No problem."
+        },
+        {
+          "start": 86.998,
+          "end": 89.652,
+          "text": "He can change his preference during the next interaction."
+        },
+        {
+          "start": 89.825,
+          "end": 92.608,
+          "text": "Our AI remembers preferences across conversations,"
+        },
+        {
+          "start": 92.608,
+          "end": 94.218,
+          "text": "while keeping the user in control."
+        },
+        {
+          "start": 94.391,
+          "end": 96.444,
+          "text": "Every interaction becomes more familiar,"
+        },
+        {
+          "start": 96.444,
+          "end": 97.615,
+          "text": "accessible and personal."
+        }
+      ]
+    },
+    {
+      "start": 98,
+      "end": 133,
+      "captions": [
+        {
+          "start": 98.06,
+          "end": 99.842,
+          "text": "Now, let's follow a real workflow"
+        },
+        {
+          "start": 99.842,
+          "end": 101.701,
+          "text": "inside our demonstration environment."
+        },
+        {
+          "start": 101.875,
+          "end": 105.33,
+          "text": "A jeweller creates a new job-work order, records the gold issued,"
+        },
+        {
+          "start": 105.33,
+          "end": 107.383,
+          "text": "the agreed wastage and the delivery deadline."
+        },
+        {
+          "start": 107.556,
+          "end": 110.263,
+          "text": "The karigar can access his own job details instead"
+        },
+        {
+          "start": 110.263,
+          "end": 112.492,
+          "text": "of depending entirely on the jeweller's records."
+        },
+        {
+          "start": 112.666,
+          "end": 114.956,
+          "text": "But business doesn't always go according to plan."
+        },
+        {
+          "start": 115.13,
+          "end": 117.879,
+          "text": "Suppose the karigar needs more time to complete an order."
+        },
+        {
+          "start": 118.053,
+          "end": 120.527,
+          "text": "Our AI-assisted deadline negotiation helps"
+        },
+        {
+          "start": 120.527,
+          "end": 122.721,
+          "text": "prepare a proposed change for human approval."
+        },
+        {
+          "start": 122.894,
+          "end": 125.361,
+          "text": "The AI assists with the process, but it does not"
+        },
+        {
+          "start": 125.361,
+          "end": 127.805,
+          "text": "independently authorize a critical business decision."
+        },
+        {
+          "start": 127.978,
+          "end": 130.83,
+          "text": "Once the work is completed, the returned gold is recorded"
+        },
+        {
+          "start": 130.83,
+          "end": 132.615,
+          "text": "and the accounting moves towards settlement."
+        }
+      ]
+    },
+    {
+      "start": 133,
+      "end": 185,
+      "captions": [
+        {
+          "start": 133.06,
+          "end": 135.008,
+          "text": "Now comes the most important part."
+        },
+        {
+          "start": 135.182,
+          "end": 137.601,
+          "text": "What happens when the jeweller and karigar disagree?"
+        },
+        {
+          "start": 137.775,
+          "end": 140.344,
+          "text": "Here, the jeweller proposes a settlement containing"
+        },
+        {
+          "start": 140.344,
+          "end": 142.63,
+          "text": "a deduction that the karigar does not accept."
+        },
+        {
+          "start": 142.804,
+          "end": 145.215,
+          "text": "In a traditional arrangement, the artisan may"
+        },
+        {
+          "start": 145.215,
+          "end": 147.486,
+          "text": "have little power to challenge the final account."
+        },
+        {
+          "start": 147.66,
+          "end": 149.98,
+          "text": "In Har Gram Hisab, watch what happens."
+        },
+        {
+          "start": 150.153,
+          "end": 151.546,
+          "text": "The jeweller approves."
+        },
+        {
+          "start": 151.719,
+          "end": 152.842,
+          "text": "The karigar rejects."
+        },
+        {
+          "start": 153.45,
+          "end": 155.085,
+          "text": "The settlement remains blocked."
+        },
+        {
+          "start": 156.532,
+          "end": 158.45,
+          "text": "The system does not allow one party"
+        },
+        {
+          "start": 158.45,
+          "end": 160.343,
+          "text": "to finalize disputed terms alone."
+        },
+        {
+          "start": 160.517,
+          "end": 163.154,
+          "text": "Instead, replacement terms must be proposed"
+        },
+        {
+          "start": 163.154,
+          "end": 165.35,
+          "text": "and approved through the settlement workflow."
+        },
+        {
+          "start": 165.524,
+          "end": 167.031,
+          "text": "Now, both parties agree."
+        },
+        {
+          "start": 167.204,
+          "end": 169.12,
+          "text": "Only then can the settlement proceed,"
+        },
+        {
+          "start": 169.12,
+          "end": 170.848,
+          "text": "subject to the system's validation."
+        },
+        {
+          "start": 171.022,
+          "end": 173.237,
+          "text": "This is not simply an approval button."
+        },
+        {
+          "start": 173.411,
+          "end": 176.486,
+          "text": "It is an authorization boundary enforced by the system."
+        },
+        {
+          "start": 176.66,
+          "end": 178.841,
+          "text": "Because financial transparency should not"
+        },
+        {
+          "start": 178.841,
+          "end": 180.79,
+          "text": "depend on which party has more power."
+        },
+        {
+          "start": 180.963,
+          "end": 182.614,
+          "text": "Both parties deserve a voice."
+        },
+        {
+          "start": 182.788,
+          "end": 184.392,
+          "text": "Both parties must agree."
+        }
+      ]
+    },
+    {
+      "start": 185,
+      "end": 231,
+      "captions": [
+        {
+          "start": 185.06,
+          "end": 186.821,
+          "text": "Trust also requires evidence."
+        },
+        {
+          "start": 186.992,
+          "end": 189.569,
+          "text": "Har Gram Hisab maintains a hash-chained transaction"
+        },
+        {
+          "start": 189.569,
+          "end": 192.018,
+          "text": "ledger designed to make record tampering detectable."
+        },
+        {
+          "start": 192.189,
+          "end": 194.301,
+          "text": "The system provides receipt verification,"
+        },
+        {
+          "start": 194.301,
+          "end": 196.92,
+          "text": "allowing transaction records to be independently checked."
+        },
+        {
+          "start": 197.091,
+          "end": 200.331,
+          "text": "Phone-based interactions are protected through PIN authentication,"
+        },
+        {
+          "start": 200.331,
+          "end": 202.929,
+          "text": "hashed credentials and failed-attempt lockout controls."
+        },
+        {
+          "start": 203.1,
+          "end": 205.684,
+          "text": "Our AI assists with workflows, while sensitive"
+        },
+        {
+          "start": 205.684,
+          "end": 208.026,
+          "text": "decisions remain subject to human authorization."
+        },
+        {
+          "start": 208.197,
+          "end": 210.562,
+          "text": "Behind this accessible experience is a tested"
+        },
+        {
+          "start": 210.562,
+          "end": 212.661,
+          "text": "application connecting business workflows,"
+        },
+        {
+          "start": 212.661,
+          "end": 215.403,
+          "text": "communication interfaces, authorization and accounting."
+        },
+        {
+          "start": 215.573,
+          "end": 219.792,
+          "text": "Our verified baseline recorded 628 passing backend tests,"
+        },
+        {
+          "start": 219.792,
+          "end": 222.656,
+          "text": "51 frontend tests and 53 browser tests."
+        },
+        {
+          "start": 222.827,
+          "end": 225.562,
+          "text": "A total of 732 passing tests."
+        },
+        {
+          "start": 225.733,
+          "end": 227.352,
+          "text": "We are not only presenting an idea."
+        },
+        {
+          "start": 227.523,
+          "end": 229.367,
+          "text": "We are presenting working functionality"
+        },
+        {
+          "start": 229.367,
+          "end": 230.62,
+          "text": "with documented evidence."
+        }
+      ]
+    },
+    {
+      "start": 231,
+      "end": 261,
+      "captions": [
+        {
+          "start": 231.06,
+          "end": 232.999,
+          "text": "Behind these innovations is a complete"
+        },
+        {
+          "start": 232.999,
+          "end": 234.507,
+          "text": "business management experience."
+        },
+        {
+          "start": 234.679,
+          "end": 236.85,
+          "text": "Jewellers can manage job-work orders,"
+        },
+        {
+          "start": 236.85,
+          "end": 238.909,
+          "text": "gold movement, deadlines and settlements."
+        },
+        {
+          "start": 239.081,
+          "end": 241.133,
+          "text": "Karigars can access their own records"
+        },
+        {
+          "start": 241.133,
+          "end": 243.064,
+          "text": "and participate in settlement decisions."
+        },
+        {
+          "start": 243.237,
+          "end": 245.123,
+          "text": "The application brings these workflows"
+        },
+        {
+          "start": 245.123,
+          "end": 246.94,
+          "text": "together through a shared business system."
+        },
+        {
+          "start": 247.112,
+          "end": 249.936,
+          "text": "The dashboard is available for those who prefer it, while our"
+        },
+        {
+          "start": 249.936,
+          "end": 253.315,
+          "text": "communication prototypes explore more accessible ways to interact."
+        },
+        {
+          "start": 253.487,
+          "end": 255.133,
+          "text": "We are not replacing a notebook"
+        },
+        {
+          "start": 255.133,
+          "end": 256.786,
+          "text": "with another complicated notebook."
+        },
+        {
+          "start": 256.958,
+          "end": 258.515,
+          "text": "We are connecting people, records"
+        },
+        {
+          "start": 258.515,
+          "end": 260.617,
+          "text": "and decisions through one accountable workflow."
+        }
+      ]
+    },
+    {
+      "start": 261,
+      "end": 300,
+      "captions": [
+        {
+          "start": 261.06,
+          "end": 263.342,
+          "text": "The future of digital business should not belong"
+        },
+        {
+          "start": 263.342,
+          "end": 265.762,
+          "text": "only to people who own smartphones, understand"
+        },
+        {
+          "start": 265.762,
+          "end": 268.339,
+          "text": "complicated applications or control the accounts."
+        },
+        {
+          "start": 268.512,
+          "end": 270.267,
+          "text": "It should also belong to the artisan"
+        },
+        {
+          "start": 270.267,
+          "end": 272.078,
+          "text": "working quietly in a small workshop."
+        },
+        {
+          "start": 272.251,
+          "end": 275.135,
+          "text": "With Har Gram Hisab, we are building towards that future."
+        },
+        {
+          "start": 275.308,
+          "end": 278.205,
+          "text": "No mandatory new application for WhatsApp interaction."
+        },
+        {
+          "start": 278.378,
+          "end": 281.556,
+          "text": "No smartphone requirement for ordinary voice-call access."
+        },
+        {
+          "start": 281.73,
+          "end": 283.247,
+          "text": "No unilateral settlement."
+        },
+        {
+          "start": 283.42,
+          "end": 284.427,
+          "text": "One shared record."
+        },
+        {
+          "start": 284.6,
+          "end": 285.95,
+          "text": "Two accountable parties."
+        },
+        {
+          "start": 286.123,
+          "end": 288.226,
+          "text": "Agentic intelligence with human authority."
+        },
+        {
+          "start": 288.399,
+          "end": 290.15,
+          "text": "Because when gold changes hands,"
+        },
+        {
+          "start": 290.15,
+          "end": 291.656,
+          "text": "trust should not disappear with it."
+        },
+        {
+          "start": 291.829,
+          "end": 292.956,
+          "text": "Har Gram Hisab."
+        },
+        {
+          "start": 293.129,
+          "end": 294.343,
+          "text": "Digitizing gold."
+        },
+        {
+          "start": 294.516,
+          "end": 295.693,
+          "text": "Preserving trust."
+        },
+        {
+          "start": 295.866,
+          "end": 298.942,
+          "text": "Experience it yourself through our interactive guided tour."
+        }
+      ]
+    }
+  ],
+  "captionsTiming": "Absolute cue boundaries from the documentary narration timeline",
+  "captureEvidence": "video/product/public/capture/evidence.json"
+}

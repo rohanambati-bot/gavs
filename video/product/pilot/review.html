@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Har Gram Hisab · Pilot review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fbf6ed;color:#30201c;font:16px/1.45 system-ui}
+main{width:min(1180px,94%);margin:6vh auto}h1{font:clamp(34px,5vw,62px)/1.05 Georgia;margin:.35em 0;color:#631616}
+strong{color:#7a301c;font-size:12px;letter-spacing:2px}
+section{display:grid;grid-template-columns:2fr 1fr;gap:28px;margin-top:2rem}
+video{width:100%;display:block;background:#2a1514;border-radius:12px;aspect-ratio:16/9}
+audio{width:100%;margin:6px 0 15px}h2{font:26px Georgia;margin:0 0 16px}
+small,p{color:#645147}a{color:#661813}summary{cursor:pointer}
+@media(max-width:850px){section{grid-template-columns:1fr}main{margin:20px auto}}
+</style>
+<main>
+<strong>HAR GRAM HISAB &nbsp; / &nbsp; 15 SECOND PILOT</strong>
+<h1>What happens when Ramesh says no?</h1>
+<p>The jeweller proposes a ₹19,947 deduction. Ramesh challenges it. Watch what it takes to reach a new agreement.</p>
+<section>
+<div>
+<video controls playsinline preload="metadata" src="../out/pilot/har-gram-hisab-pilot.mp4"></video>
+<p>Take B with music and sound effects. Captions are built in. The screens show simulated records. No money moves.</p>
+<details><summary>Transcript</summary><p>A jeweller proposes a deduction. The karigar says no. Settlement blocked. Both sides approve revised terms. Har Gram Hisab.</p></details>
+</div>
+<div>
+<h2>Compare the voices</h2>
+<label>A · Cinematic storyteller<audio controls preload="metadata" src="../out/pilot/voice-cinematic.wav"></audio></label>
+<label>B · Warm documentary (selected)<audio controls preload="metadata" src="../out/pilot/voice-documentary.wav"></audio></label>
+<label>C · Brisk presenter<audio controls preload="metadata" src="../out/pilot/voice-conversational.wav"></audio></label>
+<small>Three readings using two synthetic Indian English voices. Listen for “karigar” and “Har Gram Hisab.” <a href="README.md">Credits</a></small>
+</div>
+</section>
+</main>
+<script>
+const players = document.querySelectorAll('video,audio');
+players.forEach(player => player.addEventListener('play', () => {
+  for (const other of players) if (other !== player) other.pause();
+}));
+</script>
+</html>

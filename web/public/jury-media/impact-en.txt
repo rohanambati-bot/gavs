@@ -1,0 +1,23 @@
+[00:00:00.000]
+Gold is measured in milligrams. Trust isn't.
+
+[00:00:04.300]
+Across small jewellery workshops, handwritten records can turn gold accounting into disputes and delayed payments.
+
+[00:00:11.500]
+Introducing Har Gram Hisab. Our WhatsApp prototype puts receipts in a familiar chat. For rural artisans, we simulate calls to basic keypad phones, also called feature phones.
+
+[00:00:24.900]
+A smartphone should never be a prerequisite for financial transparency.
+
+[00:00:30.000]
+And our AI remembers you. Choose Telugu once, and your next conversation begins in Telugu. No repeated registration. Just your secure PIN, and you're ready.
+
+[00:00:41.300]
+But accessibility is only the beginning. Watch this. A jeweller proposes a settlement. The karigar rejects the deduction. Settlement blocked. Neither party can finalize a settlement alone.
+
+[00:00:56.100]
+Agentic AI assists with decisions. Humans retain authority. And a tamper-evident ledger makes transactions verifiable.
+
+[00:01:05.500]
+Har Gram Hisab. Digitizing gold. Preserving trust. Built for the jeweller. Designed for the karigar.

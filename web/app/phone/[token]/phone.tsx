@@ -124,7 +124,7 @@ export function PhoneScreen() {
   const shopName = data?.shop ?? "Shop";
 
   return (
-    <div lang={uiLanguage} className="flex min-h-dvh items-stretch justify-center bg-[#2a211c] sm:items-center sm:py-6" onPointerDown={() => setUnlocked(true)}>
+    <div data-jury="phone" lang={uiLanguage} className="flex min-h-dvh items-stretch justify-center bg-[#2a211c] sm:items-center sm:py-6" onPointerDown={() => setUnlocked(true)}>
       <div className="relative flex h-dvh w-full max-w-[420px] flex-col overflow-hidden bg-paper sm:h-[860px] sm:rounded-[44px] sm:border-[10px] sm:border-[#120e0c] sm:shadow-2xl">
         {/* status + header */}
         <header className="flex items-center gap-3 bg-[#1f4d3a] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
@@ -136,7 +136,7 @@ export function PhoneScreen() {
               {label("phone.demo")}
             </p>
           </div>
-          <select aria-label="Language" value={uiLanguage}
+          <select data-jury="language" aria-label="Language" value={uiLanguage}
             onChange={(e) => void changeLanguage(e.target.value as Lang)}
             className="rounded-lg border border-white/20 bg-[#1f4d3a] px-2 py-1 text-sm">
             {LANGS.map((language) => <option value={language} key={language}>{LANG_NAMES[language]}</option>)}
@@ -145,7 +145,7 @@ export function PhoneScreen() {
         {languageError && <p role="alert" className="bg-bad-soft px-3 py-2 text-sm text-bad">{languageError}</p>}
         <nav className="grid grid-cols-2 bg-[#1f4d3a] text-sm font-semibold text-white/70" role="tablist">
           {([["wa", "phone.wa", MessageCircle], ["calls", "phone.calls", Phone]] as const).map(([id, key, Icon]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            <button data-jury={id === "wa" ? "chat-tab" : "calls"} key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
               className={`flex items-center justify-center gap-1.5 border-b-[3px] py-2.5 ${tab === id ? "border-[#e9c46a] text-white" : "border-transparent"}`}>
               <Icon className="size-4" aria-hidden /> {label(key)}
             </button>
@@ -163,7 +163,7 @@ export function PhoneScreen() {
               <p className="font-display text-xl font-semibold">{label("phone.ledger_line")}</p>
               <p className="text-sm text-muted">{label("phone.call_hint")}</p>
               <button onClick={callLine} className="h-12 rounded-full bg-ok px-6 font-semibold text-white shadow-lift">{label("phone.call_now")}</button>
-              <button onClick={() => setKeypad(true)} className="h-12 rounded-full border border-line px-6 font-semibold">{label("phone.keypad")}</button>
+              <button data-jury="open-keypad" onClick={() => setKeypad(true)} className="h-12 rounded-full border border-line px-6 font-semibold">{label("phone.keypad")}</button>
               {notice && <p className="text-sm text-bad">{notice}</p>}
             </div>
           )}
