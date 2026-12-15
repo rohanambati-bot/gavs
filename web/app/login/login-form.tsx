@@ -18,9 +18,9 @@ export function LoginForm() {
   const params = useSearchParams();
   const { mutate } = useSWRConfig();
   const { data: health } = useSWR<{ demo: boolean }>("/api/health", fetcher);
-  const [enteredShop, setShop] = useState<string | null>(null);
-  const shop = enteredShop ?? (health?.demo ? "admin" : "");
-  const demoLogin = health?.demo && shop.trim() === "admin";
+  const [ownerMode, setOwnerMode] = useState(false);
+  const [shop, setShop] = useState("");
+  const demoLogin = health?.demo && !ownerMode;
   const [username, setUsername] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export function LoginForm() {
     setBusy(true);
     setError(null);
     try {
-      await api("/api/auth/login", { body: { shop_id: shop.trim(), username: demoLogin ? undefined : username.trim() || undefined, passcode: code } });
+      await api("/api/auth/login", { body: { shop_id: demoLogin ? "demo" : shop.trim(), username: demoLogin ? undefined : username.trim() || undefined, passcode: code } });
       // Clear data scoped to the previous session. Public health also drives the welcome screen and tour.
       await mutate((key) => key !== "/api/health", undefined, { revalidate: false });
       await mutate("/api/auth/me");
@@ -71,10 +71,14 @@ export function LoginForm() {
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center">
           <div className="mb-8 lg:hidden"><BrandMark size={48} /></div>
           <h1 className="font-display text-3xl font-semibold tracking-tight">{t("login.title")}</h1>
-          <p className="mt-2 text-muted">{t("login.subtitle")}</p>
+          <p className="mt-2 text-muted">{t(demoLogin ? "login.demo_title" : "login.subtitle")}</p>
+          {demoLogin && <p className="mt-4 rounded-xl border border-dashed border-gold/50 bg-gold-soft/40 px-3 py-2 text-sm text-ink-soft">
+            {t("login.demo_hint")}
+          </p>}
           <form onSubmit={submit} className="mt-8 space-y-4">
-            <Field label={t(health?.demo ? "login.demo_user" : "login.shop")} htmlFor="shop">
-              <Input id="shop" value={shop} onChange={(e) => setShop(e.target.value)} autoComplete="username" required />
+            <Field label={t(demoLogin ? "login.demo_user" : "login.shop")} htmlFor="shop">
+              <Input id="shop" value={demoLogin ? "demo" : shop} onChange={(e) => setShop(e.target.value)}
+                autoComplete="username" readOnly={demoLogin} required />
             </Field>
             {!demoLogin && <Field label={t("login.staff_user")} htmlFor="staff-username">
               <Input id="staff-username" value={username} onChange={(e) => setUsername(e.target.value)}
@@ -88,10 +92,12 @@ export function LoginForm() {
               {t("login.submit")}
             </Button>
           </form>
-          {health?.demo && <JuryEntry compact loggedOut />}
-          {health?.demo && <p className="mt-6 rounded-xl border border-dashed border-gold/50 bg-gold-soft/40 px-3 py-2 text-center text-sm text-ink-soft">
-            {t("login.demo_hint")}
-          </p>}
+          {health?.demo && <button type="button" data-testid="login-mode" disabled={busy}
+            className="mt-4 self-start text-sm font-semibold text-bahi underline underline-offset-4"
+            onClick={() => { setOwnerMode(!ownerMode); setCode(""); setError(null); }}>
+            {t(demoLogin ? "login.owner_mode" : "login.demo_mode")}
+          </button>}
+          {demoLogin && <JuryEntry compact loggedOut />}
         </div>
       </div>
     </div>

@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 from time import time_ns
 from typing import Any
 
-from sqlalchemy import and_, insert, select, text
+from sqlalchemy import and_, insert, or_, select, text
 
 from app.context import AppContext
 from app.core.clock import parse_iso
@@ -115,16 +115,21 @@ def verify(ctx: AppContext, shop_id: str) -> dict[str, Any]:
         return out
 
 
-def check_receipt_code(ctx: AppContext, code: str) -> dict[str, Any]:
+def check_receipt_code(ctx: AppContext, code: str, *, practice_shop: str | None = None) -> dict[str, Any]:
     """Public check: does this code match an entry in a ledger, and is that entry intact?"""
     norm = normalise_receipt_code(code)
     if not norm:
         return {"valid_format": False, "matches": []}
+    def visible(shop_id):
+        return or_(~shop_id.startswith("shop_jury_", autoescape=True), shop_id == practice_shop)
+
     with ctx.engine.connect() as conn:
         rows = conn.execute(select(events, shops.c.name.label("shop_name")).join(shops, shops.c.id == events.c.shop_id)
-                            .where(text("substr(events.hash, 1, 8) = :c")).params(c=norm.lower())).mappings().all()
+                            .where(text("substr(events.hash, 1, 8) = :c"), visible(events.c.shop_id))
+                            .params(c=norm.lower())).mappings().all()
         sent = conn.execute(select(messages.c.shop_id, messages.c.event_seq).where(
-            messages.c.receipt_code == f"{norm[:4]}-{norm[4:]}", *_sent_receipt_filters())).all()
+            messages.c.receipt_code == f"{norm[:4]}-{norm[4:]}", visible(messages.c.shop_id),
+            *_sent_receipt_filters())).all()
         matches = []
         for r in rows:
             r = dict(r)

@@ -52,9 +52,13 @@ def check_origin(request: Request, ctx: AppContext) -> None:
         raise ApiError(403, "bad_origin", "request from an unknown site")
 
 
-async def owner_shop(request: Request, ctx: AppContext = Depends(get_ctx)) -> AsyncIterator[str]:
+def session_payload(request: Request, ctx: AppContext) -> dict | None:
     raw = request.cookies.get(SESSION_COOKIE)
-    payload = unsign(raw, ctx.settings.secret_key, max_age_s=ctx.settings.session_max_age_s) if raw else None
+    return unsign(raw, ctx.settings.secret_key, max_age_s=ctx.settings.session_max_age_s) if raw else None
+
+
+async def owner_shop(request: Request, ctx: AppContext = Depends(get_ctx)) -> AsyncIterator[str]:
+    payload = session_payload(request, ctx)
     if not payload or not payload.get("shop"):
         raise ApiError(401, "login_required", "please log in")
     check_origin(request, ctx)
@@ -73,10 +77,20 @@ async def owner_shop(request: Request, ctx: AppContext = Depends(get_ctx)) -> As
         current_staff.reset(marker)
 
 
-async def shop_admin(shop_id: str = Depends(owner_shop)) -> str:
+async def shop_owner(shop_id: str = Depends(owner_shop)) -> str:
     if current_staff.get() is not None:
         raise ApiError(403, "owner_required", "sign in with the shop owner account")
     return shop_id
+
+
+def non_practice_shop(shop_id: str = Depends(owner_shop)) -> str:
+    if shop_id.startswith("shop_jury_"):
+        raise ApiError(403, "jury_isolated", "Administration is unavailable in a practice workspace")
+    return shop_id
+
+
+async def shop_admin(shop_id: str = Depends(shop_owner)) -> str:
+    return non_practice_shop(shop_id)
 
 
 class RateLimiter:
@@ -107,17 +121,21 @@ def client_key(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def enforce_rate_limit(request: Request, bucket: str, per_minute: int) -> None:
+    limiter: RateLimiter = request.app.state.limiter
+    if not limiter.hit(client_key(request), bucket, per_minute):
+        raise ApiError(429, "rate_limited", "too many requests; wait a minute")
+
+
 def limit(bucket: str, per_minute: int | None = None, *, login: bool = False):
     def dep(request: Request, ctx: AppContext = Depends(get_ctx)) -> None:
-        limiter: RateLimiter = request.app.state.limiter
         if login:
             n = ctx.settings.login_rate_limit_per_minute
         elif bucket == "public":
             n = ctx.settings.public_rate_limit_per_minute
         else:
             n = per_minute or ctx.settings.rate_limit_per_minute
-        if not limiter.hit(client_key(request), bucket, n):
-            raise ApiError(429, "rate_limited", "too many requests; wait a minute")
+        enforce_rate_limit(request, bucket, n)
 
     return dep
 

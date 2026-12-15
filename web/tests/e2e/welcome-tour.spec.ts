@@ -39,7 +39,8 @@ test("the tour starts after the demo login and walks six real screens", async ({
   await page.goto("/login");
   await page.getByRole("button", { name: "Start guided tour" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0); // the welcome closes; the tour waits for the login
-  await page.getByLabel("Demo user ID").fill("shop_sharma");
+  await page.getByTestId("login-mode").click();
+  await page.getByLabel("Shop ID").fill("shop_sharma");
   await page.getByLabel("Passcode").fill("2026");
   await page.getByRole("button", { name: "Open" }).click();
   const card = page.getByRole("dialog", { name: "Create a job" });

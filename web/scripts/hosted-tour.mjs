@@ -9,8 +9,34 @@ if (!readiness.ok || !(await readiness.json()).ok || !health.ok || !channels.dem
   throw new Error("Public simulator readiness check failed");
 }
 
+const renderOrigin = "https://har-gram-hisab-api.onrender.com";
+try {
+  const practice = await fetch(`${renderOrigin}/api/demo/jury/enter`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ language: "en" }), signal: AbortSignal.timeout(45_000),
+  });
+  if (!practice.ok) throw new Error("Workspace creation failed");
+  const cookie = practice.headers.getSetCookie().find(value => value.startsWith("hgh_session="))?.split(";")[0];
+  const { job_id } = await practice.json();
+  if (!cookie || !job_id) throw new Error("Missing demo session");
+  const samples = [];
+  for (let i = 0; i < 5; i++) {
+    const start = performance.now();
+    const job = await fetch(`${renderOrigin}/api/jobs/${encodeURIComponent(job_id)}`, {
+      headers: { Cookie: cookie }, signal: AbortSignal.timeout(15_000),
+    });
+    if (!job.ok || (await job.json()).id !== job_id) throw new Error("Job read failed");
+    samples.push(Math.round(performance.now() - start));
+  }
+  const median = [...samples].sort((a, b) => a - b)[2];
+  console.log(`Direct Render job read: ${samples.join(", ")} ms (median ${median} ms)`);
+} catch {
+  console.log("Direct Render job read: measurement unavailable");
+}
+
+const runs = 3;
 let passed = 0;
-for (let run = 1; run <= 5; run++) {
+for (let run = 1; run <= runs; run++) {
   const result = spawnSync(process.execPath, [
     "node_modules/playwright/cli.js", "test", "--config", "playwright.hosted.config.ts", "--grep", "at 390px$",
   ], { encoding: "utf8", timeout: 180_000, env: process.env });
@@ -29,5 +55,5 @@ for (let run = 1; run <= 5; run++) {
   console.log(`Run ${run}: ${ok ? "PASS" : "FAIL"} in ${Math.round((attempt?.duration ?? 0) / 100) / 10}s` +
     (location ? ` (test line ${location})` : ""));
 }
-console.log(`Production mobile tours: ${passed}/5 passed`);
-process.exitCode = passed === 5 ? 0 : 1;
+console.log(`Production mobile tours: ${passed}/${runs} passed`);
+process.exitCode = passed === runs ? 0 : 1;

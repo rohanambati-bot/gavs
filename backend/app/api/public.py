@@ -12,13 +12,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import insert, select
 
 from app.agent import calls as agent_calls
 from app.agent.script import line
-from app.api.deps import ApiError, get_ctx, limit
+from app.api.deps import ApiError, get_ctx, limit, session_payload
 from app.api.schemas import (
     ConfirmIn,
     DisputeIn,
@@ -276,10 +276,12 @@ async def refiner_post(token: str, fine_g: str = Form(...), note: str = Form("")
 
 
 @router.get("/check/{code}", dependencies=[Depends(limit("check", 20))])
-def receipt_check(code: str, ctx: AppContext = Depends(get_ctx)):
+def receipt_check(code: str, request: Request, response: Response, ctx: AppContext = Depends(get_ctx)):
     if len(code) > 20:
         raise ApiError(400, "bad_code", "a receipt code looks like 7F3A-91C2")
-    return ledger.check_receipt_code(ctx, code)
+    session = session_payload(request, ctx) or {}
+    response.headers["Cache-Control"] = "private, no-store"
+    return ledger.check_receipt_code(ctx, code, practice_shop=session.get("shop"))
 
 
 # ---------------------------------------------------------------- calls

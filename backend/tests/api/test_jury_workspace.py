@@ -1,12 +1,14 @@
 from urllib.parse import urlsplit
 
 import pytest
+from fastapi import Response
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
-from app.db import jobs, shops
+from app.api import channels
+from app.db import jobs, karigars, shops, write_begin
 from app.main import create_app
-from app.services.links import parchi_url
+from app.services.links import parchi_url, portal_token
 
 
 @pytest.fixture(autouse=True)
@@ -28,7 +30,7 @@ def test_jury_start_creates_isolated_repeatable_workspaces(owner, anon, app_ctx,
     detail = owner.get(f"/api/jobs/{first['job_id']}").json()
     assert detail["status"] == "issued" and detail["state"]["issues"][0]["gross_mg"] == 62400
     assert detail["labour_paise"] == 2500000
-    assert anon.get(f"/api/check/{first['receipt']['code']}").json()["matches"][0]["intact"]
+    assert owner.get(f"/api/check/{first['receipt']['code']}").json()["matches"][0]["intact"]
     assert anon.get("/api" + urlsplit(first["portal_url"]).path).status_code == 200
     assert owner.get("/api/ledger/verify").json()["ok"]
     for method, path in (("get", "/api/demo/state"), ("post", "/api/demo/reset"),
@@ -94,23 +96,134 @@ def test_public_jury_entry_checks_origin_and_paid_service_configuration(anon, ap
     assert anon.get("/api/auth/me").status_code == 401
 
 
-def test_public_demo_login_uses_an_isolated_shop(anon, demo_job):
-    path = "/api/auth/login"
-    assert anon.post(path, json={"shop_id": "admin", "passcode": "wrong"}).status_code == 401
-    credentials = {"shop_id": "admin", "passcode": "admin123"}
-    first = anon.post(path, json=credentials)
-    assert first.status_code == 200
-    shop_id = first.json()["shop_id"]
-    assert anon.get("/api/auth/me").json()["shop_id"] == shop_id
+DEMO_LOGIN = {"shop_id": "demo", "passcode": "try-hisab"}
+
+
+def _sign_in(client):
+    response = client.post("/api/auth/login", json=DEMO_LOGIN)
+    assert response.status_code == 200, response.json()
+    return response.json()["shop_id"]
+
+
+def test_public_demo_login_creates_a_fresh_workspace_each_time(anon, demo_job):
+    assert anon.post("/api/auth/login", json={**DEMO_LOGIN, "passcode": "wrong"}).status_code == 401
+    assert anon.post("/api/auth/login", json={"shop_id": "admin", "passcode": "admin123"}).status_code == 401
+    assert anon.post("/api/auth/login", json={**DEMO_LOGIN, "username": "owner"}).status_code == 401
+    first = _sign_in(anon)
+    assert anon.get("/api/auth/me").json()["shop_id"] == first
+    first_job = anon.get("/api/jobs").json()[0]["id"]
     assert anon.get(f"/api/jobs/{demo_job['id']}").status_code == 404
-    second = anon.post(path, json=credentials)
-    assert second.status_code == 200
-    assert second.json()["shop_id"] != shop_id
+    assert _sign_in(anon) != first
+    assert anon.get(f"/api/jobs/{first_job}").status_code == 404
+    assert anon.get("/api/jobs").json()[0]["id"] != first_job
+
+
+def test_demo_login_cannot_read_or_mutate_foreign_jobs_karigars_or_settlements(client, anon):
+    _sign_in(anon)
+    foreign = anon.get("/api/jobs").json()[0]
+    job_id = foreign["id"]
+    before = anon.get(f"/api/jobs/{job_id}").json()["state"]
+    karigar_id = before["karigar_id"]
+    _sign_in(client)
+    assert client.get(f"/api/jobs/{job_id}").status_code == 404
+    assert client.get(f"/api/karigars/{karigar_id}").status_code == 404
+    assert client.post(f"/api/jobs/{job_id}/top-up", json={"weight_g": "1"}).status_code == 404
+    assert client.put(f"/api/karigars/{karigar_id}/upi", json={"upi_id": "worker@bank"}).status_code == 404
+    assert client.post(f"/api/jobs/{job_id}/settlement", json={"option": "absorb"}).status_code == 404
+    assert client.post(f"/api/p/{job_id}/settlement", json={"approve": True, "proposal_seq": 1}).status_code == 404
+    assert anon.get(f"/api/jobs/{job_id}").json()["state"] == before
+    assert anon.get(f"/api/karigars/{karigar_id}").json()["upi_id"] is None
+
+
+def test_demo_receipt_requires_its_workspace_session(client, anon):
+    _sign_in(client)
+    job = client.get("/api/jobs").json()[0]
+    job_detail = client.get(f"/api/jobs/{job['id']}").json()
+    parchi = "/api" + urlsplit(job_detail["parchi_url"]).path
+    code = client.get(parchi).json()["receipt"]["code"]
+    path = f"/api/check/{code}"
+    own = client.get(path)
+    assert own.json()["matches"][0]["intact"]
+    assert own.headers["Cache-Control"] == "private, no-store"
+    assert anon.get(path).json()["matches"] == []
+    other = _sign_in(anon)
+    assert anon.get(path).json()["matches"] == []
+    assert anon.get(path).json()["sent_but_missing"] == 0
+    assert anon.get(f"/api/check/{job['id']}").json()["matches"] == []
+    assert client.get("/api/auth/me").json()["shop_id"] != other
+
+
+def test_demo_worker_portals_do_not_link_matching_phones_across_workspaces(client, anon, app_ctx):
+    from app.services import jobs as commands
+
+    first = _sign_in(client)
+    second = _sign_in(anon)
+    with write_begin(app_ctx.engine) as conn:
+        first_worker = conn.execute(select(karigars.c.id, karigars.c.phone)
+                                    .where(karigars.c.shop_id == first)).one()
+        second_worker = conn.scalar(select(karigars.c.id).where(karigars.c.shop_id == second))
+        conn.execute(update(karigars).where(karigars.c.id == second_worker).values(phone=first_worker.phone))
+    for browser in (client, anon):
+        own_job = browser.get("/api/jobs").json()[0]["id"]
+        commands.karigar_confirm(app_ctx, job_id=own_job, version_seq=None, channel="jury_test")
+    for browser, worker in ((client, first_worker.id), (anon, second_worker)):
+        code = portal_token(app_ctx.settings, worker)
+        assert browser.get(f"/api/k/{code}").json()["other_shops"] == []
+
+
+def test_demo_sse_uses_the_signed_workspace_and_rejects_foreign_ids(client, anon, monkeypatch):
+    foreign = _sign_in(anon)
+    job = anon.get("/api/jobs").json()[0]
+    karigar_id = anon.get("/api/karigars").json()[0]["id"]
+    own = _sign_in(client)
+    subscribed = []
+
+    async def record_topics(request, ctx, *topics):
+        subscribed.append(topics)
+        return Response(media_type="text/event-stream")
+
+    monkeypatch.setattr(channels, "_sse", record_topics)
+    params = {"shop_id": foreign, "topic": f"shop:{foreign}"}
+    assert client.get("/api/stream", params=params, headers={"X-Shop-Id": foreign}).status_code == 200
+    assert client.get(f"/api/stream/p/{job['id']}").status_code == 404
+    assert client.get(f"/api/stream/k/{karigar_id}").status_code == 404
+    assert subscribed == [(f"shop:{own}", f"owner:{own}")]
+
+
+def test_demo_login_cannot_administer_shops_or_monitoring(client, anon):
+    foreign = _sign_in(anon)
+    _sign_in(client)
+    assert client.put("/api/shop/settings", json={"loss_tolerance_g": "0.1"}).status_code == 403
+    rate = {"date": "2026-01-01", "karat": 22, "rupees_per_g": "12000", "source": "Test"}
+    assert client.post("/api/rates", json=rate).status_code == 403
+    assert client.post("/api/ledger/backup").status_code == 403
+    assert client.post("/api/ledger/fingerprint").status_code == 403
+    assert client.post("/api/demo/reset", json={"shop_id": foreign}).status_code == 403
+    assert client.post("/api/demo/tick").status_code == 403
+    assert client.get("/api/staff").status_code == 404
+    assert client.post("/api/staff", json={}).status_code == 404
+    assert client.get("/api/metrics").status_code == 404
+    assert client.get("/api/ready").json() == {"ok": True}
+    assert anon.get("/api/jobs").json()
+
+
+def test_demo_workspace_creation_is_rate_limited_across_entry_points(client, app_ctx):
+    with app_ctx.engine.connect() as conn:
+        before = conn.scalar(select(func.count()).select_from(shops))
+    for _ in range(9):
+        assert client.post("/api/demo/jury/enter", json={}).status_code == 201
+    _sign_in(client)
+    for path, body in (("/api/auth/login", DEMO_LOGIN), ("/api/demo/jury/start", {}), ("/api/demo/jury/enter", {})):
+        response = client.post(path, json=body)
+        assert response.status_code == 429
+        assert response.json()["error"]["code"] == "rate_limited"
+    with app_ctx.engine.connect() as conn:
+        assert conn.scalar(select(func.count()).select_from(shops)) == before + 10
 
 
 def test_public_demo_credentials_do_not_sign_in_outside_demo(anon, app_ctx, monkeypatch):
     monkeypatch.setattr(app_ctx.settings, "demo_mode", False)
-    response = anon.post("/api/auth/login", json={"shop_id": "admin", "passcode": "admin123"})
+    response = anon.post("/api/auth/login", json=DEMO_LOGIN)
     assert response.status_code == 401
     assert anon.get("/api/auth/me").status_code == 401
 

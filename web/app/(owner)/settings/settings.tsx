@@ -86,6 +86,16 @@ export function SettingsScreen() {
   }
 
   const ig = me?.integrations;
+  if (!me) return null;
+  if (me.shop_id.startsWith("shop_jury_")) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4">
+        <h1 className="font-display text-[2rem] font-semibold tracking-tight">{t("settings.title")}</h1>
+        <p className="text-muted">{t("settings.practice_locked")}</p>
+        <Button variant="secondary" onClick={logout} icon={<LogOut className="size-4" />}>{t("settings.logout")}</Button>
+      </div>
+    );
+  }
   return (
     <div className="mx-auto max-w-3xl space-y-8">
       <h1 className="font-display text-[2rem] font-semibold tracking-tight">{t("settings.title")}</h1>

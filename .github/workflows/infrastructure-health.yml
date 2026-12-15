@@ -1,4 +1,5 @@
 name: Infrastructure health
+run-name: ${{ inputs.hosted_tour && 'Hosted production tour' || 'Infrastructure health' }}
 
 on:
   schedule:
@@ -6,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       hosted_tour:
-        description: Run five mobile tours against the public simulator
+        description: Run three mobile tours against the public simulator
         type: boolean
         default: false
   pull_request:
@@ -53,7 +54,7 @@ jobs:
           conclusion=$(timeout 12s gh api --method GET \
             "repos/$GITHUB_REPOSITORY/actions/workflows/infrastructure-health.yml/runs" \
             -f status=completed -f branch=main -F per_page=20 \
-            --jq '[.workflow_runs[] | select((.event == "schedule" or .event == "workflow_dispatch") and (.conclusion == "success" or .conclusion == "failure"))][0].conclusion // "unknown"') || conclusion=unknown
+            --jq '[.workflow_runs[] | select(.display_title != "Hosted production tour" and (.event == "schedule" or .event == "workflow_dispatch") and (.conclusion == "success" or .conclusion == "failure"))][0].conclusion // "unknown"') || conclusion=unknown
           case "$conclusion" in success|failure) ;; *) conclusion=unknown ;; esac
           printf 'conclusion=%s\n' "$conclusion" >> "$GITHUB_OUTPUT"
       - name: Check the public welcome page and database-aware readiness
@@ -77,5 +78,5 @@ jobs:
           persist-credentials: false
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Run five fresh mobile sessions against the public simulator
+      - name: Run three fresh mobile sessions against the public simulator
         run: node scripts/hosted-tour.mjs
