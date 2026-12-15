@@ -178,6 +178,12 @@ Run each command from the repository root. The browser suite needs Google Chrome
 
 [Feature evidence](docs/SUBMISSION_FEATURES.md) · [Release audit](docs/RELEASE_AUDIT.md) · [Test metadata](web/public/evidence/submission.json)
 
+## Infrastructure health
+
+[![Infrastructure health](https://github.com/rohanambati-bot/gavs/actions/workflows/infrastructure-health.yml/badge.svg?branch=main)](https://github.com/rohanambati-bot/gavs/actions/workflows/infrastructure-health.yml)
+
+The hourly workflow checks Vercel and Render independently. Render readiness includes a PostgreSQL query. [Monitoring and recovery runbook](docs/INFRASTRUCTURE_MONITORING.md)
+
 ## Demo boundaries
 
 - The local experience uses scripted calls, browser telephony and simulated WhatsApp. [Provider integrations](docs/INTEGRATIONS.md) require separate validation. The demo establishes no real delivery or measured social impact.

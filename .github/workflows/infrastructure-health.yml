@@ -1,0 +1,56 @@
+name: Infrastructure health
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/infrastructure-health.yml'
+      - 'scripts/infra_health.py'
+      - 'tests/test_infra_health.py'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Test monitor without production traffic
+        run: python3 -m unittest discover -s tests -p test_infra_health.py
+
+  readiness:
+    if: github.repository == 'rohanambati-bot/gavs' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    concurrency:
+      group: infrastructure-health-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Read previous production conclusion
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          conclusion=$(timeout 12s gh api --method GET \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/infrastructure-health.yml/runs" \
+            -f status=completed -f branch=main -F per_page=20 \
+            --jq '[.workflow_runs[] | select((.event == "schedule" or .event == "workflow_dispatch") and (.conclusion == "success" or .conclusion == "failure"))][0].conclusion // "unknown"') || conclusion=unknown
+          case "$conclusion" in success|failure) ;; *) conclusion=unknown ;; esac
+          printf 'conclusion=%s\n' "$conclusion" >> "$GITHUB_OUTPUT"
+      - name: Check the public welcome page and database-aware readiness
+        env:
+          PROBE_PREVIOUS: ${{ steps.previous.outputs.conclusion }}
+        run: python3 scripts/infra_health.py
