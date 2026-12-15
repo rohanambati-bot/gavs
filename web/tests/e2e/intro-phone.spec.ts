@@ -40,3 +40,35 @@ test("the Quick and Full toggle: Quick is the default, Full is ready for English
   await expect(page.getByRole("button", { name: "Quick intro" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Full story" })).toBeEnabled();
 });
+
+test("Fast 3G: welcome fires load before fetching optional media and regional picker fonts", async ({ page, context }) => {
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 150,
+    downloadThroughput: 200 * 1024,
+    uploadThroughput: 750 * 1024 / 8,
+    connectionType: "cellular3g",
+  });
+  const videoRequests: string[] = [];
+  page.on("request", request => {
+    if (/\.(mp4|webm)$/.test(new URL(request.url()).pathname)) videoRequests.push(request.url());
+  });
+  await page.goto("/welcome", { waitUntil: "load" });
+  const load = await page.evaluate(() =>
+    (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).loadEventEnd);
+  expect(load).toBeGreaterThan(0);
+  expect(load).toBeLessThan(4500);
+  await expect(page.locator("video")).toHaveAttribute("preload", "none");
+  await expect(page.locator("video")).toHaveAttribute("poster", /impact-en\.jpg$/);
+  await expect(page.locator("video track")).toHaveAttribute("src", /impact-en\.vtt$/);
+  await page.waitForFunction(() => performance.getEntriesByType("resource").some(entry => entry.name.endsWith("/impact-en.jpg")));
+  const earlyOptionalRequests = await page.evaluate((loadTime) => performance.getEntriesByType("resource")
+    .filter(entry => /impact-en\.(jpg|vtt)$|\/fonts\/notosans/.test(entry.name) && entry.startTime < loadTime)
+    .map(entry => new URL(entry.name).pathname), load);
+  expect(earlyOptionalRequests).toEqual([]);
+  expect(videoRequests).toEqual([]);
+  console.log(`welcome load fired after ${Math.round(load)} ms`);
+});

@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { keypadSocketUrl } from "@/lib/api";
 import { useLive } from "@/lib/live";
 
-afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
 
 it("sends keypad tokens through the configured WSS host and defaults to local proxying", () => {
   const path = "/api/telephony/browser/helpline?token=a%2Fb&as=worker";
@@ -26,7 +26,16 @@ it("lets EventSource reconnect, retries terminal proxy failures and stops on unm
   }
   vi.stubGlobal("EventSource", Source);
   const refresh = vi.fn();
+  const readyState = vi.spyOn(document, "readyState", "get").mockReturnValue("interactive");
+  const cancelled = renderHook(() => useLive("/api/stream/cancelled", refresh));
+  cancelled.unmount();
   const { result, unmount } = renderHook(() => useLive("/api/stream", refresh));
+  expect(sources).toHaveLength(0);
+  readyState.mockReturnValue("complete");
+  act(() => window.dispatchEvent(new Event("load")));
+  expect(sources).toHaveLength(0);
+  act(() => vi.runOnlyPendingTimers());
+  expect(sources.map(source => source.url)).toEqual(["/api/stream"]);
   act(() => { sources[0].onerror!(); vi.advanceTimersByTime(30000); });
   expect(sources).toHaveLength(1);
   act(() => { sources[0].readyState = 2; sources[0].onerror!(); vi.advanceTimersByTime(2000); });

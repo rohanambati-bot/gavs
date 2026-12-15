@@ -25,6 +25,7 @@ describe("public submission introduction", () => {
     expect(screen.getByText("A smartphone should never be a prerequisite for financial transparency.")).toBeTruthy();
     expect(screen.getByText(/basic keypad phones \(feature phones\)/)).toBeTruthy();
     const video = container.querySelector("video")!;
+    expect(video.preload).toBe("none");
     expect(video.controls).toBe(true); expect(video.autoplay).toBe(false);
     expect(video.hasAttribute("playsinline")).toBe(true);
     expect(video.querySelector("track")?.getAttribute("kind")).toBe("captions");
