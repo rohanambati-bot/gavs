@@ -11,6 +11,7 @@ import evidence from "@/public/evidence/submission.json";
 import { INTRO_MEDIA } from "@/lib/intro-media";
 import { SUBMISSION_COPY } from "@/lib/submission-copy";
 import { SUBMISSION_MEDIA } from "@/lib/submission-media";
+import { useWindowLoaded } from "@/lib/window-load";
 
 export function formatDuration(seconds: number) {
   const rounded = Math.round(seconds);
@@ -33,6 +34,7 @@ const FIRST_IMPRESSION = {
 
 export function WelcomeScreen() {
   const { lang } = useT();
+  const loaded = useWindowLoaded();
   const c = SUBMISSION_COPY[lang];
   const [kind, setKind] = useState("impact");
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -66,9 +68,9 @@ export function WelcomeScreen() {
         </div>
         {media.length === 1 && <p className="mt-2 text-xs text-muted">{c.unavailable}</p>}
         <div className="mt-3 overflow-hidden rounded-2xl bg-ink">
-          <video key={selected.src} className={`w-full ${fresh.length ? "aspect-video" : "aspect-square max-h-[480px]"}`} controls playsInline preload="none" poster={selected.poster} aria-label={`${c.watch} · ${formatDuration(selected.durationSeconds)}`} onError={() => setFailedSrc(selected.src)}>
+          <video key={selected.src} className={`w-full ${fresh.length ? "aspect-video" : "aspect-square max-h-[480px]"}`} controls playsInline preload="none" poster={loaded ? selected.poster : undefined} aria-label={`${c.watch} · ${formatDuration(selected.durationSeconds)}`} onError={() => setFailedSrc(selected.src)}>
             <source src={selected.src} type="video/mp4" />
-            <track kind="captions" src={selected.captions} srcLang={lang} label={LANG_NAMES[lang]} default />
+            {loaded && <track kind="captions" src={selected.captions} srcLang={lang} label={LANG_NAMES[lang]} default />}
           </video>
         </div>
         <p className="mt-2 text-xs leading-relaxed text-muted">{c.captions}</p>

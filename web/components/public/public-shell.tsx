@@ -7,6 +7,7 @@ import { BrandMark } from "@/components/brand";
 import { LANG_NAMES, LANGS, type Lang } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import { SUBMISSION_COPY } from "@/lib/submission-copy";
+import { useWindowLoaded } from "@/lib/window-load";
 
 export function WhyDifferentLink({ compact = false, className = "" }: { compact?: boolean; className?: string }) {
   const { lang } = useT();
@@ -19,6 +20,7 @@ export function WhyDifferentLink({ compact = false, className = "" }: { compact?
 
 export function PublicShell({ children, why = false }: { children: ReactNode; why?: boolean }) {
   const { lang, setLang } = useT();
+  const loaded = useWindowLoaded();
   const c = SUBMISSION_COPY[lang];
   return <div className="min-h-dvh bg-paper">
     <a href="#public-main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-xl focus:bg-card focus:p-3">{c.home}</a>
@@ -29,7 +31,8 @@ export function PublicShell({ children, why = false }: { children: ReactNode; wh
         </Link>
         <nav aria-label={c.home} className="flex flex-wrap items-center gap-2">
           {why ? <Link href="/welcome" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line-strong px-3 text-sm font-semibold"><ArrowLeft className="size-4" aria-hidden />{c.home}</Link> : <WhyDifferentLink />}
-          <label><span className="sr-only">{c.language}</span><select value={lang} onChange={(e) => setLang(e.target.value as Lang)} className="h-11 max-w-36 rounded-full border border-line-strong bg-card px-3 text-sm font-semibold">
+          <label><span className="sr-only">{c.language}</span><select value={lang} onChange={(e) => setLang(e.target.value as Lang)} className="h-11 max-w-36 rounded-full border border-line-strong bg-card px-3 text-sm font-semibold"
+            style={loaded ? undefined : { fontFamily: "system-ui, sans-serif" }}>
             {LANGS.map((l) => <option key={l} value={l} lang={l}>{LANG_NAMES[l]}</option>)}
           </select></label>
         </nav>

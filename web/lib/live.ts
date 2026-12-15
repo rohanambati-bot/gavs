@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { afterWindowLoad } from "./window-load";
 
 export type LiveMessage = {
   topic: string;
@@ -31,7 +32,7 @@ export function useLive(url: string | null, onMessage: (m: LiveMessage) => void,
 
   useEffect(() => {
     if (!url || typeof EventSource === "undefined") return;
-    let es: EventSource;
+    let es: EventSource | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let delay = 2000;
     let interrupted = false;
@@ -57,28 +58,30 @@ export function useLive(url: string | null, onMessage: (m: LiveMessage) => void,
       }
     };
     const connect = () => {
-      es = new EventSource(url);
-      es.addEventListener("update", update);
-      es.onerror = () => {
+      const source = new EventSource(url);
+      es = source;
+      source.addEventListener("update", update);
+      source.onerror = () => {
         setConnected(false);
         interrupted = true;
-        if (es.readyState === EventSource.CLOSED) {
+        if (source.readyState === EventSource.CLOSED) {
           retry = setTimeout(connect, delay);
           delay = Math.min(delay * 2, 30000);
         }
       };
-      es.onopen = () => {
+      source.onopen = () => {
         setConnected(true);
         delay = 2000;
         if (interrupted) handler.current({ topic: url, kind: "reconnected" });
         interrupted = false;
       };
     };
-    connect();
+    const cancelStart = afterWindowLoad(connect);
     return () => {
+      cancelStart();
       clearTimeout(retry);
       clearTimeout(timer);
-      es.close();
+      es?.close();
       setConnected(false);
     };
   }, [url, debounceMs]);
