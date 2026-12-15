@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError, errorText } from "@/lib/api";
 import { fmtTime, type Lang } from "@/lib/format";
 import { translate } from "@/lib/i18n";
+import { newIdempotencyKey } from "@/lib/offline";
 import { browserRecognitionAvailable, recordingAvailable, startRecognition, startRecording } from "@/lib/speech";
 import type { WaMessage } from "@/lib/types";
 
@@ -66,9 +67,8 @@ export function WaThread({ token, messages, onSent, shopName, language, uiLangua
   async function send(body: Reply) {
     if (sending.current || busy) return;
     const confirmation = /^c:job_[a-f0-9]{12}:[0-9]{1,19}$/.test(body.button_id ?? "");
-    const key = confirmation
-      ? retry?.body.button_id === body.button_id && retry ? retry.key : crypto.randomUUID()
-      : null;
+    const previousKey = retry?.body.button_id === body.button_id ? retry?.key : undefined;
+    const key = confirmation ? previousKey ?? newIdempotencyKey() : null;
     sending.current = true;
     setBusy(true);
     setError(null);
