@@ -73,3 +73,15 @@ def test_old_db_gains_columns_and_keeps_rows(tmp_path):
     init_db(eng)
     with eng.connect() as c:
         assert c.execute(text("select count(*) from karigars")).scalar() == 1
+
+
+def test_postgres_fixtures_refuse_hosted_and_shared_databases(tmp_path, monkeypatch):
+    import pytest
+
+    from tests.conftest import make_settings
+
+    for url in ("postgresql+psycopg://hosted.example/hgh_test", "postgres://localhost/postgres",
+                "postgresql://localhost/hgh_test?host=remote.example"):
+        monkeypatch.setenv("TEST_DATABASE_URL", url)
+        with pytest.raises(RuntimeError, match="disposable local"):
+            make_settings(tmp_path)

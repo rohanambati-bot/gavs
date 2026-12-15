@@ -1,5 +1,7 @@
 # Run the implemented jury experience
 
+[Open the public jury demo](https://har-gram-hisab.vercel.app/welcome) · [Hosted deployment and current validation](HOSTED_JURY.md)
+
 Branch: `sai/submission-main`. These instructions describe the implemented screens
 and safety controls, not a live messaging launch.
 

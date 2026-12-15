@@ -528,7 +528,7 @@ def propose_settlement(ctx: AppContext, *, shop_id: str, job_id: str, option: st
         excess_mg = max(loss["excess_mg"], 0)
         if option == "adjust_pay":
             amount = excess_value if adjust_paise is None else adjust_paise
-            if not 0 <= amount <= min(excess_value, st["labour_paise"]):
+            if type(amount) is not int or not 0 <= amount <= min(excess_value, st["labour_paise"]):
                 raise CommandError("bad_adjustment",
                                    "the deduction must be between zero and the smaller of the excess and the labour")
             adj, gold = -amount, 0
@@ -562,6 +562,9 @@ def karigar_settlement(ctx: AppContext, *, job_id: str, approve: bool, proposal_
         st = state.get("settlement")
         if st is None:
             raise CommandError("no_settlement", "nothing to approve yet", status=409)
+        # An unversioned reply can refer only to the first proposal, never a replacement.
+        if proposal_seq is None and state["settlement_history"]:
+            return Outcome(state, None, "stale_proposal")
         seq = st["seq"] if proposal_seq is None else proposal_seq
         if approve:
             try:

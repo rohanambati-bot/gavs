@@ -1,8 +1,12 @@
 import type { NextConfig } from "next";
 
-// The FastAPI backend. The browser only ever talks to this Next.js origin; /api/* is proxied,
+// HTTP and SSE use this origin. Only token-authorized keypad sockets go directly to the API,
 // so the owner's session cookie stays first-party and live updates (SSE) need no CORS.
-const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
+const publicOrigin = process.env.NEXT_PUBLIC_API_ORIGIN?.replace(/\/$/, "");
+if (publicOrigin && (!publicOrigin.startsWith("https://") || new URL(publicOrigin).origin !== publicOrigin)) {
+  throw new Error("NEXT_PUBLIC_API_ORIGIN must be an HTTPS origin without credentials or a path");
+}
+const API_URL = process.env.API_URL?.replace(/\/$/, "") || publicOrigin || "http://127.0.0.1:8000";
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },

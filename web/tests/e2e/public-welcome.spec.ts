@@ -1,3 +1,4 @@
+import evidence from "../../public/evidence/submission.json";
 import { expect, test } from "@playwright/test";
 
 test.use({ viewport: { width: 375, height: 667 } });
@@ -39,7 +40,7 @@ test("both English films play from the public page and provide captions", async 
     await expect(page.getByRole("link", { name: "Smaller video for slow connections" }))
       .toHaveAttribute("href", `/jury-media/${file}-en-720p.mp4`);
     if (file === "walkthrough") {
-      await expect(page.getByRole("link", { name: "View evidence for 732 passing tests." })).toBeVisible();
+      await expect(page.getByRole("link", { name: `View evidence for ${evidence.verification.total} passing tests.` })).toBeVisible();
       await expect(page.locator("details")).toContainText("732 passing tests");
     }
     const player = page.locator("video");

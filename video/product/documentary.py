@@ -76,7 +76,6 @@ def plan(voice, chapters, target):
                 pause = 0.54 if short else 0.40
             if line in (
                 "Trust isn't.",
-                "No smartphone?",
                 "The karigar rejects.",
                 "Both parties must agree.",
             ):
@@ -92,7 +91,7 @@ def plan(voice, chapters, target):
 
 
 CUTS = {
-    "impact": [0, 4.3, 11.5, 22.6, 30, 41.3, 56.1, 65.5, 75],
+    "impact": [0, 4.3, 11.5, 24.9, 30, 41.3, 56.1, 65.5, 75],
     "walkthrough": [0, 24, 62, 98, 133, 185, 231, 261, 300],
 }
 
@@ -116,6 +115,8 @@ def captions(line, marks, start, end):
             continue
 
         def cost(i, midpoint=midpoint):
+            if line[i + 1 :].startswith("basic keypad phones"):
+                return 0
             return abs(i - midpoint) - (
                 9
                 if line[i - 1] == ","

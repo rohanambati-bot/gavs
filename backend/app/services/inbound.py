@@ -88,7 +88,7 @@ def handle_inbound(ctx: AppContext, msg: InboundMessage, *, audio: tuple[bytes, 
             if logged is None:
                 return {"result": "duplicate"}
             touch_inbound(conn, ctx.clock, person["id"])
-            if ctx.whatsapp.name == "openwa" and msg.kind == "button" and button and button[1] == "c":
+            if ctx.whatsapp.name in notify.INBOUND_PREFIX and msg.kind == "button" and button and button[1] == "c":
                 job_id = button[2]
                 state = conn.execute(select(jobs.c.state).where(
                     jobs.c.id == job_id, jobs.c.shop_id == person["shop_id"], jobs.c.karigar_id == person["id"],

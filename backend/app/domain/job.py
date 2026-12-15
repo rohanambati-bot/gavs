@@ -191,7 +191,7 @@ def issued_gross_mg(s: dict) -> int:
 
 
 def returned_gross_mg(s: dict) -> int:
-    return sum(r["piece_mg"] + r["scrap_mg"] + r["dust_mg"] for r in s["returns"])
+    return sum(r["piece_mg"] - r["stones_mg"] + r["scrap_mg"] + r["dust_mg"] for r in s["returns"])
 
 
 def gold_held_mg(s: dict) -> int:
@@ -479,14 +479,19 @@ def _apply_followup(s: dict, etype: EventType, ev: Event, p: dict) -> None:
         _require(p["option"] in SETTLEMENT_OPTIONS, "bad_option", "unknown settlement option")
         _require(p.get("loss_seq") == s["loss_seq"], "stale_loss", "the loss check changed; review it again")
         adjust = p.get("adjust_paise", 0)
-        _require(isinstance(adjust, int) and -s["labour_paise"] <= adjust <= 0, "bad_adjustment",
-                 "a pay adjustment can only reduce pay, and not below zero")
+        limit = min(s["labour_paise"], s["loss"]["excess_value_paise"])
+        _require(type(adjust) is int and -limit <= adjust <= 0, "bad_adjustment",
+                 "a deduction cannot exceed the excess value or labour charge")
         _require(p["option"] == "adjust_pay" or adjust == 0, "bad_adjustment",
                  "only 'adjust against pay' changes the pay")
+        gold = p.get("gold_back_mg", 0)
+        returning_gold = p["option"] == "gold_back"
+        _require(type(gold) is int and (0 < gold <= s["loss"]["excess_mg"] if returning_gold else gold == 0),
+                 "bad_gold_back", "only gold back may return gold, up to the excess")
         if s["settlement"]:
             s["settlement_history"].append(s["settlement"])
-        s["settlement"] = {"seq": ev.seq, "option": p["option"], "adjust_paise": p.get("adjust_paise", 0),
-                           "gold_back_mg": p.get("gold_back_mg", 0), "loss_seq": p["loss_seq"],
+        s["settlement"] = {"seq": ev.seq, "option": p["option"], "adjust_paise": adjust,
+                           "gold_back_mg": gold, "loss_seq": p["loss_seq"],
                            "rate": p.get("rate"), "approvals": {"owner": None, "karigar": None},
                            "dispute": None, "at": ev.created_at}
 
@@ -519,7 +524,7 @@ def _apply_followup(s: dict, etype: EventType, ev: Event, p: dict) -> None:
     elif etype is EventType.PAYMENT_RECORDED:
         _require(status in (Status.SETTLED, Status.PAID), "not_settled", "record payments after settlement")
         amount = p["amount_paise"]
-        _require(isinstance(amount, int) and amount > 0, "bad_amount", "amount must be more than zero")
+        _require(type(amount) is int and amount > 0, "bad_amount", "amount must be more than zero")
         owed = owed_paise(s) or 0
         _require(amount <= owed, "overpayment", "this is more than what is owed")
         s["payments"].append({"seq": ev.seq, "payment_no": len(s["payments"]) + 1, "amount_paise": amount,

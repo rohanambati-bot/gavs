@@ -1,6 +1,15 @@
 {
   "product": "Har Gram Hisab",
   "verification": {
+    "label": "Hosted submission validation",
+    "date": "2026-12-15",
+    "source": "docs/HOSTED_JURY.md",
+    "backend": 677,
+    "frontendUnit": 54,
+    "browser": 53,
+    "total": 784
+  },
+  "recordedVerification": {
     "label": "Autonomous jury acceptance run",
     "date": "2026-12-15",
     "source": "docs/JURY_RUN.md",
@@ -47,6 +56,6 @@
     "Speech prepares reviewable drafts; assistant date requests require owner decisions.",
     "Settlement requires both role approvals; this is not a universal veto over all operations.",
     "Tamper-evident history is not a claim of tamper-proof security.",
-    "No live provider validation, bank transfers, public deployment or measured impact claimed."
+    "Public educational demo uses synthetic data. Live communications, bank transfers and measured social impact remain unverified."
   ]
 }

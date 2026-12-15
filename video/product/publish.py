@@ -233,7 +233,7 @@ def write_captions(path, chapters, script, duration):
 def prepare(stage):
     scripts = json.loads((ROOT / "scripts.json").read_text())
     verification = json.loads((WEB / "public/evidence/submission.json").read_text())[
-        "verification"
+        "recordedVerification"
     ]
     for field in ["backend", "frontendUnit", "browser", "total"]:
         if str(verification[field]) not in " ".join(scripts["walkthrough"]).split():

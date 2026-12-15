@@ -2,6 +2,8 @@
 
 The English impact film runs 75 seconds. The walkthrough runs 300 seconds. Both use the selected Documentary B voice, original synthesized music and effects, and 30 fps Remotion compositions. The visible accounting scenario uses simulated data. The ledger, objection and approval screens are captures of the working application. Payment approval does not transfer money.
 
+Both films show how rural artisans could use basic keypad phones (feature phones). The browser simulates the call. The access sequence starts at 00:18.4 in the impact film and 00:43.5 in the walkthrough. Both carry the same message, “A smartphone should never be a prerequisite for financial transparency.”
+
 ## Reproduce locally
 
 1. Install the locked Node dependencies here and in `web` with `npm ci`. Install NumPy and ONNX Runtime in an isolated Python environment. FFmpeg, ffprobe and Chromium are required. See the [pilot notes](pilot/README.md) for the pinned model, attribution and license.

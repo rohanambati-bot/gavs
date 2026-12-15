@@ -52,6 +52,8 @@ export function WhyScreen() {
           <p className="text-xs font-bold uppercase text-[#f1cc81]">{c.why}</p>
           <h1 className="mt-3 max-w-2xl text-balance font-display text-4xl font-semibold leading-[1.09] sm:text-5xl lg:text-6xl">{story.title}</h1>
           <p className="mt-5 max-w-xl text-pretty text-base leading-relaxed text-paper/90 sm:text-lg">{story.intro}</p>
+          <p className="mt-4 max-w-xl font-display text-xl font-semibold leading-snug text-[#ffe8b4]">{c.principle}</p>
+          <p className="mt-1 max-w-xl text-sm leading-relaxed text-paper/90">{c.keypad}</p>
           <a href="#story-chapters" className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full border border-[#f1cc81]/55 px-4 py-2 text-sm font-semibold text-[#ffe8b4] hover:bg-white/10">
             {story.explore}<ArrowDown className="size-4 shrink-0" aria-hidden />
           </a>

@@ -25,6 +25,8 @@ def shot(t, label, title, screen=None, sub=None, light=False, play=False):
 
 
 S = shot
+FEATURE_PHONES = "Basic keypad phones|(feature phones)"
+ACCESS = "A smartphone should never|be a prerequisite for|financial transparency."
 
 
 def impact():
@@ -61,30 +63,22 @@ def impact():
             True,
         ),
         S(
-            19.7,
-            "The choice is his",
-            "Confirm it.|Question it.",
-            "chat",
-            "Both answers reach the jeweller.",
-        ),
-        S(
-            22.6,
-            "No smartphone?",
-            "A keypad|is enough.",
+            18.4,
+            "For rural artisans",
+            FEATURE_PHONES,
             "menu",
-            "Choose a language and enter a PIN.",
-            False,
-            True,
+            "A voice call without mobile data.",
         ),
         S(
-            27.1,
-            "Four languages",
-            "Hear the job.",
-            "telugu",
+            21.5,
+            "Feature phone simulator",
+            "Choose a|language.",
+            "menu",
             "English · Hindi · Kannada · Telugu",
             True,
             True,
         ),
+        S(24.9, "Access for every artisan", ACCESS, "scale"),
         S(30, "First call", "Choose once.", "menu", "Ramesh selects Telugu."),
         S(
             34.1,
@@ -154,7 +148,7 @@ def impact():
         S(
             70.4,
             "For jewellers and karigars",
-            "No new app. Even a keypad.",
+            "Chat or a feature phone call.",
             "scale",
             "No unilateral settlement.",
         ),
@@ -328,7 +322,7 @@ def walkthrough():
         ),
         S(28.7, "The artisan", "What if Ramesh|never signs in|to a website?", "pair"),
         S(
-            33.1,
+            33.9,
             "WhatsApp simulator",
             "No new app.",
             "chat",
@@ -336,22 +330,22 @@ def walkthrough():
             True,
         ),
         S(
-            37.6,
+            38.8,
             "A receipt with a reply",
             "Confirm it.|Question it.",
             "chat",
             "Ramesh can challenge a mistake before work starts.",
         ),
         S(
-            41.7,
-            "Only a keypad phone?",
-            "A call is enough.",
+            43.5,
+            "For rural artisans",
+            FEATURE_PHONES,
             "scale",
-            "No mobile data required on the handset.",
+            "A simulated voice call shows how the keypad works.",
         ),
         S(
-            45.1,
-            "Voice access",
+            49.1,
+            "Feature phone simulator",
             "Four spoken|languages.",
             "menu",
             "English · Hindi · Kannada · Telugu",
@@ -359,7 +353,7 @@ def walkthrough():
             True,
         ),
         S(
-            49,
+            52.9,
             "Private job details",
             "Enter a PIN.",
             "pin",
@@ -368,7 +362,7 @@ def walkthrough():
             True,
         ),
         S(
-            53.2,
+            55.5,
             "One necklace",
             "Two ways in.",
             "pair",
@@ -376,11 +370,9 @@ def walkthrough():
             True,
         ),
         S(
-            58.8,
-            "Designed for the workshop",
-            "Let Ramesh choose.",
-            None,
-            "His phone. His language.",
+            57.56,
+            "Access for every artisan",
+            ACCESS,
         ),
         S(
             62,

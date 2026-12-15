@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { type Lang } from "@/lib/format";
 import { type Key, translate, useT } from "@/lib/i18n";
-import { fetcher } from "@/lib/api";
+import { fetcher, keypadSocketUrl } from "@/lib/api";
 import { speakInBrowser, stopSpeaking } from "@/lib/speech";
 import type { CallTurns } from "@/lib/types";
 
@@ -101,11 +101,10 @@ export function KeypadCall({ token, caller, onEnded, call, onAi, uiLanguage }: {
     setPressed(0);
     handedOff.current = false;
     audio.current = new AudioContext();
-    const proto = window.location.protocol === "https:" ? "wss" : "ws";
     const path = call
       ? `/api/telephony/browser/call/${encodeURIComponent(call.id)}?token=${encodeURIComponent(call.token)}`
       : `/api/telephony/browser/helpline?token=${encodeURIComponent(token)}${asId ? `&as=${encodeURIComponent(asId)}` : ""}`;
-    const sock = new WebSocket(`${proto}://${window.location.host}${path}`);
+    const sock = new WebSocket(keypadSocketUrl(path));
     ws.current = sock;
     setState("calling");
     sock.onopen = () => sock.send(JSON.stringify({ event: "start", start: { callId: "browser", streamId: "browser" } }));

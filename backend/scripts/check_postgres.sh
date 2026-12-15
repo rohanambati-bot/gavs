@@ -5,7 +5,7 @@ umask 077
 cd "$(dirname "$0")/.."
 export POSTGRES_PASSWORD
 POSTGRES_PASSWORD="$(openssl rand -hex 32)"
-container="$(docker run --rm -d -e POSTGRES_PASSWORD -p 127.0.0.1::5432 postgres:16-alpine)"
+container="$(docker run --rm -d -e POSTGRES_PASSWORD -e POSTGRES_DB=hgh_test -p 127.0.0.1::5432 "${POSTGRES_IMAGE:-postgres:16-alpine}")"
 scratch="$(mktemp -d)"
 cleanup() {
   docker stop "$container" >/dev/null
@@ -18,9 +18,14 @@ for attempt in {1..45}; do
 done
 port="$(docker port "$container" 5432/tcp)"
 port="${port##*:}"
-export TEST_DATABASE_URL="postgresql+psycopg://postgres:$POSTGRES_PASSWORD@127.0.0.1:$port/postgres"
+export TEST_DATABASE_URL="postgresql+psycopg://postgres:$POSTGRES_PASSWORD@127.0.0.1:$port/hgh_test"
 # The tamper demonstration in the API tests requires an admin login in this disposable database.
-DATABASE_ADMIN_URL="$TEST_DATABASE_URL" uv run pytest -q tests/api/test_api_flow.py tests/api/test_pilot_workflows.py tests/api/test_delivery_channels.py \
+export DATABASE_ADMIN_URL="$TEST_DATABASE_URL"
+uv run python -m pytest -q --tb=short tests/api/test_api_flow.py tests/api/test_pilot_workflows.py tests/api/test_delivery_channels.py \
+  tests/integration/test_postgres.py tests/integration/test_lifecycle.py::test_full_lifecycle \
+  tests/integration/test_settlement_boundaries.py \
+  tests/security/test_security.py::test_owner_cannot_reach_another_shops_job \
+  tests/integration/test_lifecycle.py::test_append_only_trigger_refuses_update_and_delete \
   tests/api/test_manual_workflows.py tests/api/test_openwa_recovery.py \
   tests/integration/test_p1_features.py::test_refiner_link_report_and_apply_rerun_the_loss_check \
   tests/integration/test_p1_features.py::test_an_issue_sent_twice_with_the_same_key_is_recorded_once
@@ -67,10 +72,18 @@ with TestClient(create_app(settings), base_url="http://web.test") as client:
                "session": client.cookies[SESSION_COOKIE], "upload": upload["id"], "sha256": hashlib.sha256(image).hexdigest()}
     (root / "witness.json").write_text(json.dumps(witness))
 PY
+# Stop and start the actual database. A separate backend process must reopen the same ledger.
+docker restart "$container" >/dev/null
+for attempt in {1..45}; do
+  if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres >/dev/null; then break; fi
+  sleep 1
+done
+port="$(docker port "$container" 5432/tcp)"
+export CHECK_PORT="${port##*:}"
 mkdir "$scratch/backup" "$scratch/restore"
 cp -R "$scratch/source-uploads" "$scratch/backup/uploads"
 cp "$scratch/operator-keys.json" "$scratch/restore/keys.json"
-docker exec "$container" pg_dump -U postgres -Fc -f /tmp/shop.dump postgres
+docker exec "$container" pg_dump -U postgres -Fc -f /tmp/shop.dump hgh_test
 docker exec "$container" createdb -U postgres restored
 docker exec "$container" pg_restore -U postgres -d restored --exit-on-error /tmp/shop.dump
 
@@ -94,14 +107,16 @@ from app.services.ledger import verify
 
 password = secrets.token_hex(32)
 connection = dict(host="127.0.0.1", port=os.environ["CHECK_PORT"], user="postgres", password=os.environ["POSTGRES_PASSWORD"])
-with psycopg.connect(dbname="postgres", **connection) as src, psycopg.connect(dbname="restored", **connection) as dest:
+with psycopg.connect(dbname="hgh_test", **connection) as src, psycopg.connect(dbname="restored", **connection) as dest:
     query = "SELECT shop_id, seq, hash FROM events ORDER BY shop_id, seq"
     source_events = src.execute(query).fetchall()
     assert source_events and source_events == dest.execute(query).fetchall()
     dest.execute(sql.SQL("CREATE ROLE hgh_runtime LOGIN PASSWORD {}").format(sql.Literal(password)))
     dest.execute("GRANT USAGE ON SCHEMA public TO hgh_runtime")
     dest.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO hgh_runtime")
+    dest.execute("GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO hgh_runtime")
     dest.execute("REVOKE UPDATE, DELETE ON events FROM hgh_runtime")
+    dest.execute("REVOKE INSERT, UPDATE, DELETE ON hgh_migrations FROM hgh_runtime")
 
 root = Path(os.environ["CHECK_DIR"])
 witness = json.loads((root / "witness.json").read_text())
@@ -116,6 +131,9 @@ settings = Settings(
 )
 with TestClient(create_app(settings), base_url=settings.public_web_url) as client:
     assert client.get("/api/health").json()["demo"] is False
+    from scripts.check_postgres_runtime import check
+    os.environ["DATABASE_URL"] = settings.database_url
+    check(root / "smoke")
     assert client.get("/api/p/" + witness["link"]).is_success
     client.cookies.set(SESSION_COOKIE, witness["session"])
     job = client.get("/api/jobs/" + witness["job"]).json()

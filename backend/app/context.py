@@ -6,12 +6,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, text
 
 from app.config import Settings
 from app.core.clock import Clock
 from app.core.realtime import Hub
-from app.db import app_settings, init_db, make_engine, verify_schema, write_begin
+from app.db import app_settings, init_db, make_engine, shops, verify_schema, write_begin
 from app.integrations.ai import AI
 from app.integrations.gemini import GeminiClient, RequestMeter
 from app.integrations.lyzr import LyzrClient
@@ -51,10 +51,20 @@ class AppContext:
 
 def build_context(settings: Settings, *, engine: Engine | None = None) -> AppContext:
     engine = engine or make_engine(settings.database_url)
-    if settings.app_env == "prod":
+    if settings.app_env in {"prod", "jury"}:
         verify_schema(engine)
     else:
         init_db(engine)
+    if settings.app_env == "jury":
+        with engine.connect() as conn:
+            if (engine.dialect.name != "postgresql" or not conn.scalar(text("""
+                SELECT current_schema() = 'hgh' AND current_user = 'hgh_runtime'
+                   AND NOT has_schema_privilege('hgh', 'CREATE')
+                   AND NOT has_table_privilege('events', 'UPDATE, DELETE, TRUNCATE')
+            """))):
+                raise RuntimeError("Jury requires the restricted PostgreSQL runtime in the private hgh schema")
+            if conn.scalar(select(shops.c.id).where(~shops.c.id.startswith("shop_jury_", autoescape=True)).limit(1)):
+                raise RuntimeError("Jury cannot share a database with a non-jury shop")
     gemini = GeminiClient(settings, meter=RequestMeter(engine, settings))
     lyzr = LyzrClient(settings)
     ctx = AppContext(

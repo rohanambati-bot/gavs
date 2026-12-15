@@ -7,7 +7,7 @@ import secrets
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
 from pydantic import Field, field_validator, model_validator
@@ -17,9 +17,10 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", env_file_encoding="utf-8", extra="ignore",
+                                      hide_input_in_errors=True)
 
-    app_env: Literal["dev", "test", "prod"] = "dev"
+    app_env: Literal["dev", "test", "prod", "jury"] = "dev"
     demo_mode: bool = True
     demo_language: Literal["en", "hi", "kn", "te"] = "en"
     secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
@@ -181,8 +182,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _prod_safety(self):
-        if self.app_env == "prod":
-            if self.demo_mode:
+        if self.app_env in {"prod", "jury"}:
+            if self.app_env == "prod" and self.demo_mode:
                 raise ValueError("DEMO_MODE must be false in prod")
             if "secret_key" not in self.model_fields_set or len(self.secret_key.strip()) < 32:
                 raise ValueError("SECRET_KEY must be set (32+ chars) in prod")
@@ -197,6 +198,21 @@ class Settings(BaseSettings):
                 raise ValueError("Demo administration must be disabled in prod")
             if self.telephony_provider == "plivo" and not (self.pin_pepper and self.sarvam_api_key):
                 raise ValueError("Production Plivo calls require a verified recipient PIN flow and speech audio")
+        if self.app_env == "jury":
+            if not self.demo_mode or self.scheduler_enabled:
+                raise ValueError("Hosted jury mode requires DEMO_MODE and a paused scheduler")
+            if (self.telephony_provider != "browser" or self.whatsapp_provider != "simulator"
+                    or self.sarvam_enabled or self.gemini_enabled or self.gemini_api_key_secondary
+                    or self.lyzr_api_key or self.meta_wa_token or self.openwa_api_key or self.plivo_auth_token):
+                raise ValueError("Hosted jury mode requires offline simulators without provider credentials")
+            if not self.pin_pepper or len(self.pin_pepper.strip()) < 32 or self.pin_pepper == self.secret_key:
+                raise ValueError("Hosted jury mode requires a separate PIN_PEPPER of at least 32 characters")
+            if self.cors_origins != [self.public_web_url]:
+                raise ValueError("Hosted jury mode accepts only PUBLIC_WEB_URL as its CORS origin")
+            database = urlsplit(self.database_url)
+            if (database.scheme not in {"postgres", "postgresql", "postgresql+psycopg"}
+                    or not database.hostname or parse_qs(database.query).get("sslmode") != ["verify-full"]):
+                raise ValueError("Hosted jury mode requires certificate-verified PostgreSQL")
         if self.whatsapp_provider == "meta":
             missing = [k for k in ("meta_wa_token", "meta_wa_phone_number_id", "meta_wa_app_secret",
                                    "meta_wa_verify_token") if not getattr(self, k)]

@@ -46,6 +46,8 @@ export function WelcomeScreen() {
         <p className="max-w-sm text-xs font-bold uppercase tracking-[0.16em] text-bahi">{c.eyebrow}</p>
         <h1 className="mt-4 max-w-xl font-display text-4xl font-semibold leading-[1.12] tracking-tight sm:text-5xl lg:text-6xl">{c.title}</h1>
         <p className="mt-5 max-w-xl border-l-2 border-gold/55 pl-4 text-lg leading-relaxed text-ink-soft motion-safe:animate-rise">{c.intro}</p>
+        <p className="mt-4 max-w-xl font-display text-xl font-semibold leading-snug text-bahi">{c.principle}</p>
+        <p className="mt-1 max-w-xl text-sm leading-relaxed text-ink-soft">{c.keypad}</p>
         <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-bahi">
           {FIRST_IMPRESSION[lang].map((item) => <li key={item} className="flex items-baseline gap-2">
             <span aria-hidden className="inline-block size-1.5 shrink-0 rounded-full bg-gold" />{item}
@@ -71,6 +73,7 @@ export function WelcomeScreen() {
         </div>
         <p className="mt-2 text-xs leading-relaxed text-muted">{c.captions}</p>
         {lang === "en" && kind === "walkthrough" && <p className="mt-2 text-sm text-ink-soft">
+          The film cites the earlier 732-test run.{" "}
           <Link href="/why#evidence-title" className="font-semibold text-bahi underline">View evidence for {evidence.verification.total} passing tests.</Link>
         </p>}
         {smaller && <a className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-bahi underline underline-offset-4" href={smaller} target="_blank" rel="noreferrer">{SMALLER_VIDEO[lang]}</a>}

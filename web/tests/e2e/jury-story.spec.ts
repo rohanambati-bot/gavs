@@ -48,6 +48,7 @@ test("guided story keeps actual chat and Telugu keypad in the same practice, wit
   await expect(line("lang_hint")).toContainText("భాష");
   await expect(line("lang_option")).toHaveCount(0);
   await expect(line("job_line")).toHaveCount(0);
+  await expect(story.getByRole("button", { name: "Next stage" })).toBeDisabled();
   await press("1");
   await expect(line("enter_pin")).toBeVisible();
   await press("2468#");
@@ -102,6 +103,10 @@ test("guided dispute uses real worker decision, backend payment refusal, replace
 
 test("guided AI draft stays unissued until human review and creates a second actual practice job", async ({ page }) => {
   const session = await enter(page, 2);
+  const draftLookups: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/jobs/new") draftLookups.push(request.method());
+  });
   await page.goto("/jury?guided=1");
   const story = page.getByTestId("jury-story");
   const owner = story.frameLocator("iframe");
@@ -129,4 +134,5 @@ test("guided AI draft stays unissued until human review and creates a second act
   expect(jobs).toHaveLength(2);
   expect(jobs.find((j: { id: string }) => j.id === session.job_id).issued_mg).toBe(62400);
   expect(jobs.find((j: { id: string }) => j.id !== session.job_id).issued_mg).toBe(10000);
+  expect(draftLookups).toEqual([]);
 });

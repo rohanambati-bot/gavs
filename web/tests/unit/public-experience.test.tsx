@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WelcomeScreen, formatDuration } from "@/components/public/welcome-screen";
 import { WhyScreen } from "@/components/public/why-screen";
@@ -10,8 +10,8 @@ const { push, mutate } = vi.hoisted(() => ({ push: vi.fn(), mutate: vi.fn().mock
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("swr", () => ({ useSWRConfig: () => ({ mutate }) }));
 
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.clearAllMocks(); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+beforeEach(() => { vi.stubEnv("NEXT_PUBLIC_API_ORIGIN", ""); localStorage.clear(); sessionStorage.clear(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
 
 describe("public submission introduction", () => {
   it("renders the introduction without creating a demo or asking for login", () => {
@@ -22,6 +22,8 @@ describe("public submission introduction", () => {
     expect(screen.getByRole("button", { name: "Explore the demo shop" })).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Why we're different" })).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Skip to owner login" }).getAttribute("href")).toBe("/login");
+    expect(screen.getByText("A smartphone should never be a prerequisite for financial transparency.")).toBeTruthy();
+    expect(screen.getByText(/basic keypad phones \(feature phones\)/)).toBeTruthy();
     const video = container.querySelector("video")!;
     expect(video.controls).toBe(true); expect(video.autoplay).toBe(false);
     expect(video.hasAttribute("playsinline")).toBe(true);
@@ -61,6 +63,25 @@ describe("public submission introduction", () => {
     expect(mutate).toHaveBeenCalledWith("/api/auth/me");
   });
 
+  it("waits for a cold backend before creating exactly one shop on the web origin", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_ORIGIN", "https://api.example.org");
+    vi.useFakeTimers();
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response("", { status: 503 }))
+      .mockResolvedValueOnce(new Response("", { status: 504 }))
+      .mockResolvedValueOnce(Response.json({ ok: true }))
+      .mockResolvedValueOnce(Response.json({ shop_id: "shop", job_id: "job" }));
+    vi.stubGlobal("fetch", fetch);
+    render(<LangProvider><WelcomeScreen /></LangProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Start guided experience" }));
+    await act(() => vi.advanceTimersByTimeAsync(3100));
+    expect(screen.getByRole("status").textContent).toContain("starting up");
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/health", "/api/health", "/api/health", "/api/demo/jury/enter"]);
+    expect(fetch.mock.calls[3][1]).toMatchObject({ method: "POST", credentials: "same-origin" });
+    expect(push).toHaveBeenCalledExactlyOnceWith("/jury?guided=1");
+  });
+
   it("reports a demo bootstrap failure and allows a retry", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
     render(<LangProvider><WelcomeScreen /></LangProvider>);
@@ -90,6 +111,8 @@ describe("public evidence", () => {
   it("opens the story chapters in order and shows the captured settlement states without creating a shop", () => {
     const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
     render(<LangProvider><WhyScreen /></LangProvider>);
+    expect(screen.getByText("A smartphone should never be a prerequisite for financial transparency.")).toBeTruthy();
+    expect(screen.getByText(/basic keypad phones \(feature phones\)/)).toBeTruthy();
     const chapterPicker = screen.getByRole("combobox", { name: "Story chapters" }) as HTMLSelectElement;
     expect(Array.from(chapterPicker.options, ({ text }) => text)).toEqual([
       "1. WhatsApp simulator", "2. PIN keypad", "3. Telugu recall", "4. Blocked deduction",

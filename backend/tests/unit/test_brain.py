@@ -57,6 +57,20 @@ def test_malformed_answers_are_rejected(raw, why):
         validate(raw, lang="en", corpus=CORPUS)
 
 
+@pytest.mark.parametrize("field,invalid", [
+    ("tool", ["log_note"]), ("tool", {}), ("tool", False),
+    ("end_outcome", {"status": "on_track"}), ("end_outcome", []), ("end_outcome", 0),
+    ("args", ["job_no"]), ("args", []), ("args", "bad"), ("args", False),
+])
+def test_invalid_model_fields_retry_then_fall_back_without_executing_tools(field, invalid):
+    raw = {**out("Alright."), field: invalid}
+    p, g = policy(raw, raw)
+    tools, st = Tools(), state()
+    reply = p.respond(st, facts(), "hello", tools)
+    assert len(g.requests) == 2 and len(st["brain_rejects"]) == 2
+    assert reply.lines == ["fallback says hi"] and tools.calls == []
+
+
 def test_the_language_and_script_must_match():
     validate(out("ठीक है, धन्यवाद।"), lang="hi", corpus=CORPUS)
     validate(out("సరే, ధన్యవాదాలు."), lang="te", corpus=CORPUS)

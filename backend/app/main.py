@@ -11,6 +11,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api import channels, demo, jury, owner, public
@@ -70,8 +72,10 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
             sched.stop()
             nightly.stop()
 
+    hosted = settings.app_env in {"prod", "jury"}
     app = FastAPI(title="Har Gram Hisab", version="0.1.0", lifespan=lifespan,
-                  docs_url="/api/docs" if settings.app_env != "prod" else None, openapi_url="/api/openapi.json")
+                  docs_url=None if hosted else "/api/docs",
+                  openapi_url=None if hosted else "/api/openapi.json")
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
                        allow_methods=["GET", "POST", "PUT", "DELETE"],
                        allow_headers=["Content-Type", "Idempotency-Key"])
@@ -82,7 +86,7 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")  # link tokens never leak via Referer
         response.headers.setdefault("X-Frame-Options", "DENY")
-        if settings.app_env == "prod" or request.url.path.startswith(("/api/p/", "/api/k/", "/api/r/", "/api/f/",
+        if hosted or request.url.path.startswith(("/api/p/", "/api/k/", "/api/r/", "/api/f/",
                                                                       "/api/calls/")):
             response.headers.setdefault("Cache-Control", "no-store")
         return response
@@ -122,17 +126,28 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
                 "telephony": c.settings.telephony_provider, "speech": c.sarvam.enabled,
                 "llm": c.ai.available("extract"), "lyzr": c.lyzr.ready("call")}
 
+    @app.get("/api/ready", include_in_schema=False)
+    def ready():
+        try:
+            with app.state.ctx.engine.connect() as conn:
+                conn.execute(text("SELECT 1 FROM shops LIMIT 1"))
+        except SQLAlchemyError:
+            log.warning("Readiness check failed, database unavailable")
+            return JSONResponse({"ok": False}, status_code=503)
+        return {"ok": True}
+
     for r in (owner.router, public.router, channels.router):
         app.include_router(r)
     if settings.demo_mode:
-        app.include_router(demo.router)
+        if settings.app_env != "jury":
+            app.include_router(demo.router)
         app.include_router(jury.router)
     return app
 
 
 def _maybe_seed(ctx: AppContext) -> None:
     """First start in demo mode: load the simulated demo data."""
-    if not ctx.settings.demo_mode or ctx.settings.app_env == "test":
+    if not ctx.settings.demo_mode or ctx.settings.app_env in {"test", "jury"}:
         return
     from sqlalchemy import select
 

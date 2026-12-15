@@ -1,51 +1,159 @@
-# Har Gram Hisab
+<p align="center"><img src="web/public/icon.svg" width="64" alt="Gold balance scales"></p>
+<h1 align="center">Har Gram Hisab</h1>
+<p align="center"><strong>Digitizing Gold, Preserving Trust</strong><br>
+Tech4Bharat 2026 · Agentic AI · Problem 2.2 · Team Trident</p>
 
-New operators can start with the [beginner runbook](docs/RUN_LOCALLY.md) and review the [production release gates](docs/PRODUCTION_REVIEW.md) before using real shop data.
+A jeweller gives gold to a **karigar** (artisan) to make a necklace. When the piece comes back light, who decides what happens to the artisan’s pay? Har Gram Hisab gives both people a copy of the job terms, a way to question a deduction and a receipt they can check independently.
 
-One shared, confirmed record of every gram of gold that moves between a jeweller and a karigar,
-plus an AI agent that chases deadlines and dues. The karigar gets his own copy, both sides
-confirm, and he can use it by voice or keypad in his language. *Every gram accounted for. Every
-agreement remembered.*
+<p align="center">
+  <a href="https://har-gram-hisab.vercel.app/welcome">Open the public demo</a> ·
+  <a href="https://har-gram-hisab.vercel.app/why">Explore the guided experience</a> ·
+  <a href="https://har-gram-hisab.vercel.app/jury-media/impact-en-720p.mp4">75-second introduction</a> ·
+  <a href="https://har-gram-hisab.vercel.app/jury-media/walkthrough-en-720p.mp4">5-minute walkthrough</a> ·
+  <a href="docs/JURY_RUN.md">Jury guide</a> ·
+  <a href="#architecture">Architecture</a>
+</p>
 
-For the jury experience, open **`/welcome`** and choose **Start guided experience**.
-The introduction and technical evidence at **`/why`** are public. Starting the guide
-creates an isolated practice shop without requiring a login. It guides deadline negotiation before
-return, then demonstrates a disputed deduction, revised agreement and receipt checks.
-See the [jury run instructions and integration blockers](docs/JURY_RUN.md).
+![Welcome screen with language selection, guided practice and captioned videos](docs/assets/welcome.webp)
 
-For historical submission review: the [five-minute demo script](docs/SUBMISSION_DEMO.md) and
-[feature evidence](docs/SUBMISSION_FEATURES.md) distinguish browser/simulator
-behaviour, settlement approvals and the remaining physical-phone checks.
+## Try both sides of one job
 
-Built for Tech4Bharat 2026, brief **2.2: "Gold given to karigars for job-work is tracked on trust,
-and disputes follow"** (Agentic AI). All demo names, weights and money are **simulated** and
-labelled so on every screen.
+Open the public demo and choose **Start guided experience**. Each run creates a fresh practice shop with synthetic records. No login or provider keys are required.
 
-## Try it
+1. **As Ramesh**, confirm the *parchi* (job slip) in the WhatsApp simulator. Call the browser helpline, select Telugu and enter the practice PIN `2468#`. Call again to hear Telugu from the start.
+2. **As the jeweller**, review a draft job, then return to the necklace. Ring Ramesh, hear his request for two more days and decide whether to approve it.
+3. **Switch sides** to challenge a proposed deduction. Select **Test payment block**, revise the proposal, approve it as Ramesh and check the receipt code.
 
-| | |
+For a read-only tour, open **Why we're different** at `/why`. The [intro transcript](web/public/jury-media/impact-en.txt) and [walkthrough transcript](web/public/jury-media/walkthrough-en.txt) are available without video.
+
+## Access in rural workshops
+
+> A smartphone should never be a prerequisite for financial transparency.
+
+The helpline is designed for **basic keypad phones (feature phones)**. A karigar can hear open jobs and dues, review proposed changes and respond with number keys. A saved language makes the next call easier, while a fresh PIN check protects job details. The demo simulates the handset in a browser. The hosted assistant follows a scripted, testable dialogue when external AI and speech credentials are disabled. Physical phone validation remains open.
+
+<p align="center">
+  <img src="docs/assets/whatsapp.webp" width="38%" alt="Simulated WhatsApp parchi with confirmation and objection buttons">
+  <img src="docs/assets/keypad.webp" width="22%" alt="Four-language browser keypad menu">
+  <img src="docs/assets/telugu.webp" width="22%" alt="Returning call in Telugu">
+</p>
+<p align="center"><em>English · हिन्दी · ಕನ್ನಡ · తెలుగు</em></p>
+
+## Eight innovations
+
+| What changes | How it works |
 | --- | --- |
-| Owner login | shop **`shop_sharma`**, passcode **`2026`** (a second jeweller: `shop_rao`, `2026`) |
-| Demo karigars' phone PIN | **`2468`** (Ramesh, Salim, Bapi, Dilip) |
-| Jury walkthrough | **Try jury demo** → **Start a fresh demonstration**; separate synthetic records, no global reset |
-| The 3-minute story | **Demo** in the sidebar, or [docs/DEMO.md](docs/DEMO.md) |
-| Public link | see [deploy/README.md](deploy/README.md); it resets every night at 3 am |
+| 1. A copy for the worker | A versioned parchi shows weight, purity, labour and deadline. The karigar can confirm or flag an error. |
+| 2. Keypad access | Spoken menus let a worker check jobs and dues without installing an app. |
+| 3. Language recall | The helpline remembers a verified caller’s choice. Press 9 to change it. |
+| 4. Voice-assisted job entry | The jeweller reviews extracted terms before issuing a job. |
+| 5. AI deadline negotiation | The assistant reads back a requested date. Only the owner can approve the request. |
+| 6. Gold reconciliation | The loss engine accounts for pieces, scrap, recovered dust and purity using integer milligrams and paise. |
+| 7. Two-sided settlement | An objection blocks that proposal. A revision needs fresh agreement, and the original objection remains visible. |
+| 8. Verifiable receipts | Each event links to the previous event’s hash. Either party can check a receipt code against the ledger. |
 
-## What is in the box
+## What 1.620 g means for Ramesh
 
-| | |
-| --- | --- |
-| **Jeweller app** (Next.js 16) | Today with the **agent desk** and **Ask your book**, New job by voice, the job page (digital parchi and QR, the next step first, UPI pay, the refiner's report, a GST job-work challan when printed), Return and loss check (with hallmark HUID), two-sided settlement, payments, Karigars (UPI ID, JanAI Café assisted sign-up), the tamper-evident ledger with Verify, Settings (rates, GSTIN, ITC-04 draft), Demo controls. English, हिन्दी, ಕನ್ನಡ, తెలుగు. Installable. Demo shops can queue issues and returns offline. Real-shop entries require a connection. |
-| **Karigar side** (no app, no login) | WhatsApp parchi with Confirm / Something's wrong, his own page with his work at the jewellers whose private portal links he adds, a work record with a **lender's view**, the receipt-code checker, and a phone line: keypad PIN, then the agent. |
-| **Refiner** | A no-login link to report the fine gold recovered from dust, with the assay slip; a correction to agreed returns waits for the karigar's approval before the loss check changes. |
-| **Backend** (FastAPI) | Append-only, hash-chained event log; loss engine in milligrams and paise; job state machine; the call agent (**Lyzr first**, then Gemini, then a fixed script, with tools and code-enforced guardrails); the keypad helpline state machine; scheduler; live updates over SSE; idempotent writes for offline queues. |
-| **Demo phone** | Ramesh's phone in a browser tab: simulated WhatsApp with working buttons, and calls you answer on a keypad (language, "is it you", PIN) before the agent speaks. |
+The shop issues **62.400 g of 22K gold** with an agreed wastage allowance of 8%. Ramesh returns a 52.310 g necklace, 2.940 g of scrap and 0.538 g of dust, totalling **55.788 g**.
 
-For each feature, see the [feature manual](docs/FEATURES.md) and the [release audit and test matrix](docs/RELEASE_AUDIT.md).
+![Loss check comparing issued gold, returned gold, actual loss and agreed wastage](web/public/evidence/story/gold.webp)
 
-## Quick start (about two minutes)
+The loss is 6.612 g. Subtracting the 4.992 g allowance leaves **1.620 g**. At the example rate of ₹12,313/g, that comes to **₹19,947.06**. The [calculation test](backend/tests/unit/test_loss.py) checks the exact amount and the rounded display.
 
-Needs Python 3.12 with [uv](https://docs.astral.sh/uv/) and Node 20+.
+Ramesh asks the shop to check the dust recovery before reducing his pay. The shop revises its offer to absorb the difference, preserving his **₹25,000** labour payment. He can now review the new offer.
+
+| Objection recorded | Revised offer | Receipt after approval |
+| --- | --- | --- |
+| ![The disputed proposal is blocked](web/public/evidence/story/blocked.webp) | ![The shop absorbs the difference and offers ₹25,000](web/public/evidence/story/revised.webp) | ![The receipt checker finds the intact settlement approval](web/public/evidence/story/receipt.webp) |
+
+## Architecture
+
+The public demo runs on Vercel Hobby. Render Free serves the FastAPI backend, and Supabase hosts the dedicated PostgreSQL database in Mumbai. The Next.js proxy handles API requests and server-sent events. The browser keypad uses a direct WebSocket to Render. Both communication channels use synthetic records and simulated delivery. The local launcher runs both services on loopback with SQLite. [Backend readiness](https://har-gram-hisab-api.onrender.com/api/ready) · [Deployment and validation](docs/HOSTED_JURY.md) · [Local launcher](scripts/run_local_demo.sh)
+
+```mermaid
+flowchart TD
+  J[Jeweller dashboard] --> W["Vercel · Next.js 16"]
+  K[Karigar portal and browser phone] --> W
+  K -->|Browser phone over WSS| A
+  K --> S[Simulated WhatsApp]
+  S --> W
+  W -->|/api requests| A["Render · FastAPI"]
+  A -->|Server-sent events| W
+  A --> C[Call assistant and keypad helpline]
+  A --> H[Sessions and role verification]
+  H --> R
+  C -->|Permitted actions| R[Job rules and loss calculation]
+  A --> R
+  R --> L[Hash-chained event ledger]
+  L -->|Restricted runtime role over TLS| P["Supabase · PostgreSQL · private hgh schema"]
+```
+
+[Backend rules](backend/app/domain/) · [Call agent](backend/app/agent/) · [Helpline](backend/app/helpline/) · [Database permissions](docs/POSTGRES.md) · [Architecture notes](docs/ARCHITECTURE.md)
+
+### AI deadline request
+
+```mermaid
+sequenceDiagram
+    participant K as Ramesh
+    participant A as Call assistant
+    participant B as FastAPI
+    participant J as Jeweller
+    K->>A: I need two more days
+    A->>K: Is 20 December correct?
+    K->>A: Yes
+    A->>B: Propose 20 December
+    B->>J: Request pending, current date 18 December
+    alt Owner approves
+        J->>B: Approve
+        B->>B: Record 20 December
+    else Owner declines
+        J->>B: Keep old date
+        B->>B: Retain 18 December
+    end
+```
+
+### Disputed settlement
+
+```mermaid
+sequenceDiagram
+    participant J as Jeweller
+    participant B as FastAPI
+    participant K as Ramesh
+    J->>B: Propose a labour deduction
+    B->>K: Show proposed terms
+    K->>B: Disagree and record a reason
+    J->>B: Try to record payment
+    B-->>J: Block payment on disputed terms
+    J->>B: Offer full labour payment
+    B->>K: Show the new proposal
+    K->>B: Approve the new terms
+    B->>B: Record agreement and retain objection
+```
+
+### Returning caller
+
+```mermaid
+sequenceDiagram
+    participant K as Ramesh
+    participant H as Keypad helpline
+    participant B as Backend
+    K->>H: Choose Telugu and verify identity and PIN
+    H->>B: Save Telugu after verification
+    Note over K,B: Next call
+    K->>H: Dial again
+    H->>B: Look up saved language
+    H->>K: Greet in Telugu and request verification
+    K->>H: Confirm identity and enter PIN
+    alt Valid PIN
+        H->>K: Offer jobs and dues in Telugu
+    else Invalid PIN
+        H-->>K: Withhold job details
+    end
+```
+
+## Run locally
+
+Use Python 3.12+, uv, Node.js 24 and npm. From the repository root, run
 
 ```bash
 (cd backend && uv sync --frozen)
@@ -53,55 +161,30 @@ Needs Python 3.12 with [uv](https://docs.astral.sh/uv/) and Node 20+.
 ./scripts/run_local_demo.sh
 ```
 
-Open <http://localhost:3000/welcome> when the launcher reports that the demo is ready.
-It starts the API on `127.0.0.1:8000` and checks it through the website on port `3000`.
-Keep the terminal open during the demo. Press Ctrl+C to stop both servers.
+Open <http://localhost:3000/welcome> when ready. The launcher checks the API on port 8000, stores practice data under `backend/data/local-demo/` and disables external providers. Press Ctrl+C to stop both services. For occupied ports, try `./scripts/run_local_demo.sh 3200 8200` and open <http://localhost:3200/welcome>.
 
-The first start seeds the simulator database under `backend/data/local-demo/`. The
-demo uses browser speech, rule-based extraction, scripted calls and simulated WhatsApp.
-For provider-backed speech or messages, use a separate integration environment.
-[Integration setup](docs/INTEGRATIONS.md)
+## Verification
 
-New owner requests to replace agreed weights, wastage, labour, top-ups, returns or
-deadlines remain pending until the karigar accepts; either party can reject the
-proposal. Already settled/paid accounting terms cannot be rewritten.
+The release checks recorded **677 backend**, **54 frontend unit** and **53 browser** tests passing across the full suites and targeted reruns. The backend count includes three PostgreSQL-only tests. The walkthrough cites the earlier 732-test run. [Validation details](docs/HOSTED_JURY.md)
 
-## The numbers (slide 6, checked in code)
+Run each command from the repository root. The browser suite needs Google Chrome and free ports 3100 and 8100.
 
-Issued 62.400 g of 22K at 8% wastage. Back: piece 52.310 g + scrap 2.940 g + dust 0.538 g =
-55.788 g. Actual loss 6.612 g, agreed 4.992 g, **excess 1.620 g = ₹19,947** at ₹12,313/g
-(IBJA, 17 Nov 2026). Weights are integer milligrams and money integer paise end to end; no
-float ever reaches the record. See `backend/tests/unit/test_loss.py`.
+| Check | Command |
+| --- | --- |
+| Backend rules and API | `(cd backend && uv run python -m pytest)` |
+| Frontend unit tests | `(cd web && npm test)` |
+| Browser journeys | `(cd web && npm run test:e2e)` |
+| Static checks | `(cd backend && uv run ruff check app tests)` and `(cd web && npm run lint && npm run typecheck)` |
 
-## Tests
+[Feature evidence](docs/SUBMISSION_FEATURES.md) · [Release audit](docs/RELEASE_AUDIT.md) · [Test metadata](web/public/evidence/submission.json)
 
-| Suite | Command | What it covers |
-| --- | --- | --- |
-| Backend | `cd backend && uv run pytest` | Units and rounding; loss engine and the weight rules; hash chain (edit, delete, reorder, rewrite vs receipt codes); job state machine; Hinglish parser; call agent, grounding rule and fallbacks; keypad helpline, PINs and the browser call hand-over; several jewellers per karigar; agent desk; UPI; refiner; idempotent offline writes; owner questions; GST challan and ITC-04 draft; HUID; nightly reset; HTTP API; security. |
-| Frontend unit | `cd web && npm test` | Formatting parity with the backend, translations (every key in four languages, placeholders, scripts, glossary), parchi slip, loss card, language switcher, UPI link, offline outbox. |
-| End to end | `cd web && npm run test:e2e` | Production build + fresh backend: the whole demo story with two browsers and the keypad call, the helpline, the agent desk, UPI pay, the refiner's link, a karigar across two jewellers, the lender's view, the café slip, an issue made offline and sent once, every owner screen at phone, tablet and laptop width in four languages, security headers, the welcome tour and intro videos on phones. Uses your installed Chrome. |
+## Demo boundaries
 
-Also: `npm run lint`, `npm run typecheck`, `uv run ruff check app tests`.
+- The local experience uses scripted calls, browser telephony and simulated WhatsApp. [Provider integrations](docs/INTEGRATIONS.md) require separate validation. The demo establishes no real delivery or measured social impact.
+- Private worker and record links grant access to anyone who holds them. Keep them private. Hash checks can reveal edits but cannot verify the physical weight on a scale.
+- UPI links open a payment app. Har Gram Hisab records payments and never transfers funds. GST documents are drafts for professional review.
+- Regional translations still need [native-speaker review](docs/team/REVIEW_TRANSLATIONS.md). See the [production checklist](docs/PRODUCTION_REVIEW.md) before using real shop data.
 
-## Layout
+![The jeweller and Ramesh see the same simulated necklace job from their own perspectives](docs/assets/why.webp)
 
-```
-backend/   FastAPI app: app/domain (pure rules), app/services, app/agent, app/helpline, app/telephony, app/api; tests/
-web/       Next.js app: app/(owner) jeweller screens; app/p|k|r|f|phone|check karigar, refiner and public pages; components/; lib/; tests/
-deploy/    One-server deploy: setup.sh, Caddyfile, systemd units, env template (names only)
-docs/      FEATURES · ARCHITECTURE · INTEGRATIONS · DEMO · EVALS; team/ holds the team's plans, hand-offs and checklists
-```
-
-## Status, honestly
-
-- **Verified end to end:** everything above, with the simulator WhatsApp and the browser phone, with no API keys.
-- **Lyzr:** live-tested with a real key (`lyzr-check`, `lyzr-eval`, the browser walkthrough, `brain-eval` in
-  Kannada; see [docs/EVALS_LYZR_KN.md](docs/EVALS_LYZR_KN.md)).
-- **Written to documented APIs but not run live here:** Sarvam speech, Gemini, WhatsApp Cloud API, Plivo. Each has a
-  tested fallback, and turning one on is a `.env` change. Calls run on the browser
-  phone.
-- **Machine translations:** Hindi, Kannada and Telugu were written by Claude and must be checked by a native speaker
-  before any real karigar sees them ([docs/team/REVIEW_TRANSLATIONS.md](docs/team/REVIEW_TRANSLATIONS.md)).
-- **GST papers are drafts** for the shop's CA; the app files nothing. **UPI** opens the owner's own UPI app; the
-  app never moves money.
-- **Staff accounts:** named logins, owner-only administrative actions, event attribution and staff revocation. Ordinary staff share one operational role.
+<p align="center"><strong>Team Trident</strong><br>Kalmadi Saisiddi · Rohan A.</p>

@@ -84,23 +84,23 @@ input on a physical phone during the pilot.
 
 ## Database
 
-Local dev uses SQLite (`backend/data/hgh.db`). For Supabase/Postgres:
+Local development uses SQLite (`backend/data/hgh.db`). For Supabase, follow the
+[PostgreSQL runbook](POSTGRES.md) for the private schema, migration and runtime roles,
+verified TLS, migrations and rollback-only checks. Leave `DATABASE_ADMIN_URL` unset on hosted services.
+
+**Never point `TEST_DATABASE_URL` at hosted or shared data.** Test fixtures erase rows and can disable
+ledger triggers. Run the PostgreSQL checks in a disposable local Docker container.
 
 ```bash
-cd backend && uv run python -m app.cli print-sql > schema.sql   # paste into the SQL editor
+cd backend && bash scripts/check_postgres.sh
 ```
-
-Then set `DATABASE_URL=postgresql+psycopg://...`. Create the app's own role without `UPDATE`,
-`DELETE` or `TRUNCATE` on `events`. The Demo controls' insider-edit and reset need
-`DATABASE_ADMIN_URL` on Postgres. Run the test suite against Postgres with
-`TEST_DATABASE_URL=postgresql+psycopg://... uv run pytest`.
 
 ## Deploying
 
-The public demo runs on one server behind Caddy: see [deploy/README.md](../deploy/README.md) (`setup.sh`, the
-Caddyfile, systemd units and an env template with names only). One host is needed because the browser phone opens
-a WebSocket on the page's own host, which Vercel rewrites do not carry. `DEMO_NIGHTLY_RESET=true` re-seeds the
-demo every night at `DEMO_RESET_HOUR` (3 am).
+For separate frontend and backend hosts, set `API_URL` and `NEXT_PUBLIC_API_ORIGIN` to the backend HTTPS
+origin before building Next.js. The browser phone connects directly to the backend over WSS.
+Set `PUBLIC_WEB_URL` on the backend to the frontend origin. The
+[single-host Caddy guide](../deploy/README.md) covers the alternative self-hosted setup.
 
 For a real shop later:
 

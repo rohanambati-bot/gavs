@@ -188,8 +188,8 @@ def timed_events(chapters, short):
     result = {
         "reveal": when("Introducing") if short else when("Our WhatsApp"),
         "chat": when("WhatsApp"),
-        "ring": when("No smartphone") if short else when("Our multilingual"),
-        "keys": when("keypad"),
+        "ring": when("For rural artisans") if short else when("What if a rural"),
+        "keys": when("keypad" if short else "Ramesh chooses"),
         "save": when("Choose Telugu" if short else "selecting Telugu", end=True),
         "proposal": when("jeweller proposes"),
         "reject": when("karigar rejects"),

@@ -4,11 +4,11 @@
   "src": "/jury-media/walkthrough-en.mp4",
   "poster": "/jury-media/walkthrough-en.jpg",
   "captions": "/jury-media/walkthrough-en.vtt",
-  "transcript": "Imagine a goldsmith working from a small workshop. Every day, he receives gold from jewellers, creates jewellery and returns the finished pieces. But the weight issued, agreed wastage, delivery deadlines and payments are often recorded in notebooks or agreed over phone calls. When those records disagree, who decides what is fair? The jeweller? The karigar? Or whoever holds the notebook? This is the problem Har Gram Hisab is designed to solve.\n\nMost digital solutions begin with a website, an application and a new interface to learn. We asked a different question. What if the karigar never needed to open our website? Our WhatsApp prototype brings business interactions into a familiar messaging interface. A karigar can interact with the system without learning another complicated dashboard. But what about someone who doesn't own a smartphone? Our multilingual voice-call prototype extends this experience to ordinary keypad phones. With phone-based authentication and conversational assistance, the system is designed to reach users who would otherwise be excluded. Two accessible channels. One connected system. Technology should adapt to people, not the other way around.\n\nBut we didn't stop at accessibility. We made it personal. Imagine a karigar selecting Telugu during his first phone interaction. The next time he calls, or our AI contacts him for a follow-up, the conversation begins directly in Telugu. The system recognizes his registered phone number and remembers his language preference. No repeated registration. No complicated login. Just PIN verification. Selected the wrong language? No problem. He can change his preference during the next interaction. Our AI remembers preferences across conversations, while keeping the user in control. Every interaction becomes more familiar, accessible and personal.\n\nNow, let's follow a real workflow inside our demonstration environment. A jeweller creates a new job-work order, records the gold issued, the agreed wastage and the delivery deadline. The karigar can access his own job details instead of depending entirely on the jeweller's records. But business doesn't always go according to plan. Suppose the karigar needs more time to complete an order. Our AI-assisted deadline negotiation helps prepare a proposed change for human approval. The AI assists with the process, but it does not independently authorize a critical business decision. Once the work is completed, the returned gold is recorded and the accounting moves towards settlement.\n\nNow comes the most important part. What happens when the jeweller and karigar disagree? Here, the jeweller proposes a settlement containing a deduction that the karigar does not accept. In a traditional arrangement, the artisan may have little power to challenge the final account. In Har Gram Hisab, watch what happens. The jeweller approves. The karigar rejects. The settlement remains blocked. The system does not allow one party to finalize disputed terms alone. Instead, replacement terms must be proposed and approved through the settlement workflow. Now, both parties agree. Only then can the settlement proceed, subject to the system's validation. This is not simply an approval button. It is an authorization boundary enforced by the system. Because financial transparency should not depend on which party has more power. Both parties deserve a voice. Both parties must agree.\n\nTrust also requires evidence. Har Gram Hisab maintains a hash-chained transaction ledger designed to make record tampering detectable. The system provides receipt verification, allowing transaction records to be independently checked. Phone-based interactions are protected through PIN authentication, hashed credentials and failed-attempt lockout controls. Our AI assists with workflows, while sensitive decisions remain subject to human authorization. Behind this accessible experience is a tested application connecting business workflows, communication interfaces, authorization and accounting. Our verified baseline recorded 628 passing backend tests, 51 frontend tests and 53 browser tests. A total of 732 passing tests. We are not only presenting an idea. We are presenting working functionality with documented evidence.\n\nBehind these innovations is a complete business management experience. Jewellers can manage job-work orders, gold movement, deadlines and settlements. Karigars can access their own records and participate in settlement decisions. The application brings these workflows together through a shared business system. The dashboard is available for those who prefer it, while our communication prototypes explore more accessible ways to interact. We are not replacing a notebook with another complicated notebook. We are connecting people, records and decisions through one accountable workflow.\n\nThe future of digital business should not belong only to people who own smartphones, understand complicated applications or control the accounts. It should also belong to the artisan working quietly in a small workshop. With Har Gram Hisab, we are building towards that future. No mandatory new application for WhatsApp interaction. No smartphone requirement for ordinary voice-call access. No unilateral settlement. One shared record. Two accountable parties. Agentic intelligence with human authority. Because when gold changes hands, trust should not disappear with it. Har Gram Hisab. Digitizing gold. Preserving trust. Experience it yourself through our interactive guided tour.",
+  "transcript": "Imagine a goldsmith working from a small workshop. Every day, he receives gold from jewellers, creates jewellery and returns the finished pieces. But the weight issued, agreed wastage, delivery deadlines and payments are often recorded in notebooks or agreed over phone calls. When those records disagree, who decides what is fair? The jeweller? The karigar? Or whoever holds the notebook? This is the problem Har Gram Hisab is designed to solve.\n\nMost digital solutions begin with a website, an application and a new interface to learn. We asked a different question. What if the karigar never needed to open our website? Our WhatsApp prototype brings business interactions into a familiar messaging interface. A karigar can interact with the system without learning another complicated dashboard. What if a rural artisan uses a basic keypad phone? These are also called feature phones. Our multilingual prototype simulates a voice call in the browser. Ramesh chooses a language, enters his PIN and hears the details of his order. A smartphone should never be a prerequisite for financial transparency.\n\nBut we didn't stop at accessibility. We made it personal. Imagine a karigar selecting Telugu during his first phone interaction. The next time he calls, or our AI contacts him for a follow-up, the conversation begins directly in Telugu. The system recognizes his registered phone number and remembers his language preference. No repeated registration. No complicated login. Just PIN verification. Selected the wrong language? No problem. He can change his preference during the next interaction. Our AI remembers preferences across conversations, while keeping the user in control. Every interaction becomes more familiar, accessible and personal.\n\nNow, let's follow a real workflow inside our demonstration environment. A jeweller creates a new job-work order, records the gold issued, the agreed wastage and the delivery deadline. The karigar can access his own job details instead of depending entirely on the jeweller's records. But business doesn't always go according to plan. Suppose the karigar needs more time to complete an order. Our AI-assisted deadline negotiation helps prepare a proposed change for human approval. The AI assists with the process, but it does not independently authorize a critical business decision. Once the work is completed, the returned gold is recorded and the accounting moves towards settlement.\n\nNow comes the most important part. What happens when the jeweller and karigar disagree? Here, the jeweller proposes a settlement containing a deduction that the karigar does not accept. In a traditional arrangement, the artisan may have little power to challenge the final account. In Har Gram Hisab, watch what happens. The jeweller approves. The karigar rejects. The settlement remains blocked. The system does not allow one party to finalize disputed terms alone. Instead, replacement terms must be proposed and approved through the settlement workflow. Now, both parties agree. Only then can the settlement proceed, subject to the system's validation. This is not simply an approval button. It is an authorization boundary enforced by the system. Because financial transparency should not depend on which party has more power. Both parties deserve a voice. Both parties must agree.\n\nTrust also requires evidence. Har Gram Hisab maintains a hash-chained transaction ledger designed to make record tampering detectable. The system provides receipt verification, allowing transaction records to be independently checked. Phone-based interactions are protected through PIN authentication, hashed credentials and failed-attempt lockout controls. Our AI assists with workflows, while sensitive decisions remain subject to human authorization. Behind this accessible experience is a tested application connecting business workflows, communication interfaces, authorization and accounting. Our verified baseline recorded 628 passing backend tests, 51 frontend tests and 53 browser tests. A total of 732 passing tests. We are not only presenting an idea. We are presenting working functionality with documented evidence.\n\nBehind these innovations is a complete business management experience. Jewellers can manage job-work orders, gold movement, deadlines and settlements. Karigars can access their own records and participate in settlement decisions. The application brings these workflows together through a shared business system. The dashboard is available for those who prefer it, while our communication prototypes explore more accessible ways to interact. We are not replacing a notebook with another complicated notebook. We are connecting people, records and decisions through one accountable workflow.\n\nThe future of digital business should not belong only to people who own smartphones, understand complicated applications or control the accounts. It should also belong to the artisan working quietly in a small workshop. With Har Gram Hisab, we are building towards that future. No mandatory new application for WhatsApp interaction. No smartphone requirement for ordinary voice-call access. No unilateral settlement. One shared record. Two accountable parties. Agentic intelligence with human authority. Because when gold changes hands, trust should not disappear with it. Har Gram Hisab. Digitizing gold. Preserving trust. Experience it yourself through our interactive guided tour.",
   "durationSeconds": 300.0,
   "title": "Full product walkthrough",
   "lowBandwidthSrc": "/jury-media/walkthrough-en-720p.mp4",
-  "lowBandwidthBytes": 7505107,
+  "lowBandwidthBytes": 7531934,
   "transcriptFile": "/jury-media/walkthrough-en.txt",
   "srt": "/jury-media/walkthrough-en.srt",
   "width": 1920,
@@ -19,8 +19,8 @@
   "pixelFormat": "yuv420p",
   "colorSpace": "bt709",
   "faststart": true,
-  "sha256": "ac95e53719f9f8b35c22f7f5d7905b3a5c3decc62d628d14b91ef38604f04bb5",
-  "bytes": 23025113,
+  "sha256": "ca223291ae4270eaedede3062008069cfa8ac33b83ea13ea860998043d8bcfd2",
+  "bytes": 23178011,
   "narration": {
     "provider": "Indic Tiny TTS by Sulabh Katiyar (local ONNX)",
     "voice": "Indian English female · Documentary B",
@@ -106,88 +106,83 @@
       "captions": [
         {
           "start": 24.06,
-          "end": 26.417,
+          "end": 26.659,
           "text": "Most digital solutions begin with a website,"
         },
         {
-          "start": 26.417,
-          "end": 28.539,
+          "start": 26.659,
+          "end": 28.999,
           "text": "an application and a new interface to learn."
         },
         {
-          "start": 28.709,
-          "end": 30.294,
+          "start": 29.169,
+          "end": 30.815,
           "text": "We asked a different question."
         },
         {
-          "start": 30.464,
-          "end": 32.978,
+          "start": 30.985,
+          "end": 33.749,
           "text": "What if the karigar never needed to open our website?"
         },
         {
-          "start": 33.148,
-          "end": 35.079,
+          "start": 33.918,
+          "end": 36.05,
           "text": "Our WhatsApp prototype brings business"
         },
         {
-          "start": 35.079,
-          "end": 37.456,
+          "start": 36.05,
+          "end": 38.676,
           "text": "interactions into a familiar messaging interface."
         },
         {
-          "start": 37.626,
-          "end": 39.757,
+          "start": 38.845,
+          "end": 41.305,
           "text": "A karigar can interact with the system without"
         },
         {
-          "start": 39.757,
-          "end": 41.558,
+          "start": 41.305,
+          "end": 43.382,
           "text": "learning another complicated dashboard."
         },
         {
-          "start": 41.728,
-          "end": 44.081,
-          "text": "But what about someone who doesn't own a smartphone?"
+          "start": 43.551,
+          "end": 46.6,
+          "text": "What if a rural artisan uses a basic keypad phone?"
         },
         {
-          "start": 44.251,
-          "end": 46.665,
-          "text": "Our multilingual voice-call prototype extends"
+          "start": 46.77,
+          "end": 48.937,
+          "text": "These are also called feature phones."
         },
         {
-          "start": 46.665,
-          "end": 48.78,
-          "text": "this experience to ordinary keypad phones."
+          "start": 49.106,
+          "end": 51.267,
+          "text": "Our multilingual prototype simulates"
         },
         {
-          "start": 48.95,
-          "end": 50.564,
-          "text": "With phone-based authentication"
+          "start": 51.267,
+          "end": 52.802,
+          "text": "a voice call in the browser."
         },
         {
-          "start": 50.564,
-          "end": 53.126,
-          "text": "and conversational assistance, the system is designed"
+          "start": 52.971,
+          "end": 55.51,
+          "text": "Ramesh chooses a language, enters his PIN"
         },
         {
-          "start": 53.126,
-          "end": 55.575,
-          "text": "to reach users who would otherwise be excluded."
+          "start": 55.51,
+          "end": 57.399,
+          "text": "and hears the details of his order."
         },
         {
-          "start": 55.745,
-          "end": 57.16,
-          "text": "Two accessible channels."
+          "start": 57.568,
+          "end": 59.328,
+          "text": "A smartphone should never be a"
         },
         {
-          "start": 57.33,
-          "end": 58.707,
-          "text": "One connected system."
-        },
-        {
-          "start": 58.877,
-          "end": 61.621,
-          "text": "Technology should adapt to people, not the other way around."
+          "start": 59.328,
+          "end": 61.624,
+          "text": "prerequisite for financial transparency."
         }
       ]
     },

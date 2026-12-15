@@ -5,7 +5,7 @@ import useSWR from "swr";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { api, ApiError, errorText, fetcher } from "@/lib/api";
 import { useT, type Key } from "@/lib/i18n";
-import type { JobDetail, Me, WaMessage } from "@/lib/types";
+import type { JobDetail, Me } from "@/lib/types";
 
 export type JuryPractice = { shop_id: string; job_id: string; phone_url: string; parchi_url: string; portal_url: string; pin_hint: string };
 const local = (url: string) => url.replace(/^https?:\/\/[^/]+/, "");
@@ -47,8 +47,8 @@ export function JuryStory({ practice, job, me, verified, actions, restart }: { a
   const recallRequested = useRef(false);
   const draftCheck = useRef("");
   const phoneToken = local(practice.phone_url).split("/").pop();
-  const { data: thread } = useSWR<{ language: string; language_chosen: boolean; messages: WaMessage[] }>(
-    `/api/sim/whatsapp/${phoneToken}`, fetcher, { refreshInterval: 2500 });
+  const { data: thread } = useSWR<{ language: string }>(
+    stage === 3 && !recalled ? `/api/sim/whatsapp/${phoneToken}` : null, fetcher);
   const { data: ledgerProof } = useSWR(stage === 9 && !exited ? "/api/ledger/verify" : null, fetcher);
 
   useEffect(() => {
@@ -104,6 +104,7 @@ export function JuryStory({ practice, job, me, verified, actions, restart }: { a
     let startedAt = 0;
     let stopped = false;
     let watched: Document | null = null;
+    let visibleDialog: Element | null = null;
     let observer: MutationObserver | null = null;
     const restore = () => { if (highlighted) { highlighted.style.outline = previousOutline; highlighted.style.outlineOffset = ""; } highlighted = null; };
     const inspect = () => {
@@ -117,23 +118,30 @@ export function JuryStory({ practice, job, me, verified, actions, restart }: { a
             observer = new MutationObserver(inspect);
             observer.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-jury-parsed"] });
           }
+          // A fixed dialog is positioned inside the frame. Bring its frame into
+          // view when the worker opens it so the parent page cannot clip the actions.
+          const dialog = doc.querySelector('[role="dialog"]');
+          if (dialog && dialog !== visibleDialog) {
+            frame.current?.scrollIntoView({ block: "center", behavior: "instant" });
+          }
+          visibleDialog = dialog;
           target = (stage === 1 ? doc.querySelector<HTMLElement>('[data-testid="keypad-lines"]') : null) ?? doc.querySelector<HTMLElement>(selector);
           if (doc.querySelector('[data-jury-parsed="true"]')) parsed.current = true;
           if (doc.querySelector('[data-testid="keypad-lines"] [data-key="job_line"]')) setKeypad(true);
           const path = frame.current?.contentWindow?.location.pathname ?? "";
-          const match = path.match(/^\/jobs\/([^/]+)$/);
+          const match = path.match(/^\/jobs\/(job_[^/]+)$/);
           if (stage === 2 && parsed.current && match && match[1] !== practice.job_id && draftCheck.current !== match[1]) {
             draftCheck.current = match[1];
             void api<JobDetail>(`/api/jobs/${encodeURIComponent(match[1])}`).then((created) => {
               if (!stopped && created.id === match[1]) setIssued(true);
             }).catch(() => { draftCheck.current = ""; });
           }
-          // A new call must actually greet the worker in Telugu before we mark recall as demonstrated.
+          // The server sends lang_hint at entry only for a saved language.
+          // Verify that the returning call also reaches the PIN-protected menu.
           const returningGreeting = doc.querySelector('[data-testid="keypad-lines"] [data-key="lang_hint"]');
-          if (recallRequested.current && /[\u0C00-\u0C7F]/.test(returningGreeting?.textContent ?? "")) {
-            void api<{ language: string; language_chosen: boolean }>(`/api/sim/whatsapp/${phoneToken}`).then((saved) => {
-              if (!stopped && saved.language === "te" && saved.language_chosen) setRecalled(true);
-            }).catch(() => { /* Leave the milestone incomplete; retry is available. */ });
+          const authenticatedMenu = doc.querySelector('[data-testid="keypad-lines"] [data-key="menu"]');
+          if (stage === 1 && recallRequested.current && authenticatedMenu && /[\u0C00-\u0C7F]/.test(returningGreeting?.textContent ?? "")) {
+            setRecalled(true);
             recallRequested.current = false;
           }
         } else if (!showFrame) target = document.querySelector<HTMLElement>(`[data-jury-anchor="${ANCHORS[stage]}"]`);
@@ -146,7 +154,7 @@ export function JuryStory({ practice, job, me, verified, actions, restart }: { a
     };
     const timer = window.setInterval(inspect, 500);
     return () => { stopped = true; window.clearInterval(timer); observer?.disconnect(); restore(); };
-  }, [stage, exited, showFrame, selector, frameVersion, practice.job_id, phoneToken]);
+  }, [stage, exited, showFrame, selector, frameVersion, practice.job_id]);
 
   const done = juryMilestones(job, { keypad, recalled, issued, blocked, verified });
   const exploring = stage >= 8;
@@ -197,15 +205,15 @@ export function JuryStory({ practice, job, me, verified, actions, restart }: { a
     {actions?.[ANCHORS[stage]] && <ol className="rounded-xl border-l-4 border-gold bg-paper px-4 pt-4 [&_a[href='#jury-guided-story']]:hidden [&_h2]:hidden [&_li>div>p:first-child]:hidden">
       {actions[ANCHORS[stage]]}
     </ol>}
-    {stage === 3 && thread?.language === "te" && <p lang="te" className="rounded-lg bg-gold-soft px-3 py-2 font-semibold text-bahi">ఎత్తండి → 1 → {practice.pin_hint}# → ఇంకా రెండు రోజులు కావాలి → అవును సరైనదే</p>}
+    {stage === 3 && (recalled || thread?.language === "te") && <p lang="te" className="rounded-lg bg-gold-soft px-3 py-2 font-semibold text-bahi">ఎత్తండి → 1 → {practice.pin_hint}# → ఇంకా రెండు రోజులు కావాలి → అవును సరైనదే</p>}
     {stage === 2 && <p className="rounded-xl border border-gold/40 bg-gold-soft/50 p-3 text-sm font-semibold text-bahi">{t("jury.story.draft_context", { no: job.job_no })}</p>}
-    {stage === 1 && <Button size="sm" variant="secondary" disabled={thread?.language !== "te" || !thread.language_chosen} onClick={() => { recallRequested.current = true; setFrameVersion((v) => v + 1); }}>{t("jury.story.recall")}</Button>}
+    {stage === 1 && <Button size="sm" variant="secondary" disabled={!keypad} onClick={() => { recallRequested.current = true; setFrameVersion((v) => v + 1); }}>{t("jury.story.recall")}</Button>}
     {stage === 8 && <div className="flex flex-wrap gap-2" data-jury-anchor="perspectives">
       <Button size="sm" variant={persona === "worker" ? "primary" : "secondary"} onClick={() => setPersona("worker")}>{t("jury.story.worker")}</Button>
       <Button size="sm" variant={persona === "owner" ? "primary" : "secondary"} onClick={() => setPersona("owner")}>{t("jury.story.owner")}</Button>
     </div>}
     {showFrame && <div className="space-y-2" data-jury-anchor={stage === 2 ? "draft" : "phone"}>
-      <iframe key={`${frameUrl}-${frameVersion}-${stage === 5 || stage === 6 ? job.state.settlement?.seq : ""}`} ref={frame} src={frameUrl} title={t(TITLES[stage])} className={`w-full rounded-xl border border-line bg-paper ${[0, 1, 3].includes(stage) ? "h-[680px] sm:h-[780px]" : "h-[680px]"}`} />
+      <iframe key={`${frameUrl}-${frameVersion}-${stage === 5 || stage === 6 ? job.state.settlement?.seq : ""}`} ref={frame} src={frameUrl} title={t(TITLES[stage])} className={`w-full rounded-xl border border-line bg-paper ${[0, 1, 3].includes(stage) ? "h-[680px] sm:h-[780px]" : stage === 5 || stage === 6 ? "h-[min(680px,85dvh)]" : "h-[680px]"}`} />
       <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" onClick={() => setFrameVersion((v) => v + 1)}>{t("jury.story.reload")}</Button><ButtonLink size="sm" variant="ghost" href={frameUrl} target="_blank">{t("jury.story.direct")} ↗</ButtonLink></div>
     </div>}
     {recover && <p role="status" className="rounded-xl bg-warn-soft p-3 text-sm text-warn">{t("jury.story.recover")}</p>}
