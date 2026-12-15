@@ -3,6 +3,17 @@ import { expect, test } from "@playwright/test";
 const capture = Boolean(process.env.HGH_RECORD_TOUR);
 test.use({ video: capture ? "on" : "off" });
 
+// The full suite shares one loopback proxy and real per-IP limits. Give each
+// local scenario a documentation-range address without changing the limiter.
+function testClient(baseURL: string | undefined, address: number): Record<string, string> {
+  const host = baseURL && new URL(baseURL).hostname;
+  return host === "localhost" || host === "127.0.0.1" ? { "x-forwarded-for": `192.0.2.${address}` } : {};
+}
+
+test.beforeEach(async ({ context, baseURL }, info) => {
+  await context.setExtraHTTPHeaders(testClient(baseURL, 1 + info.line % 250));
+});
+
 for (const width of [390, 1280]) {
   test(`actual application tour proves the whole transaction at ${width}px`, async ({ page }) => {
     test.setTimeout(150_000);
@@ -31,9 +42,11 @@ for (const width of [390, 1280]) {
     await page.locator('[data-tour="create-parchi"]').click();
     await page.getByRole("button", { name: "Load practice job", exact: true }).click();
     await expect(page.locator("#weight")).toHaveValue("62.400");
-    const issued = page.waitForResponse(r => r.url().endsWith("/api/jobs") && r.request().method() === "POST" && r.ok());
+    const issued = page.waitForResponse(r => r.url().endsWith("/api/jobs") && r.request().method() === "POST", { timeout: 30_000 });
     await page.locator('button[form="new-job"][type="submit"]').click();
-    const { id } = await (await issued).json();
+    const issueResponse = await issued;
+    expect(issueResponse.status()).toBe(201);
+    const { id } = await issueResponse.json();
     expect(id).not.toBe(practice.job_id);
     const job = async () => (await page.request.get(`/api/jobs/${id}`)).json();
 
@@ -149,14 +162,17 @@ test("interrupted creation can be retried and the target can recover without ano
 });
 
 test("two simultaneous dashboard starts keep the two jury shops separate", async ({ browser, baseURL }) => {
-  const contexts = await Promise.all([browser.newContext({ baseURL }), browser.newContext({ baseURL })]);
+  const options = { baseURL, extraHTTPHeaders: testClient(baseURL, 253) };
+  const contexts = await Promise.all([browser.newContext(options), browser.newContext(options)]);
   try {
     const sessions = await Promise.all(contexts.map(async context => {
       const page = await context.newPage();
       await page.goto("/welcome");
-      const entry = page.waitForResponse(r => r.url().endsWith("/api/demo/jury/enter") && r.ok());
+      const entry = page.waitForResponse(r => r.url().endsWith("/api/demo/jury/enter"), { timeout: 30_000 });
       await page.getByRole("button", { name: "Start guided experience" }).click();
-      const body = await (await entry).json();
+      const response = await entry;
+      expect(response.status()).toBe(201);
+      const body = await response.json();
       await expect(page.getByTestId("product-tour")).toHaveAttribute("data-stage", "1");
       return body;
     }));
@@ -175,11 +191,8 @@ test("a slow readiness probe shows progress and retries without creating duplica
   let pendingTourRefresh = false;
   let readinessRequests = 0;
   let creates = 0;
-  // Give this scenario its own client identity on the isolated loopback proxy.
-  // The full suite shares a server and can otherwise exhaust the real per-IP limit.
-  await page.route("**/api/demo/jury/enter", async route => {
-    creates++;
-    await route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": "192.0.2.21" } });
+  page.on("request", request => {
+    if (request.url().endsWith("/api/demo/jury/enter") && request.method() === "POST") creates++;
   });
   await page.route("**/api/ready", async (route) => {
     readinessRequests++;

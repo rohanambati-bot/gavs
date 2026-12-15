@@ -71,6 +71,16 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
   }, [active, missingJob, step.path, tour.stage, pathMatches, router]);
 
   useEffect(() => {
+    if (!active || missingJob || pathMatches) return;
+    // The preview can stall while fetching a route's streamed payload.
+    // A document navigation retains the tab's verified tour progress.
+    const retry = window.setTimeout(() => {
+      if (window.location.pathname !== step.path.split("?")[0]) window.location.assign(step.path);
+    }, 5_000);
+    return () => window.clearTimeout(retry);
+  }, [active, missingJob, pathMatches, step.path]);
+
+  useEffect(() => {
     if (!active || !step.auto || !step.ready) return;
     updatePracticeTour(current => current.stage !== tour.stage || current.mode !== "active" ? current : {
       ...current, stage: current.stage + 1,
@@ -114,7 +124,7 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
 
   function returnToStep() {
     if (jobError) void refreshJob();
-    else if (!pathMatches) router.push(step.path);
+    else if (!pathMatches) window.location.assign(step.path);
     else {
       const el = document.querySelector(pendingSelector);
       el?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
