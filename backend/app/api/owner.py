@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFil
 from sqlalchemy import insert, select
 
 from app.agent import calls as agent_calls
-from app.api.deps import ApiError, clear_session, get_ctx, limit, owner_shop, set_session, shop_admin
+from app.api.deps import ApiError, clear_session, get_ctx, limit, non_practice_shop, owner_shop, set_session, shop_admin
 from app.api.schemas import (
     AskIn,
     CallIn,
@@ -49,6 +49,11 @@ router = APIRouter(prefix="/api")
 
 def _detail(ctx: AppContext, shop_id: str, job_id: str, connection=None) -> dict:
     with (nullcontext(connection) if connection is not None else ctx.engine.connect()) as conn:
+        if conn.dialect.name == "postgresql":
+            result = views.postgres_job_detail(ctx, conn, shop_id, job_id)
+            if result is None:
+                raise ApiError(404, "no_job", "job not found")
+            return result
         row = conn.execute(select(jobs).where(jobs.c.id == job_id, jobs.c.shop_id == shop_id)).mappings().first()
         if row is None:
             raise ApiError(404, "no_job", "job not found")
@@ -58,14 +63,21 @@ def _detail(ctx: AppContext, shop_id: str, job_id: str, connection=None) -> dict
         challan = gst.job_challan(ctx, conn, shop_id, out["state"])
         from app.services import refiner
 
-        return {**out, "refiner": refiner.for_job(ctx, job_id, conn), "challan": challan}
+        return {**out, "refiner": refiner.for_job(ctx, job_id, conn, out["state"]), "challan": challan}
 
 
 # ----------------------------------------------------------------------- auth
 
 
 @router.post("/auth/login", dependencies=[Depends(limit("login", login=True))])
-def login(body: LoginIn, response: Response, ctx: AppContext = Depends(get_ctx)):
+def login(body: LoginIn, request: Request, response: Response, ctx: AppContext = Depends(get_ctx)):
+    if ctx.settings.demo_mode and body.shop_id == "demo" and body.username is None:
+        if body.passcode != "try-hisab":
+            raise ApiError(401, "bad_login", "shop or passcode is wrong")
+        from app.api.jury import JuryStartIn, enter
+
+        practice = enter(request, response, JuryStartIn(language=ctx.settings.demo_language), ctx)
+        return {"shop_id": practice["shop_id"], "name": "Jury practice · simulated gold"}
     with ctx.engine.connect() as conn:
         try:
             shop = directory.get_shop(conn, body.shop_id)
@@ -144,11 +156,8 @@ def itc04(fy: int, half: str = "all", shop_id: str = Depends(owner_shop), ctx: A
 
 @router.get("/today")
 def today(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
-    from app.services import desk
-
     with ctx.engine.connect() as conn:
-        out = views.today_view(ctx, conn, shop_id)
-    return {**out, "pay_days": desk.pay_days(ctx, shop_id)}
+        return views.today_view(ctx, conn, shop_id)
 
 
 @router.post("/ask")
@@ -208,7 +217,7 @@ def karigar_upi(karigar_id: str, body: UpiIn, shop_id: str = Depends(owner_shop)
         with write_begin(ctx.engine) as conn:
             upi = directory.set_upi_id(conn, karigar_id, body.upi_id, shop_id=shop_id)
     except directory.DirectoryError as exc:
-        raise ApiError(404 if exc.code == "not_found" else 400, exc.code, exc.message) from exc
+        raise ApiError(404 if exc.code == "no_karigar" else 400, exc.code, exc.message) from exc
     return {"upi_id": upi}
 
 
@@ -427,7 +436,7 @@ def rates_list(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get
 
 
 @router.post("/rates", status_code=201)
-def rates_set(body: RateIn, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+def rates_set(body: RateIn, shop_id: str = Depends(non_practice_shop), ctx: AppContext = Depends(get_ctx)):
     if body.date > ctx.clock.today():
         raise ApiError(400, "bad_date", "a rate cannot be for a future day")
     try:
@@ -449,7 +458,7 @@ def ledger_verify(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(
 
 
 @router.post("/ledger/fingerprint")
-def ledger_fingerprint(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+def ledger_fingerprint(shop_id: str = Depends(non_practice_shop), ctx: AppContext = Depends(get_ctx)):
     return ledger.record_fingerprint(ctx, shop_id) or {"day": None}
 
 

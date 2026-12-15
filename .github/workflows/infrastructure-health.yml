@@ -1,9 +1,15 @@
 name: Infrastructure health
+run-name: ${{ inputs.hosted_tour && 'Hosted production tour' || 'Infrastructure health' }}
 
 on:
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
+    inputs:
+      hosted_tour:
+        description: Run three mobile tours against the public simulator
+        type: boolean
+        default: false
   pull_request:
     paths:
       - '.github/workflows/infrastructure-health.yml'
@@ -15,6 +21,7 @@ permissions:
 
 jobs:
   validate:
+    if: github.event_name != 'workflow_dispatch' || !inputs.hosted_tour
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -47,10 +54,29 @@ jobs:
           conclusion=$(timeout 12s gh api --method GET \
             "repos/$GITHUB_REPOSITORY/actions/workflows/infrastructure-health.yml/runs" \
             -f status=completed -f branch=main -F per_page=20 \
-            --jq '[.workflow_runs[] | select((.event == "schedule" or .event == "workflow_dispatch") and (.conclusion == "success" or .conclusion == "failure"))][0].conclusion // "unknown"') || conclusion=unknown
+            --jq '[.workflow_runs[] | select(.display_title != "Hosted production tour" and (.event == "schedule" or .event == "workflow_dispatch") and (.conclusion == "success" or .conclusion == "failure"))][0].conclusion // "unknown"') || conclusion=unknown
           case "$conclusion" in success|failure) ;; *) conclusion=unknown ;; esac
           printf 'conclusion=%s\n' "$conclusion" >> "$GITHUB_OUTPUT"
       - name: Check the public welcome page and database-aware readiness
         env:
           PROBE_PREVIOUS: ${{ steps.previous.outputs.conclusion }}
         run: python3 scripts/infra_health.py
+
+  hosted-tour:
+    if: github.event_name == 'workflow_dispatch' && inputs.hosted_tour && github.repository == 'rohanambati-bot/gavs'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: hosted-tour-production
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run three fresh mobile sessions against the public simulator
+        run: node scripts/hosted-tour.mjs

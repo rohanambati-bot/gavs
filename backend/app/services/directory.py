@@ -224,11 +224,12 @@ def linked_karigars(conn: Connection, karigar: dict[str, Any], *,
     each shop still sees only its own jobs."""
     from app.db import jobs as jobs_table
 
-    if not karigar.get("phone") or karigar.get("erased_at"):
+    if karigar["shop_id"].startswith("shop_jury_") or not karigar.get("phone") or karigar.get("erased_at"):
         return []
     if allowed_ids is not None and not allowed_ids:
         return []
     query = select(karigars).where(karigars.c.phone == karigar["phone"], karigars.c.id != karigar["id"],
+                                  ~karigars.c.shop_id.startswith("shop_jury_", autoescape=True),
                                   karigars.c.erased_at.is_(None))
     if allowed_ids is not None:
         query = query.where(karigars.c.id.in_(allowed_ids))

@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 
-from app.api.deps import ApiError, check_origin, get_ctx, limit, require_demo, set_session, shop_admin
+from app.api.deps import ApiError, check_origin, enforce_rate_limit, get_ctx, require_demo, set_session, shop_owner
 from app.context import AppContext
 from app.core.security import new_id
 from app.db import write_begin
@@ -24,13 +24,13 @@ class JuryStartIn(BaseModel):
     language: Literal["en", "hi", "kn", "te"] = "en"
 
 
-@router.post("/start", status_code=201, dependencies=[Depends(limit("jury_start", 10))])
-def start(response: Response, body: JuryStartIn | None = None, _shop_id: str = Depends(shop_admin),
+@router.post("/start", status_code=201)
+def start(request: Request, response: Response, body: JuryStartIn | None = None, _shop_id: str = Depends(shop_owner),
           ctx: AppContext = Depends(get_ctx)):
-    return _start_workspace(response, body, ctx)
+    return _start_workspace(request, response, body, ctx)
 
 
-@router.post("/enter", status_code=201, dependencies=[Depends(limit("jury_start", 10))])
+@router.post("/enter", status_code=201)
 def enter(request: Request, response: Response, body: JuryStartIn, ctx: AppContext = Depends(get_ctx)):
     """Issue a session for a new synthetic shop without accessing the seed shop."""
     check_origin(request, ctx)
@@ -39,15 +39,16 @@ def enter(request: Request, response: Response, body: JuryStartIn, ctx: AppConte
     if (ctx.settings.sarvam_enabled or ctx.settings.gemini_enabled
             or ctx.settings.gemini_api_key_secondary or ctx.settings.lyzr_api_key):
         raise ApiError(409, "jury_requires_offline", "Jury practice requires offline preview settings")
-    return _start_workspace(response, body, ctx)
+    return _start_workspace(request, response, body, ctx)
 
 
-def _start_workspace(response: Response, body: JuryStartIn | None, ctx: AppContext):
+def _start_workspace(request: Request, response: Response, body: JuryStartIn | None, ctx: AppContext):
     """Create a fresh synthetic workspace and switch only this browser's owner session.
 
     Provider checks happen before any writes. A repeat creates a separate shop;
     it never calls seed/wipe, alters the shared clock or changes provider settings.
     """
+    enforce_rate_limit(request, "jury_start", 10)
     if ctx.whatsapp.name != "simulator" or ctx.settings.telephony_provider != "browser":
         raise ApiError(409, "jury_requires_simulators", "Jury practice requires simulator WhatsApp and browser calls")
     if not ctx.settings.pin_pepper:

@@ -75,10 +75,16 @@ def job_challan(ctx: AppContext, conn, shop_id: str, state: dict) -> dict[str, A
     shop = conn.execute(select(shops.c.gstin).where(shops.c.id == shop_id)).first()
     day = _local_day(ctx, state["issued_at"])
     first = state["issues"][0] if state.get("issues") else {"gross_mg": 0}
-    return {"no": challan_no(state["job_no"], day), "date": day.isoformat(), "gstin": shop.gstin if shop else None,
+    value = _value_paise(conn, shop_id, state["karat"], first["gross_mg"], day.isoformat())
+    return challan_view(state, day, shop.gstin if shop else None, value)
+
+
+def challan_view(state: dict, day: date, gstin: str | None, value_paise: int | None) -> dict[str, Any]:
+    first = state["issues"][0] if state.get("issues") else {"gross_mg": 0}
+    return {"no": challan_no(state["job_no"], day), "date": day.isoformat(), "gstin": gstin,
             "hsn": HSN_GOLD, "uqc": UQC, "quantity_mg": first["gross_mg"],
             "description": f"{state['karat']}K gold ({karat_to_fineness(state['karat'])}), job work: {state['item']}",
-            "value_paise": _value_paise(conn, shop_id, state["karat"], first["gross_mg"], day.isoformat())}
+            "value_paise": value_paise}
 
 
 def period(fy_start: int, half: str) -> tuple[date, date]:

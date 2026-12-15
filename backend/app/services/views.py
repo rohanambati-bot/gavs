@@ -9,10 +9,11 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from sqlalchemy import Connection, and_, select
+from sqlalchemy import JSON, TIMESTAMP, Connection, and_, cast, func, select
 
 from app.context import AppContext
-from app.db import calls, events, jobs, karigars, messages
+from app.core.clock import parse_iso
+from app.db import calls, events, gold_rates, jobs, karigars, messages, refiner_requests, shops
 from app.domain.job import (
     Status,
     awaiting_confirmation,
@@ -23,6 +24,7 @@ from app.domain.job import (
     pending_due_proposal,
 )
 from app.domain.units import receipt_code
+from app.services.desk import pay_days_view
 from app.services.directory import display_name, latest_rates
 from app.services.links import parchi_url, portal_url
 
@@ -111,19 +113,77 @@ def job_detail(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, An
     k = conn.execute(select(karigars).where(karigars.c.id == state["karigar_id"])).mappings().first()
     evs = conn.execute(select(events).where(events.c.job_id == state["job_id"]).order_by(events.c.seq)).mappings()
     call_rows = conn.execute(select(calls).where(calls.c.job_id == state["job_id"]).order_by(calls.c.created_at))
-    msg_rows = conn.execute(select(messages.c.id, messages.c.kind, messages.c.status, messages.c.direction,
-                                   messages.c.created_at, messages.c.error, messages.c.to_role,
-                                   messages.c.provider, messages.c.event_seq)
+    msg_rows = conn.execute(select(*_JOB_MESSAGE_COLUMNS)
                             .where(messages.c.job_id == state["job_id"])
                             .order_by(messages.c.created_at, messages.c.event_seq, messages.c.id))
+    return _job_detail_view(ctx, state, k, evs, call_rows.mappings(), msg_rows.mappings())
+
+
+_JOB_MESSAGE_COLUMNS = (messages.c.id, messages.c.kind, messages.c.status, messages.c.direction,
+                        messages.c.created_at, messages.c.error, messages.c.to_role,
+                        messages.c.provider, messages.c.event_seq)
+
+
+def _json_rows(query):
+    ordered = query.correlate(jobs).subquery()
+    return select(func.json_agg(ordered.table_valued(), type_=JSON)).select_from(ordered).scalar_subquery()
+
+
+def postgres_job_detail(ctx: AppContext, conn: Connection, shop_id: str, job_id: str) -> dict[str, Any] | None:
+    """Read all collections in one round trip, keeping each collection independent."""
+    from app.services import gst, refiner
+
+    def job_rows(table, *order, columns=None):
+        return _json_rows(select(*(columns or (table,))).where(
+            table.c.job_id == jobs.c.id, table.c.shop_id == jobs.c.shop_id,
+        ).order_by(*order))
+
+    issued_at = cast(jobs.c.state["issued_at"].as_string(), TIMESTAMP(timezone=True))
+    issued_day = func.to_char(func.timezone(ctx.settings.timezone, issued_at), "YYYY-MM-DD")
+    rate = select(gold_rates.c.paise_per_g).where(
+        gold_rates.c.shop_id == jobs.c.shop_id,
+        gold_rates.c.karat == jobs.c.state["karat"].as_integer(),
+        gold_rates.c.date <= issued_day,
+    ).order_by(gold_rates.c.date.desc()).limit(1).correlate(jobs).scalar_subquery()
+    query = select(
+        jobs.c.state, shops.c.gstin, rate.label("rate"),
+        karigars.c.id.label("worker_id"), karigars.c.name, karigars.c.name_local, karigars.c.erased_at,
+        karigars.c.phone, karigars.c.language, karigars.c.upi_id,
+        job_rows(events, events.c.seq).label("events"),
+        job_rows(calls, calls.c.created_at).label("calls"),
+        job_rows(messages, messages.c.created_at, messages.c.event_seq, messages.c.id,
+                 columns=_JOB_MESSAGE_COLUMNS).label("messages"),
+        job_rows(refiner_requests, refiner_requests.c.created_at).label("refiners"),
+    ).select_from(jobs.join(shops, shops.c.id == jobs.c.shop_id).outerjoin(
+        karigars, and_(karigars.c.id == jobs.c.karigar_id, karigars.c.shop_id == jobs.c.shop_id),
+    )).where(jobs.c.id == job_id, jobs.c.shop_id == shop_id)
+    row = conn.execute(query).mappings().first()
+    if row is None:
+        return None
+    state = row["state"]
+    worker = None
+    if row["worker_id"]:
+        worker = {field: row[field] for field in ("name", "name_local", "erased_at", "phone", "language", "upi_id")}
+        worker["id"] = row["worker_id"]
+    day = parse_iso(state["issued_at"]).astimezone(ctx.clock.tz).date()
+    weight = state["issues"][0]["gross_mg"] if state.get("issues") else 0
+    value = weight * row["rate"] // 1000 if row["rate"] is not None else None
+    return {
+        **_job_detail_view(ctx, state, worker, row["events"] or [], row["calls"] or [], row["messages"] or []),
+        "refiner": refiner.job_refiner_view(ctx, state, row["refiners"] or []),
+        "challan": gst.challan_view(state, day, row["gstin"], value),
+    }
+
+
+def _job_detail_view(ctx: AppContext, state: dict, k, evs, call_rows, msg_rows) -> dict[str, Any]:
     return {
         **job_card(state, dict(k) if k else None, ctx.clock.today()),
         "karigar": {"id": state["karigar_id"], "name": display_name(k), "phone": k["phone"] if k else None,
                     "language": k["language"] if k else None, "upi_id": k.get("upi_id") if k else None},
         "state": {**state, "term_changes": [_term_change_view(change) for change in state.get("term_changes", [])]},
         "timeline": [_event_view(dict(e)) for e in evs],
-        "calls": [_call_view(dict(c)) for c in call_rows.mappings()],
-        "messages": [dict(m) for m in msg_rows.mappings()],
+        "calls": [_call_view(dict(c)) for c in call_rows],
+        "messages": [dict(m) for m in msg_rows],
         "parchi_url": parchi_url(ctx.settings, state["job_id"]),
         "paid_paise": paid_paise(state),
     }
@@ -274,6 +334,7 @@ def today_view(ctx: AppContext, conn: Connection, shop_id: str) -> dict[str, Any
         "today": today.isoformat(),
         "local_hour": ctx.clock.local_now().hour,
         "clock_offset_s": ctx.clock.offset_s,
+        "pay_days": pay_days_view((state for (state,) in rows), ctx.clock.now()),
         "totals": {"issued_this_month_mg": issued_month_mg, "with_karigars_mg": held_mg,
                    "with_karigars_value_paise": held_value, "owed_to_karigars_paise": owed_total},
         "due_today": having("due_today"),
