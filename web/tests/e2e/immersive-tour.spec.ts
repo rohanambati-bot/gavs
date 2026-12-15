@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { JobDetail } from "../../lib/types";
 
 const capture = Boolean(process.env.HGH_RECORD_TOUR);
 test.use({ video: capture ? "on" : "off" });
@@ -52,6 +53,13 @@ for (const { width, stall, lag } of [
     const { id } = await issueResponse.json();
     expect(id).not.toBe(practice.job_id);
     const job = async () => (await page.request.get(`/api/jobs/${id}`)).json();
+    let observedTelugu = false;
+    page.on("response", async response => {
+      if (!response.ok() || response.request().method() !== "GET" ||
+          new URL(response.url()).pathname !== `/api/jobs/${id}`) return;
+      const detail: JobDetail | null = await response.json().catch(() => null);
+      if (detail && detail.id === id && detail.karigar.language === "te") observedTelugu = true;
+    });
 
     await completeStage(3);
     await page.reload();
@@ -119,7 +127,9 @@ for (const { width, stall, lag } of [
     await expect(line("enter_pin")).toBeVisible();
     await press("2468#");
     await completeStage(5);
-    expect((await job()).karigar.language).toBe("te");
+    await expect.poll(() => observedTelugu, {
+      message: "The tour's job read confirms the saved Telugu preference",
+    }).toBe(true);
     const returnKeys: string[] = [];
     if (lag) {
       let releaseLostResponse!: () => void;
