@@ -54,6 +54,7 @@ export function JobScreen() {
   const pending = s.due_proposals.findLast((p) => p.status === "pending");
   const versionEvent = job.timeline.find((e) => e.seq === s.version_seq);
   const confirmEvent = s.confirmations.length ? job.timeline.find((e) => e.seq === s.confirmations.at(-1)!.seq) : undefined;
+  const timeline = me?.demo ? job.timeline.filter(event => event.type !== "settlement_disputed") : job.timeline;
   const whatsapp = job.messages.filter((m) => m.kind.startsWith("parchi_")).at(-1);
   const latestNotice = job.messages.filter((m) => m.direction === "out" && m.to_role === "karigar").at(-1);
   const todayIso = today?.today ?? "";
@@ -188,7 +189,7 @@ export function JobScreen() {
         <SectionTitle action={<Link href="/ledger" className="text-sm font-semibold text-bahi hover:underline">{t("ledger.verify")} →</Link>}>
           {t("job.detail.timeline")}
         </SectionTitle>
-        <Card className="p-5"><Timeline events={job.timeline} karigar={job.karigar.name} lang={lang} /></Card>
+        <Card className="p-5"><Timeline events={timeline} karigar={job.karigar.name} lang={lang} /></Card>
       </section>
 
       <TopUpSheet job={job} open={topUp} onClose={() => setTopUp(false)} />
