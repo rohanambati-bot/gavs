@@ -82,7 +82,7 @@ export function JuryStory({ practice, job, me, verified, actions, restart }: { a
     setStage(next); setExited(exit); setFinished(complete); setProblem(null);
     if (!exit) window.requestAnimationFrame(() => {
       heading.current?.focus({ preventScroll: true });
-      document.getElementById("jury-guided-story")?.scrollIntoView?.({ behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "instant" : "smooth", block: "start" });
+      document.getElementById("jury-guided-story")?.scrollIntoView?.({ behavior: "instant", block: "start" });
     });
     try { sessionStorage.setItem(storageKey, JSON.stringify({ stage: next, exited: exit, finished: complete })); } catch { /* optional */ }
   }
@@ -190,7 +190,7 @@ export function JuryStory({ practice, job, me, verified, actions, restart }: { a
     <ButtonLink variant="ghost" href={`/jobs/${job.id}`}>{t("jury.open_owner")}</ButtonLink>
   </div>;
   if (exited) return <><Button variant="gold" onClick={() => navigate(stage)}>{t("jury.story.resume")}</Button>{manual}</>;
-  return <><section id="jury-guided-story" aria-label={t("jury.story.title")} className="scroll-mt-24 space-y-4 rounded-2xl border border-gold/50 bg-card p-4 sm:p-6" data-testid="jury-story">
+  return <><section id="jury-guided-story" aria-label={t("jury.story.title")} className="scroll-mt-24 space-y-4 rounded-2xl border border-gold/50 bg-card p-4 sm:p-6 max-md:[&_button]:scroll-mt-24 max-md:[&_button]:scroll-mb-28" data-testid="jury-story">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <p className="text-xs font-bold uppercase tracking-wider text-bahi">{t("jury.story.progress", { n: stage + 1 })}</p>
       <div className="flex gap-2"><Button size="sm" variant="ghost" onClick={restart ?? (() => navigate(0))}>{t("jury.story.restart")}</Button><Button size="sm" variant="ghost" onClick={() => navigate(stage, true)}>{t("jury.story.exit")}</Button></div>
