@@ -86,6 +86,32 @@ def test_simulator_repeat_tap_preserves_confirmation(owner, anon, demo_job, rame
     assert owner.get("/api/ledger/verify").json()["ok"]
 
 
+def test_simulator_confirmation_replays_without_a_second_chat_message(
+    owner, anon, demo_job, ramesh_portal, reopen
+):
+    path = f"/api/sim/whatsapp/{ramesh_portal}"
+    job_path = f"/api/jobs/{demo_job['id']}"
+    button = {"button_id": f"c:{demo_job['id']}:{demo_job['state']['version_seq']}"}
+    headers = {"Idempotency-Key": "sim-confirmation-fixture"}
+    first = anon.post(f"{path}/send", json=button, headers=headers)
+    assert first.status_code == 200
+    assert first.json() == {"result": "confirmed"}
+    confirmed = owner.get(job_path).json()["timeline"]
+    thread = anon.get(path).json()["messages"]
+    assert sum(m["direction"] == "in" and m.get("buttons", [{}])[0]["id"] == button["button_id"]
+               for m in thread if m.get("buttons")) == 1
+    ctx = reopen()
+    with TestClient(create_app(ctx.settings, ctx=ctx)) as client:
+        replay = client.post(f"{path}/send", json=button, headers=headers)
+        assert replay.status_code == 200
+        assert replay.headers["Idempotent-Replay"] == "true"
+        assert replay.json() == first.json()
+        assert client.get(path).json()["messages"] == thread
+        conflict = client.post(f"{path}/send", json={**button, "button_title": "different"}, headers=headers)
+        assert conflict.status_code == 409
+    assert owner.get(job_path).json()["timeline"] == confirmed
+
+
 @pytest.mark.parametrize("legacy", [False, True])
 def test_signed_meta_webhook_replay_does_not_repeat_reply(app_ctx, ramesh, reopen, legacy):
     gateway = Mock()

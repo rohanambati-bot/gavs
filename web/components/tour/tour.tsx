@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import useSWR, { useSWRConfig } from "swr";
-import { api, errorText, fetcher } from "@/lib/api";
+import { api, errorText } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { startPracticeTour, updatePracticeTour, type Practice, type PracticeTour } from "@/lib/practice-tour";
@@ -28,7 +28,7 @@ const selectors: Record<string, string> = {
 const keypadTab = '[data-jury="calls"]';
 
 export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
-  const { lang } = useT();
+  const { lang, t } = useT();
   const words = TOUR_COPY[lang] ?? TOUR_COPY.en;
   const router = useRouter();
   const pathname = usePathname();
@@ -37,22 +37,28 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
   const [restartBusy, setRestartBusy] = useState(false);
   const [checkingRestart, setCheckingRestart] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [slowHandoff, setSlowHandoff] = useState<number>();
   const heading = useRef<HTMLHeadingElement>(null);
   const lastRoute = useRef("");
   const isDemo = me?.demo === true && me.shop_id === tour.practice.shop_id;
   const active = isDemo && tour.mode === "active" && !tour.finished;
   const isWorkerScreen = pathname.startsWith("/phone/") || pathname.startsWith("/p/");
   const { data: job, error: jobError, mutate: refreshJob } = useSWR<JobDetail>(
-    active && tour.job ? `/api/jobs/${tour.job}` : null, fetcher,
-    { refreshInterval: isWorkerScreen ? 1700 : 3500 });
+    active && tour.job ? `/api/jobs/${tour.job}` : null,
+    path => api<JobDetail>(path, { signal: AbortSignal.timeout(6000) }),
+    { refreshInterval: isWorkerScreen || tour.stage === 4 ? 1700 : 3500, errorRetryInterval: 2000 });
   const step = describeStep(tour, job, pathname);
   const pathMatches = pathname === step.path.split("?")[0];
-  const missingJob = tour.stage > 1 && !job && !isWorkerScreen;
+  const missingJob = tour.stage > 1 && !job;
+  const openingWorker = tour.stage === 4 && step.anchor === "worker-settlement";
   const selector = step.anchor === "keypad"
     ? `${selectors.keypad}, ${keypadTab}:not([aria-selected="true"])`
     : selectors[step.anchor] ?? `[data-tour="${step.anchor}"]`;
   const pendingSelector = tour.stage === 2 && job ? `[data-tour-reply="${CSS.escape(`c:${job.id}:${job.state.version_seq}`)}"], ${selector}` : selector;
   const area = useSpotlight(active && pathMatches && !missingJob && tour.stage < MAX_STAGE ? pendingSelector : null, pathname);
+  const waitingForWorker = tour.stage === 4 && !step.ready && (!openingWorker || !pathMatches || !area);
+  const handoffStartedAt = waitingForWorker ? tour.settlementStartedAt : undefined;
+  const showHandoffRecovery = handoffStartedAt !== undefined && slowHandoff === handoffStartedAt;
 
   function move(next: number, record: boolean) {
     updatePracticeTour(current => current.stage !== tour.stage || current.mode !== "active" ? current : {
@@ -72,13 +78,40 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
 
   useEffect(() => {
     if (!active || missingJob || pathMatches) return;
-    // The preview can stall while fetching a route's streamed payload.
-    // A document navigation retains the tab's verified tour progress.
+    const controller = new AbortController();
+    const destination = step.path.split("?")[0];
     const retry = window.setTimeout(() => {
-      if (window.location.pathname !== step.path.split("?")[0]) window.location.assign(step.path);
-    }, 5_000);
-    return () => window.clearTimeout(retry);
-  }, [active, missingJob, pathMatches, step.path]);
+      if (window.location.pathname === destination) return;
+      if (!openingWorker) {
+        window.location.assign(step.path);
+        return;
+      }
+      // Probe a fresh document before replacing the current one. A pending
+      // top-level navigation can prevent the judge from using the recovery control.
+      const url = `${step.path}?guided=1`;
+      void fetch(url, { redirect: "error", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3000)]) })
+        .then(async response => {
+          if (!response.ok) return;
+          await response.text();
+          if (!controller.signal.aborted && window.location.pathname !== destination) {
+            window.location.assign(url);
+          }
+        })
+        .catch(() => { /* The 10-second recovery control remains available. */ });
+    }, openingWorker ? 3_000 : 5_000);
+    return () => {
+      window.clearTimeout(retry);
+      controller.abort();
+    };
+  }, [active, missingJob, openingWorker, pathMatches, step.path]);
+
+  useEffect(() => {
+    if (!active || handoffStartedAt === undefined) return;
+    const timer = window.setTimeout(
+      () => setSlowHandoff(handoffStartedAt), Math.max(0, 10_000 - (Date.now() - handoffStartedAt)),
+    );
+    return () => window.clearTimeout(timer);
+  }, [active, handoffStartedAt]);
 
   useEffect(() => {
     if (!active || !step.auto || !step.ready) return;
@@ -188,7 +221,15 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
         <button type="button" className="tour-primary" disabled={!step.ready || !pathMatches || (tour.stage === 0 && !area)}
           onClick={() => move(tour.stage + 1, true)}>{words.next} <ArrowRight size={14} aria-hidden /></button>
         <button type="button" onClick={() => move(tour.stage + 1, false)}>{words.skip}</button>
-        {(!area || !pathMatches) && <button type="button" onClick={returnToStep}>{pathMatches ? words.locate : words.resumeHere}</button>}
+        {showHandoffRecovery && (
+          <button type="button" onClick={() => {
+            if (openingWorker) window.location.assign(step.path);
+            else void refreshJob();
+          }}>{words.slowHandoff}</button>
+        )}
+        {!showHandoffRecovery && (jobError || !area || !pathMatches) && (
+          <button type="button" onClick={returnToStep}>{jobError ? t("common.retry") : pathMatches ? words.locate : words.resumeHere}</button>
+        )}
       </div>
     </section>
   </div>, document.body);

@@ -95,7 +95,10 @@ test("guided dispute uses real worker decision, backend payment refusal, replace
   await expect(story.getByRole("button", { name: "Next stage" })).toBeEnabled();
   await story.getByRole("button", { name: "Next stage" }).click();
   await story.getByRole("button", { name: "Owner view", exact: true }).click();
-  await expect(story.frameLocator("iframe").locator('[data-jury="owner-record"]')).toBeVisible();
+  const ownerRecord = story.frameLocator("iframe").locator('[data-jury="owner-record"]');
+  await expect(ownerRecord).toBeVisible();
+  await expect(ownerRecord.getByText("Ramesh disagreed with the settlement", { exact: true })).toHaveCount(0);
+  expect((await detail()).timeline.some((event: { type: string }) => event.type === "settlement_disputed")).toBe(true);
   await story.getByRole("button", { name: "Karigar view", exact: true }).click();
   await expect(story.frameLocator("iframe").locator('[data-jury="worker-record"]')).toBeVisible();
   expect((await (await page.request.get("/api/auth/me")).json()).shop_id).toBe(session.shop_id);

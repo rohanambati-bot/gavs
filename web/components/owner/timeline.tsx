@@ -102,7 +102,9 @@ const ACTOR = {
   system: { icon: Settings2, cls: "bg-ink/5 text-muted" },
 };
 
-export function Timeline({ events, karigar, lang }: { events: TimelineEvent[]; karigar: string; lang: Lang }) {
+export function Timeline({ events, karigar, lang, hideDisputeHeading }: {
+  events: TimelineEvent[]; karigar: string; lang: Lang; hideDisputeHeading?: boolean;
+}) {
   return (
     <ol className="relative space-y-0">
       {[...events].reverse().map((e, i, arr) => {
@@ -110,6 +112,7 @@ export function Timeline({ events, karigar, lang }: { events: TimelineEvent[]; k
         const d = describe(e, karigar, lang);
         const staff = e.payload.staff as { name?: string } | undefined;
         const warn = ["karigar_disputed", "settlement_disputed", "payment_disputed", "problem_reported"].includes(e.type);
+        const showHeading = !hideDisputeHeading || e.type !== "settlement_disputed";
         const ChannelIcon = e.channel === "whatsapp" ? MessageCircle : e.channel === "phone" ? Phone : null;
         return (
           <li key={e.seq} className="relative flex gap-3 pb-5">
@@ -118,10 +121,12 @@ export function Timeline({ events, karigar, lang }: { events: TimelineEvent[]; k
               <a.icon className="size-4" aria-hidden />
             </span>
             <div className="min-w-0 flex-1 pt-1">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <p className={`font-semibold ${warn ? "text-bad" : "text-ink"}`}>{d.title}</p>
-                <span className="text-xs text-faint">{fmtDateTime(e.created_at, lang)}</span>
-              </div>
+              {showHeading && (
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <p className={`font-semibold ${warn ? "text-bad" : "text-ink"}`}>{d.title}</p>
+                  <span className="text-xs text-faint">{fmtDateTime(e.created_at, lang)}</span>
+                </div>
+              )}
               {typeof e.payload.audio_id === "string" && (
                 <audio className="mt-2 w-full max-w-sm" controls preload="none" aria-label={translate(lang, "dispute.play")}
                   src={`/api/uploads/${encodeURIComponent(e.payload.audio_id)}`} />

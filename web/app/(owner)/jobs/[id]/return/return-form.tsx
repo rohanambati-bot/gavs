@@ -17,6 +17,7 @@ import { usePracticeTour } from "@/lib/practice-tour";
 import { TOUR_COPY } from "@/components/tour/copy";
 import { useT } from "@/lib/i18n";
 import { sendOrQueue } from "@/lib/offline";
+import type { JobDetail } from "@/lib/types";
 
 type Part = "piece_g" | "stones_g" | "scrap_g" | "dust_g";
 
@@ -63,8 +64,12 @@ export function ReturnScreen() {
     try {
       const body = { ...w, piece_g: w.piece_g || "0", stones_g: w.stones_g || "0", scrap_g: w.scrap_g || "0",
         dust_g: w.dust_g || "0", final, photo_ids: photos, ...(huid ? { huid } : {}) };
-      const out = await sendOrQueue("return", `/api/jobs/${id}/returns`, body, `#${job!.job_no} · ${job!.karigar.name}`, me?.demo === true);
-      mutate((k) => typeof k === "string" && (k === "/api/today" || k.includes(id) || k === "/api/jobs" || k.startsWith("/api/agent/desk")));
+      const jobKey = `/api/jobs/${id}`;
+      const out = await sendOrQueue<JobDetail>("return", `${jobKey}/returns`, body, `#${job!.job_no} · ${job!.karigar.name}`,
+        me?.demo === true, guided ? 5000 : undefined);
+      if (!out.queued) await mutate(jobKey, out.result, { revalidate: false });
+      void mutate((k) => typeof k === "string" && (out.queued || k !== jobKey) &&
+        (k === "/api/today" || k.includes(id) || k === "/api/jobs" || k.startsWith("/api/agent/desk")));
       if (out.queued) {
         // No network: it waits on this phone and is sent with the same key when the network is back.
         toast(t("offline.saved_return"), "info");

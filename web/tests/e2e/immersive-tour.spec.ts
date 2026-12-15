@@ -14,8 +14,11 @@ test.beforeEach(async ({ context, baseURL }, info) => {
   await context.setExtraHTTPHeaders(testClient(baseURL, 1 + info.line % 250));
 });
 
-for (const width of [390, 1280]) {
-  test(`actual application tour proves the whole transaction at ${width}px`, async ({ page }) => {
+for (const { width, stall, lag } of [
+  { width: 390 }, { width: 1280 }, { width: 390, stall: true }, { width: 390, lag: true },
+]) {
+  const condition = stall ? " after a WhatsApp timeout and retry" : lag ? " after a stalled settlement handoff" : "";
+  test(`actual application tour proves the whole transaction at ${width}px${condition}`, async ({ page }) => {
     test.setTimeout(Math.max(test.info().timeout, 150_000));
     await page.setViewportSize({ width, height: 850 });
     const guide = page.getByTestId("product-tour");
@@ -53,9 +56,39 @@ for (const width of [390, 1280]) {
     await completeStage(3);
     await page.reload();
     await completeStage(3);
+    const confirmationKeys: string[] = [];
+    if (stall) {
+      let releaseStall!: () => void;
+      const pending = new Promise<void>(resolve => { releaseStall = resolve; });
+      await page.route("**/api/sim/whatsapp/*/send", async route => {
+        confirmationKeys.push(route.request().headers()["idempotency-key"]);
+        if (confirmationKeys.length === 1) {
+          await pending;
+          await route.abort();
+        } else if (confirmationKeys.length === 2) {
+          releaseStall();
+          await route.fulfill({ status: 503 });
+        } else {
+          await route.continue();
+        }
+      });
+    }
     await page.getByRole("button", { name: "✅ Correct", exact: true }).last().click();
+    if (stall) {
+      const retry = page.getByRole("alert").filter({ hasText: "The confirmation did not finish." });
+      await expect(retry).toBeVisible({ timeout: 15_000 });
+      expect(confirmationKeys).toHaveLength(2);
+      expect((await job()).state.confirmations).toHaveLength(0);
+      await retry.getByRole("button", { name: "Try again" }).click();
+    }
     await completeStage(4);
     expect((await job()).state.confirmations.at(-1).channel).toBe("whatsapp");
+    if (stall) {
+      expect(confirmationKeys).toHaveLength(3);
+      expect(confirmationKeys[0]).toBeTruthy();
+      expect(new Set(confirmationKeys).size).toBe(1);
+      expect((await job()).state.confirmations).toHaveLength(1);
+    }
 
     async function dial() {
       await page.locator('[data-jury="calls"]').click();
@@ -87,21 +120,87 @@ for (const width of [390, 1280]) {
     await press("2468#");
     await completeStage(5);
     expect((await job()).karigar.language).toBe("te");
+    const returnKeys: string[] = [];
+    if (lag) {
+      let releaseLostResponse!: () => void;
+      const lostResponse = new Promise<void>(resolve => { releaseLostResponse = resolve; });
+      await page.route(`**/api/jobs/${id}/returns`, async route => {
+        returnKeys.push(route.request().headers()["idempotency-key"]);
+        const response = await route.fetch();
+        if (returnKeys.length === 1) {
+          expect(response.ok()).toBe(true);
+          await lostResponse;
+          await route.abort();
+        } else {
+          releaseLostResponse();
+          expect(response.headers()["idempotent-replay"]).toBe("true");
+          await route.fulfill({ response });
+        }
+      });
+    }
     await page.locator('[data-tour="begin-return"]').click();
     await page.getByRole("button", { name: "Load practice weights", exact: true }).click();
     await page.locator('[data-tour="return-form"] button[type="submit"]').click();
     await expect(page.locator('[data-tour="settlement-owner"]')).toBeVisible();
     expect((await job()).state.loss.excess_mg).toBe(1620);
+    if (lag) {
+      await expect.poll(() => returnKeys.length).toBe(2);
+      expect(returnKeys[0]).toBeTruthy();
+      expect(returnKeys[1]).toBe(returnKeys[0]);
+      expect((await job()).state.returns).toHaveLength(1);
+    }
 
     const settlement = page.locator('[data-tour="settlement-owner"]');
+    const proposal = page.waitForResponse(r => r.url().endsWith(`/api/jobs/${id}/settlement`) && r.request().method() === "POST",
+      { timeout: 30_000 });
+    let holdWorkerView = lag;
+    let routeProbes = 0;
+    if (lag) {
+      let heldFirstRoute = false;
+      await page.route(url => /^\/p\/[\w-]+$/.test(url.pathname), async route => {
+        if (new URL(route.request().url()).searchParams.get("guided") === "1") {
+          if (!route.request().isNavigationRequest()) routeProbes++;
+          await route.continue();
+        } else if (!route.request().isNavigationRequest() && !heldFirstRoute) {
+          heldFirstRoute = true;
+          await new Promise(resolve => setTimeout(resolve, 8000));
+          await route.abort().catch(() => {}); // the document retry may already have cancelled the request
+        } else {
+          await route.continue();
+        }
+      });
+      await page.route("**/api/p/*", async route => {
+        if (holdWorkerView) {
+          await route.fulfill({ status: 503 });
+        } else {
+          await route.continue();
+        }
+      });
+    }
     await settlement.getByRole("button", { name: "Approve and send to karigar", exact: true }).click();
+    const proposalResponse = await proposal;
+    expect(proposalResponse.status()).toBe(200);
+    expect((await proposalResponse.json()).state.settlement.approvals.owner).toBeTruthy();
     await expect(page).toHaveURL(/\/p\//);
+    if (lag) {
+      const recovery = guide.getByRole("button", { name: "Taking longer than usual, continue", exact: true });
+      await expect(recovery).toBeVisible({ timeout: 16_000 });
+      expect(routeProbes).toBeGreaterThan(0);
+      await expect(guide.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+      expect((await job()).state.settlement.dispute).toBeNull();
+      holdWorkerView = false;
+      await recovery.click();
+    }
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await page.getByRole("button", { name: "Disagree", exact: true }).click();
     await page.getByRole("textbox", { name: "What is wrong?" }).fill("Please check the dust before reducing my pay.");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(guide.getByRole("heading", { name: "One rejection. Settlement blocked." })).toBeVisible();
     await completeStage(5);
+    const objection = page.locator('[data-tour="settlement-blocked"]');
+    await expect(objection).toContainText("this proposal is blocked");
+    await expect(objection).toContainText("Please check the dust before reducing my pay.");
+    await expect(page.getByText("Ramesh disagreed with the settlement", { exact: true })).toHaveCount(0);
     const { today } = await (await page.request.get("/api/today")).json();
     const denied = await page.request.post(`/api/jobs/${id}/payments`, {
       headers: { Origin: new URL(page.url()).origin },

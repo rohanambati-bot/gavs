@@ -2,11 +2,29 @@
 
 import { CheckCheck, ExternalLink, Mic, Send, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { api, errorText } from "@/lib/api";
+import { api, ApiError, errorText } from "@/lib/api";
 import { fmtTime, type Lang } from "@/lib/format";
 import { translate } from "@/lib/i18n";
+import { newIdempotencyKey } from "@/lib/offline";
 import { browserRecognitionAvailable, recordingAvailable, startRecognition, startRecording } from "@/lib/speech";
 import type { WaMessage } from "@/lib/types";
+
+type Reply = { text?: string; button_id?: string; button_title?: string };
+
+async function sendConfirmation(path: string, body: Reply, key: string) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const signal = AbortSignal.timeout(6000);
+    try {
+      await api(path, { body, signal, headers: { "Idempotency-Key": key } });
+      return true;
+    } catch (error) {
+      const transient = signal.aborted || (error instanceof ApiError &&
+        [0, 408, 500, 502, 503, 504].includes(error.status));
+      if (!transient) throw error;
+    }
+  }
+  return false;
+}
 
 /** Linkify the parchi/record links inside a message body, keeping everything else as text. */
 function Body({ text }: { text: string }) {
@@ -33,6 +51,8 @@ export function WaThread({ token, messages, onSent, shopName, language, uiLangua
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState<{ body: Reply; key: string } | null>(null);
+  const sending = useRef(false);
   const [recording, setRecording] = useState(false);
   const rec = useRef<Awaited<ReturnType<typeof startRecording>> | null>(null);
   const heard = useRef("");
@@ -44,16 +64,33 @@ export function WaThread({ token, messages, onSent, shopName, language, uiLangua
 
   useEffect(() => { bottom.current?.scrollIntoView({ block: "end" }); }, [messages.length]);
 
-  async function send(body: { text?: string; button_id?: string; button_title?: string }) {
+  async function send(body: Reply) {
+    if (sending.current || busy) return;
+    const confirmation = /^c:job_[a-f0-9]{12}:[0-9]{1,19}$/.test(body.button_id ?? "");
+    const previousKey = retry?.body.button_id === body.button_id ? retry?.key : undefined;
+    const key = confirmation ? previousKey ?? newIdempotencyKey() : null;
+    sending.current = true;
     setBusy(true);
     setError(null);
     try {
-      await api(`/api/sim/whatsapp/${token}/send`, { body });
+      const path = `/api/sim/whatsapp/${token}/send`;
+      if (key) {
+        if (!await sendConfirmation(path, body, key)) {
+          setRetry({ body, key });
+          onSent();
+          return;
+        }
+        setRetry(null);
+      } else {
+        await api(path, { body });
+      }
       setText("");
       onSent();
     } catch (e) {
+      if (key) setRetry(null);
       setError(errorText(e));
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
@@ -125,6 +162,15 @@ export function WaThread({ token, messages, onSent, shopName, language, uiLangua
         <div ref={bottom} />
       </div>
       {error && <p role="alert" className="bg-bad-soft px-3 py-1.5 text-sm text-bad">{error}</p>}
+      {retry && (
+        <div role="alert" className="flex items-center justify-between gap-2 bg-bad-soft px-3 py-1.5 text-sm text-bad">
+          <span>{word("wa.confirm_retry")}</span>
+          <button type="button" disabled={busy} onClick={() => send(retry.body)}
+            className="shrink-0 rounded-lg px-2 py-1 font-semibold underline disabled:opacity-50">
+            {word("common.retry")}
+          </button>
+        </div>
+      )}
       <form className="flex items-center gap-2 border-t border-line bg-[#f6f1e8] px-2.5 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
         onSubmit={(e) => { e.preventDefault(); if (text.trim()) send({ text: text.trim() }); }}>
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder={word("phone.message_hint")}

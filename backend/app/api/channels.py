@@ -24,9 +24,9 @@ from app.db import messages
 from app.helpline.ports import HelplineDisabled
 from app.integrations import openwa
 from app.integrations.whatsapp import InboundMessage, parse_meta_webhook
-from app.services import directory, notify
+from app.services import directory, idempotency, notify
 from app.services import jobs as cmd
-from app.services.inbound import handle_inbound
+from app.services.inbound import VERSIONED_CONFIRM_RE, confirm_simulated_button, handle_inbound
 from app.services.staff import active_account
 from app.telephony.bridge import Bridge
 from app.telephony.browser import BrowserProvider
@@ -153,7 +153,8 @@ def sim_thread(token: str, ctx: AppContext = Depends(get_ctx)):
 
 
 @router.post("/sim/whatsapp/{token}/send", dependencies=[Depends(limit("sim", 120))])
-def sim_send(token: str, body: SimSendIn, ctx: AppContext = Depends(get_ctx)):
+def sim_send(token: str, body: SimSendIn, request: Request, response: Response,
+             ctx: AppContext = Depends(get_ctx)):
     _require_simulator(ctx)
     k = _karigar_by_token(ctx, token)
     if not body.text and not body.button_id:
@@ -161,6 +162,15 @@ def sim_send(token: str, body: SimSendIn, ctx: AppContext = Depends(get_ctx)):
     msg = InboundMessage(from_phone=k["phone"], provider_message_id=f"sim_in_{secrets.token_hex(6)}",
                          kind="button" if body.button_id else "text", text=body.button_title or body.text,
                          button_id=body.button_id)
+    confirm = VERSIONED_CONFIRM_RE.fullmatch(body.button_id or "")
+    if confirm and request.headers.get("idempotency-key") is not None:
+        version = int(confirm[2])
+        if version > 2**63 - 1:
+            return {"result": "ignored"}
+        return idempotency.once(
+            ctx, request, response, k["shop_id"], f"sim-confirm:{k['id']}", 200, body,
+            lambda uow: confirm_simulated_button(uow, ctx, k, msg, confirm[1], version),
+        )
     return handle_inbound(ctx, msg, karigar_id=k["id"])
 
 

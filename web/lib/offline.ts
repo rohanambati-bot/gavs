@@ -41,11 +41,26 @@ function transient(e: unknown) {
   return e instanceof ApiError && (e.status === 0 || e.status === 401 || e.status >= 500);
 }
 
-export async function sendOrQueue<T>(kind: Outgoing["kind"], path: string, body: unknown, label: string, allowOffline = false):
-  Promise<{ queued: true } | { queued: false; result: T }> {
+export async function sendOrQueue<T>(
+  kind: Outgoing["kind"], path: string, body: unknown, label: string, allowOffline = false, retryTimeoutMs?: number,
+): Promise<{ queued: true } | { queued: false; result: T }> {
   const id = newIdempotencyKey();
+  const send = async () => {
+    const signal = retryTimeoutMs ? AbortSignal.timeout(retryTimeoutMs) : undefined;
+    try {
+      return await api<T>(path, { body, signal, headers: { "Idempotency-Key": id } });
+    } catch (e) {
+      if (signal?.aborted) throw new ApiError(0, "timeout", "The server took too long to reply. Try again.");
+      throw e;
+    }
+  };
   try {
-    return { queued: false, result: await api<T>(path, { body, headers: { "Idempotency-Key": id } }) };
+    try {
+      return { queued: false, result: await send() };
+    } catch (e) {
+      if (!retryTimeoutMs || !(e instanceof ApiError) || ![0, 408, 500, 502, 503, 504].includes(e.status)) throw e;
+      return { queued: false, result: await send() };
+    }
   } catch (e) {
     if (allowOffline && e instanceof ApiError && e.status === 0) {
       save([...load(), { id, kind, path, body, label, at: new Date().toISOString() }]);

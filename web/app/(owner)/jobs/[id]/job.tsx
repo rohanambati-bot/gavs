@@ -188,7 +188,7 @@ export function JobScreen() {
         <SectionTitle action={<Link href="/ledger" className="text-sm font-semibold text-bahi hover:underline">{t("ledger.verify")} →</Link>}>
           {t("job.detail.timeline")}
         </SectionTitle>
-        <Card className="p-5"><Timeline events={job.timeline} karigar={job.karigar.name} lang={lang} /></Card>
+        <Card className="p-5"><Timeline events={job.timeline} karigar={job.karigar.name} lang={lang} hideDisputeHeading={me?.demo} /></Card>
       </section>
 
       <TopUpSheet job={job} open={topUp} onClose={() => setTopUp(false)} />

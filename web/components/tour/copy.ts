@@ -6,7 +6,7 @@ type Copy = {
   label: string; next: string; back: string; skip: string; pause: string; resume: string; exit: string; restart: string;
   loading: string; locate: string; resumeHere: string; practiceDraft: string; practiceReturn: string;
   complete: string; partial: string; impact: string; continue: string; evidence: string; simulated: string; recall: Step;
-  blocked: string; blockedBody: string;
+  blocked: string; blockedBody: string; slowHandoff: string;
 };
 
 export const TOUR_COPY: Record<Lang, Copy> = {
@@ -25,6 +25,7 @@ export const TOUR_COPY: Record<Lang, Copy> = {
     complete: "You’ve experienced a new way to manage gold", partial: "Your practice recap", impact: "From handwritten slips to a record both people can use and verify.",
     continue: "Continue exploring", evidence: "View technical evidence", simulated: "Browser simulation · no live message or carrier call",
     recall: ["Same language, fresh PIN", "The phone remembers Telugu after the first call.", "Hang up, dial again, confirm your identity with 1 and enter 2468#."], blocked: "One rejection. Settlement blocked.", blockedBody: "The objection is saved and disputed terms cannot be finalized by one party.",
+    slowHandoff: "Taking longer than usual, continue",
   },
   hi: {
     steps: [
@@ -42,6 +43,7 @@ export const TOUR_COPY: Record<Lang, Copy> = {
     continue: "ख़ुद आगे देखें", evidence: "तकनीकी प्रमाण देखें", simulated: "ब्राउज़र अभ्यास · असली संदेश या फ़ोन कॉल नहीं",
     recall: ["वही भाषा, नई पिन जाँच", "फ़ोन पिछली कॉल से तेलुगु याद रखता है।", "कॉल काटकर फिर मिलाएँ। पहचान के लिए 1 दबाएँ और 2468# डालें।"], blocked: "आपत्ति दर्ज। निपटारा रुका।",
     blockedBody: "आपत्ति सुरक्षित है। कोई एक पक्ष विवादित शर्तें लागू नहीं कर सकता।",
+    slowHandoff: "सामान्य से ज़्यादा समय लग रहा है, आगे बढ़ें",
   },
   kn: {
     steps: [
@@ -59,6 +61,7 @@ export const TOUR_COPY: Record<Lang, Copy> = {
     continue: "ಇನ್ನಷ್ಟು ನೋಡಿ", evidence: "ತಾಂತ್ರಿಕ ಪುರಾವೆ ನೋಡಿ", simulated: "ಬ್ರೌಸರ್ ಅಭ್ಯಾಸ · ನಿಜವಾದ ಸಂದೇಶ ಅಥವಾ ಕರೆ ಇಲ್ಲ",
     recall: ["ಅದೇ ಭಾಷೆಗೆ ಮತ್ತೊಮ್ಮೆ ಪಿನ್", "ಹಿಂದಿನ ಕರೆಯ ತೆಲುಗು ಫೋನ್‌ಗೆ ನೆನಪಿದೆ.", "ಕರೆ ಮುಗಿಸಿ ಮತ್ತೆ ಮಾಡಿ. ಗುರುತಿಗೆ 1 ಒತ್ತಿ 2468# ನಮೂದಿಸಿ."], blocked: "ಆಕ್ಷೇಪ ದಾಖಲು. ಇತ್ಯರ್ಥ ತಡೆ.",
     blockedBody: "ಆಕ್ಷೇಪ ಉಳಿಯುತ್ತದೆ. ಒಬ್ಬರೇ ವಿವಾದಿತ ಷರತ್ತು ಅಂತಿಮಗೊಳಿಸಲಾಗದು.",
+    slowHandoff: "ಸಾಮಾನ್ಯಕ್ಕಿಂತ ಹೆಚ್ಚು ಸಮಯ ತೆಗೆದುಕೊಳ್ಳುತ್ತಿದೆ, ಮುಂದುವರಿಯಿರಿ",
   },
   te: {
     steps: [
@@ -76,5 +79,6 @@ export const TOUR_COPY: Record<Lang, Copy> = {
     continue: "ఇంకా చూడండి", evidence: "సాంకేతిక ఆధారం చూడండి", simulated: "బ్రౌజర్ అభ్యాసం · నిజమైన సందేశం లేదా ఫోన్ కాల్ లేదు",
     recall: ["అదే భాష, మళ్లీ పిన్", "గత కాల్‌లో ఎంచుకున్న తెలుగు గుర్తుంది.", "కాల్ ముగించి మళ్లీ చేయండి. గుర్తింపుకు 1 నొక్కి 2468# ఇవ్వండి."], blocked: "అభ్యంతరం నమోదైంది. పరిష్కారం ఆగింది.",
     blockedBody: "అభ్యంతరం రికార్డులో ఉంటుంది. వివాదాస్పద నిబంధనలను ఒకరు ఒంటరిగా అమలు చేయలేరు.",
+    slowHandoff: "సాధారణం కంటే ఎక్కువ సమయం పడుతోంది, కొనసాగించండి",
   },
 };

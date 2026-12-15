@@ -14,11 +14,17 @@ import { api, errorText } from "@/lib/api";
 import { daysBetween, formatMg, formatPaise, istDate } from "@/lib/format";
 import { useT } from "@/lib/i18n";
 import { newIdempotencyKey } from "@/lib/offline";
+import { updatePracticeTour } from "@/lib/practice-tour";
 import type { JobDetail } from "@/lib/types";
 
 function useRefresh(jobId: string) {
   const { mutate } = useSWRConfig();
-  return () => mutate((k) => typeof k === "string" && (k === "/api/today" || k.includes(jobId) || k === "/api/jobs" || k === "/api/karigars"));
+  const jobKey = `/api/jobs/${jobId}`;
+  return async (confirmed?: JobDetail) => {
+    if (confirmed) await mutate(jobKey, confirmed, { revalidate: false });
+    return mutate((k) => typeof k === "string" && (!confirmed || k !== jobKey) &&
+      (k === "/api/today" || k.includes(jobId) || k === "/api/jobs" || k === "/api/karigars"));
+  };
 }
 
 /** Owner picks how to settle and approves it; the karigar must approve too before anything changes. */
@@ -59,10 +65,13 @@ export function SettlementPanel({ job }: { job: JobDetail }) {
 
   async function approve() {
     setBusy(true);
+    const startedAt = Date.now();
+    updatePracticeTour(tour => tour.mode === "active" && tour.stage === 4 && tour.job === job.id
+      ? { ...tour, settlementStartedAt: startedAt } : tour);
     try {
-      await api(`/api/jobs/${job.id}/settlement`, { body: { option } });
+      const confirmed = await api<JobDetail>(`/api/jobs/${job.id}/settlement`, { body: { option } });
       toast(t("settle.approved_toast"));
-      refresh();
+      void refresh(confirmed);
     } catch (e) {
       toast(errorText(e), "bad");
     } finally {
@@ -81,9 +90,9 @@ export function SettlementPanel({ job }: { job: JobDetail }) {
       <p className="text-xs font-bold uppercase tracking-[0.16em] text-muted">{t("settle.title")}</p>
       <p className="mt-1 text-sm text-muted">{t("settle.subtitle")}</p>
       {st?.dispute && (
-        <p data-tour="settlement-blocked" className="mt-3 flex items-start gap-2 rounded-xl bg-bad-soft px-3 py-2 text-sm text-bad">
+        <p data-tour="settlement-blocked" role="status" className="mt-3 flex items-start gap-2 rounded-xl bg-bad-soft px-3 py-2 text-sm text-bad">
           <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span><strong>{t("settle.disputed")}:</strong> “{st.dispute.text}”</span>
+          <span><strong className="block">{t("jury.blocked")}</strong>{st.dispute.text && <>“{st.dispute.text}”</>}</span>
         </p>
       )}
       <div role="radiogroup" aria-label={t("settle.title")} className="mt-4 space-y-2">

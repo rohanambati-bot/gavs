@@ -130,6 +130,7 @@ const en = {
   "wa.read": "WhatsApp read",
   "wa.queued": "WhatsApp queued",
   "wa.failed": "WhatsApp failed",
+  "wa.confirm_retry": "The confirmation did not finish. Please try again.",
   "wa.window_closed": "WhatsApp window closed: share the link",
 
   "job.new.err_karigar": "Choose who is taking the gold.",
@@ -559,6 +560,7 @@ const hi: Lines = {
   "wa.read": "WhatsApp पढ़ा गया",
   "wa.queued": "WhatsApp कतार में",
   "wa.failed": "WhatsApp नहीं गया",
+  "wa.confirm_retry": "पुष्टि पूरी नहीं हुई। फिर कोशिश करें।",
   "wa.window_closed": "WhatsApp की खिड़की बंद: लिंक भेजें",
 
   "job.new.err_karigar": "चुनें कि सोना कौन ले रहा है।",
@@ -986,6 +988,7 @@ const kn: Lines = {
   "wa.read": "WhatsApp ಓದಲಾಗಿದೆ",
   "wa.queued": "WhatsApp ಸರದಿಯಲ್ಲಿದೆ",
   "wa.failed": "WhatsApp ವಿಫಲವಾಗಿದೆ",
+  "wa.confirm_retry": "ದೃಢೀಕರಣ ಪೂರ್ಣವಾಗಲಿಲ್ಲ. ಮತ್ತೊಮ್ಮೆ ಪ್ರಯತ್ನಿಸಿ.",
   "wa.window_closed": "WhatsApp ಅವಧಿ ಮುಗಿದಿದೆ: ಲಿಂಕ್ ಹಂಚಿ",
 
   "job.new.err_karigar": "ಚಿನ್ನ ಯಾರು ತೆಗೆದುಕೊಳ್ಳುತ್ತಿದ್ದಾರೆ ಎಂದು ಆರಿಸಿ.",
@@ -1413,6 +1416,7 @@ const te: Lines = {
   "wa.read": "WhatsApp చదివారు",
   "wa.queued": "WhatsApp వరుసలో ఉంది",
   "wa.failed": "WhatsApp విఫలమైంది",
+  "wa.confirm_retry": "నిర్ధారణ పూర్తికాలేదు. మళ్లీ ప్రయత్నించండి.",
   "wa.window_closed": "WhatsApp సమయం ముగిసింది: లింక్ పంపండి",
 
   "job.new.err_karigar": "బంగారం ఎవరు తీసుకుంటున్నారో ఎంచుకోండి.",
