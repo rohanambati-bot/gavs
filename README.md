@@ -168,9 +168,11 @@ Open <http://localhost:3000/welcome> when ready. The launcher checks the API on 
 
 ## Verification
 
-Verified locally on 15 December 2026. **674 backend tests passed on SQLite**. A separate **56-test PostgreSQL run** passed, including the three tests skipped on SQLite. **54 frontend unit tests** and **59 browser tests** passed.
+Verified locally on 15 December 2026. **674 backend tests passed on SQLite**. A separate **56-test PostgreSQL run** passed, including the three tests skipped on SQLite. **57 frontend unit tests** and **59 browser tests** passed.
 
 [Hosted validation details](docs/HOSTED_JURY.md)
+
+Protected Vercel previews that use the hosted demo backend set `HGH_PREVIEW_BACKEND_WEB_ORIGIN` to the backend’s trusted production web origin. The preview checks its own Vercel host before forwarding writes. This setting is scoped to Preview.
 
 Run each command from the repository root. The browser suite needs Google Chrome and free ports 3100 and 8100.
 
