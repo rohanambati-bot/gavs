@@ -37,6 +37,7 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
   const [restartBusy, setRestartBusy] = useState(false);
   const [checkingRestart, setCheckingRestart] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [slowHandoff, setSlowHandoff] = useState<number>();
   const heading = useRef<HTMLHeadingElement>(null);
   const lastRoute = useRef("");
   const isDemo = me?.demo === true && me.shop_id === tour.practice.shop_id;
@@ -45,15 +46,19 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
   const { data: job, error: jobError, mutate: refreshJob } = useSWR<JobDetail>(
     active && tour.job ? `/api/jobs/${tour.job}` : null,
     path => api<JobDetail>(path, { signal: AbortSignal.timeout(6000) }),
-    { refreshInterval: isWorkerScreen ? 1700 : 3500, errorRetryInterval: 2000 });
+    { refreshInterval: isWorkerScreen || tour.stage === 4 ? 1700 : 3500, errorRetryInterval: 2000 });
   const step = describeStep(tour, job, pathname);
   const pathMatches = pathname === step.path.split("?")[0];
-  const missingJob = tour.stage > 1 && !job && !isWorkerScreen;
+  const missingJob = tour.stage > 1 && !job;
+  const openingWorker = tour.stage === 4 && step.anchor === "worker-settlement";
   const selector = step.anchor === "keypad"
     ? `${selectors.keypad}, ${keypadTab}:not([aria-selected="true"])`
     : selectors[step.anchor] ?? `[data-tour="${step.anchor}"]`;
   const pendingSelector = tour.stage === 2 && job ? `[data-tour-reply="${CSS.escape(`c:${job.id}:${job.state.version_seq}`)}"], ${selector}` : selector;
   const area = useSpotlight(active && pathMatches && !missingJob && tour.stage < MAX_STAGE ? pendingSelector : null, pathname);
+  const waitingForWorker = tour.stage === 4 && !step.ready && (!openingWorker || !pathMatches || !area);
+  const handoffStartedAt = waitingForWorker ? tour.settlementStartedAt : undefined;
+  const showHandoffRecovery = handoffStartedAt !== undefined && slowHandoff === handoffStartedAt;
 
   function move(next: number, record: boolean) {
     updatePracticeTour(current => current.stage !== tour.stage || current.mode !== "active" ? current : {
@@ -77,9 +82,17 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
     // A document navigation retains the tab's verified tour progress.
     const retry = window.setTimeout(() => {
       if (window.location.pathname !== step.path.split("?")[0]) window.location.assign(step.path);
-    }, 5_000);
+    }, openingWorker ? 3_000 : 5_000);
     return () => window.clearTimeout(retry);
-  }, [active, missingJob, pathMatches, step.path]);
+  }, [active, missingJob, openingWorker, pathMatches, step.path]);
+
+  useEffect(() => {
+    if (!active || handoffStartedAt === undefined) return;
+    const timer = window.setTimeout(
+      () => setSlowHandoff(handoffStartedAt), Math.max(0, 10_000 - (Date.now() - handoffStartedAt)),
+    );
+    return () => window.clearTimeout(timer);
+  }, [active, handoffStartedAt]);
 
   useEffect(() => {
     if (!active || !step.auto || !step.ready) return;
@@ -189,7 +202,13 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
         <button type="button" className="tour-primary" disabled={!step.ready || !pathMatches || (tour.stage === 0 && !area)}
           onClick={() => move(tour.stage + 1, true)}>{words.next} <ArrowRight size={14} aria-hidden /></button>
         <button type="button" onClick={() => move(tour.stage + 1, false)}>{words.skip}</button>
-        {(jobError || !area || !pathMatches) && (
+        {showHandoffRecovery && (
+          <button type="button" onClick={() => {
+            if (openingWorker) window.location.assign(step.path);
+            else void refreshJob();
+          }}>{words.slowHandoff}</button>
+        )}
+        {!showHandoffRecovery && (jobError || !area || !pathMatches) && (
           <button type="button" onClick={returnToStep}>{jobError ? t("common.retry") : pathMatches ? words.locate : words.resumeHere}</button>
         )}
       </div>

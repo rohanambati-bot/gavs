@@ -12,10 +12,11 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
 import { Card, DemoRibbon, Money, ReceiptCode, Skeleton, Weight } from "@/components/ui/primitives";
 import { Sheet } from "@/components/ui/sheet";
-import { api, errorText, fetcher } from "@/lib/api";
+import { api, errorText } from "@/lib/api";
 import { fmtDate, fmtDateTime, formatMg, formatPaise } from "@/lib/format";
 import { usePreferLang, useT } from "@/lib/i18n";
 import { useLive } from "@/lib/live";
+import { usePracticeTour } from "@/lib/practice-tour";
 import { browserRecognitionAvailable, recordingAvailable, startRecognition, startRecording } from "@/lib/speech";
 import type { ParchiView } from "@/lib/types";
 
@@ -66,7 +67,13 @@ export function ParchiScreen() {
   const { token } = useParams<{ token: string }>();
   const { lang, t } = useT();
   const w = W[lang];
-  const { data, error, mutate } = useSWR<ParchiView>(`/api/p/${token}`, fetcher);
+  const tour = usePracticeTour();
+  const guided = tour?.mode === "active" && tour.stage === 4;
+  const { data, error, mutate } = useSWR<ParchiView>(
+    `/api/p/${token}`,
+    path => api<ParchiView>(path, { signal: guided ? AbortSignal.timeout(6000) : undefined }),
+    { refreshInterval: current => guided && !current?.settlement?.owner_approved ? 2500 : 0 },
+  );
   usePreferLang(data?.karigar.language);
   useLive(`/api/stream/p/${token}`, () => mutate());
   const [busy, setBusy] = useState<string | null>(null);
@@ -74,7 +81,7 @@ export function ParchiScreen() {
   const [dispute, setDispute] = useState<{ kind: "parchi" | "settlement"; seq: number } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
-  if (error) {
+  if (error && !data) {
     return (
       <div className="min-h-dvh"><PublicHeader title={w.title} />
         <p className="mx-auto max-w-md p-8 text-center text-muted">{errorText(error)}</p></div>

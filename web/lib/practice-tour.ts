@@ -18,6 +18,7 @@ export type PracticeTour = {
   job?: string;
   firstCall?: string;
   returningCall?: string;
+  settlementStartedAt?: number;
   receipt?: string;
   finished?: boolean;
 };
