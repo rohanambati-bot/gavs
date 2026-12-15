@@ -166,7 +166,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
 
       {/* Phone tab bar */}
       <nav aria-label={t("nav.main")}
-        className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        data-tour-owner-nav className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         <Suspense fallback={<TabBar path={null} />}><LiveTabBar /></Suspense>
       </nav>
     </div>

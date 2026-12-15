@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { HelpProvider } from "@/components/help/help";
+import { TourMount } from "@/components/tour/mount";
 import { Toaster } from "@/components/ui/toast";
 import { LangProvider } from "@/lib/i18n";
 import "./fonts.css";
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-dvh">
         <LangProvider>
           <HelpProvider>{children}</HelpProvider>
+          <TourMount />
           <Toaster />
         </LangProvider>
       </body>

@@ -14,6 +14,8 @@ import { toast } from "@/components/ui/toast";
 import { api, ApiError, errorText } from "@/lib/api";
 import { FINENESS, ITEMS, fmtDate, gramsToMg, itemName } from "@/lib/format";
 import { useKarigars, useMe, useToday } from "@/lib/hooks";
+import { updatePracticeTour, usePracticeTour } from "@/lib/practice-tour";
+import { TOUR_COPY } from "@/components/tour/copy";
 import { useT } from "@/lib/i18n";
 import { sendOrQueue } from "@/lib/offline";
 import { say } from "@/lib/speech";
@@ -39,6 +41,8 @@ export function NewJobScreen() {
   const router = useRouter();
   const { mutate } = useSWRConfig();
   const { data: me } = useMe();
+  const tour = usePracticeTour();
+  const guided = me?.demo && tour?.mode === "active" && tour.stage === 1 && tour.practice.shop_id === me.shop_id ? tour : null;
   const { data: today } = useToday();
   const { data: karigars } = useKarigars();
   const [form, setForm] = useState<Form>(EMPTY);
@@ -148,6 +152,9 @@ export function NewJobScreen() {
         return;
       }
       const job = out.result;
+      if (guided && job.karigar.id === guided.practice.karigar_id) {
+        updatePracticeTour(tour => tour.practice.shop_id === guided.practice.shop_id ? { ...tour, job: job.id } : tour);
+      }
       toast(t("job.new.sent", { no: job.job_no, name: job.karigar.name }));
       router.push(`/jobs/${job.id}?new=1`);
     } catch (e) {
@@ -211,6 +218,12 @@ export function NewJobScreen() {
           </Card>
 
           <form id="new-job" data-tour="new-job" onSubmit={issue} noValidate className="space-y-5">
+            {guided && <Button type="button" data-tour={form.weight_g ? undefined : "practice-draft"} variant="secondary" disabled={!todayIso || issuing || !active.some(k => k.id === guided.practice.karigar_id)}
+              onClick={() => {
+                setForm({ ...EMPTY, karigar_id: guided.practice.karigar_id, item: "haar", weight_g: "62.400",
+                  wastage_pct: "8", labour_rupees: "25000", due_date: addDays(todayIso, 3) });
+                setErrors({});
+              }}>{TOUR_COPY[lang].practiceDraft}</Button>}
             <div className={glow("karigar_id")}>
               <Field label={t("job.new.karigar")} htmlFor="karigar" error={errors.karigar_id}>
                 <Select id="karigar" value={form.karigar_id} onChange={(e) => set("karigar_id", e.target.value)}
@@ -315,7 +328,7 @@ export function NewJobScreen() {
                 disabled={!form.karigar_id || !mg} onClick={() => readBack()}>
                 {t("job.new.readback")}
               </Button>
-              <Button type="submit" form="new-job" size="lg" full loading={issuing} disabled={parsing} icon={<Send className="size-4" />}>
+              <Button data-tour={form.weight_g ? "issue-practice" : undefined} type="submit" form="new-job" size="lg" full loading={issuing} disabled={parsing} icon={<Send className="size-4" />}>
                 {issuing ? t("job.new.issuing") : t("job.new.issue")}
               </Button>
               <p className="text-center text-xs text-muted">

@@ -1,0 +1,231 @@
+import { expect, test } from "@playwright/test";
+
+const capture = Boolean(process.env.HGH_RECORD_TOUR);
+test.use({ video: capture ? "on" : "off" });
+
+// The full suite shares one loopback proxy and real per-IP limits. Give each
+// local scenario a documentation-range address without changing the limiter.
+function testClient(baseURL: string | undefined, address: number): Record<string, string> {
+  const host = baseURL && new URL(baseURL).hostname;
+  return host === "localhost" || host === "127.0.0.1" ? { "x-forwarded-for": `192.0.2.${address}` } : {};
+}
+
+test.beforeEach(async ({ context, baseURL }, info) => {
+  await context.setExtraHTTPHeaders(testClient(baseURL, 1 + info.line % 250));
+});
+
+for (const width of [390, 1280]) {
+  test(`actual application tour proves the whole transaction at ${width}px`, async ({ page }) => {
+    test.setTimeout(Math.max(test.info().timeout, 150_000));
+    await page.setViewportSize({ width, height: 850 });
+    const guide = page.getByTestId("product-tour");
+    const completeStage = async (n: number) => {
+      await expect(guide).toHaveAttribute("data-stage", String(n));
+      await expect(guide).toHaveAttribute("data-path-ready", "true");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    };
+    const saveFrame = async (name: string) => {
+      if (capture) await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
+    };
+
+    await page.goto("/welcome");
+    const entry = page.waitForResponse(r => r.url().endsWith("/api/demo/jury/enter") && r.ok());
+    await page.getByRole("button", { name: "Start guided experience" }).click();
+    const practice = await (await entry).json();
+    await completeStage(1);
+    await expect(page).toHaveURL("/");
+    await expect(page.locator('[data-tour="gold-book"]')).toBeVisible();
+    await saveFrame("01-gold-book");
+    await guide.getByRole("button", { name: "Next", exact: true }).click();
+    await completeStage(2);
+    await expect(guide.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+    await page.locator('[data-tour="create-parchi"]').click();
+    await page.getByRole("button", { name: "Load practice job", exact: true }).click();
+    await expect(page.locator("#weight")).toHaveValue("62.400");
+    const issued = page.waitForResponse(r => r.url().endsWith("/api/jobs") && r.request().method() === "POST", { timeout: 30_000 });
+    await page.locator('button[form="new-job"][type="submit"]').click();
+    const issueResponse = await issued;
+    expect(issueResponse.status()).toBe(201);
+    const { id } = await issueResponse.json();
+    expect(id).not.toBe(practice.job_id);
+    const job = async () => (await page.request.get(`/api/jobs/${id}`)).json();
+
+    await completeStage(3);
+    await page.reload();
+    await completeStage(3);
+    await page.getByRole("button", { name: "✅ Correct", exact: true }).last().click();
+    await completeStage(4);
+    expect((await job()).state.confirmations.at(-1).channel).toBe("whatsapp");
+
+    async function dial() {
+      await page.locator('[data-jury="calls"]').click();
+      await page.locator('[data-jury="open-keypad"]').click();
+      await page.locator('[data-jury="dial-keypad"]').click();
+    }
+    const line = (key: string) => page.locator(`[data-testid=keypad-lines] [data-key="${key}"]`).first();
+    const press = async (keys: string) => { for (const key of keys) await page.locator(`button[data-dtmf="${key}"]`).click(); };
+    await dial();
+    await expect(line("lang_option")).toBeVisible();
+    await press("3");
+    await expect(line("confirm_identity")).toBeVisible();
+    await press("1");
+    await expect(line("enter_pin")).toBeVisible();
+    await press("2468#");
+    await expect(line("menu")).toBeVisible();
+    await press("1");
+    await expect(line("job_line")).toContainText("62.4");
+    await expect(guide.getByRole("heading", { name: "Same language, fresh PIN" })).toBeVisible();
+    await saveFrame("04-keypad");
+    await page.getByTestId("keypad-hangup").click();
+    await dial();
+    await expect(line("lang_hint")).toContainText("భాష");
+    await expect(line("lang_option")).toHaveCount(0);
+    await expect(line("menu")).toHaveCount(0);
+    await expect(guide.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+    await press("1");
+    await expect(line("enter_pin")).toBeVisible();
+    await press("2468#");
+    await completeStage(5);
+    expect((await job()).karigar.language).toBe("te");
+    await page.locator('[data-tour="begin-return"]').click();
+    await page.getByRole("button", { name: "Load practice weights", exact: true }).click();
+    await page.locator('[data-tour="return-form"] button[type="submit"]').click();
+    await expect(page.locator('[data-tour="settlement-owner"]')).toBeVisible();
+    expect((await job()).state.loss.excess_mg).toBe(1620);
+
+    const settlement = page.locator('[data-tour="settlement-owner"]');
+    await settlement.getByRole("button", { name: "Approve and send to karigar", exact: true }).click();
+    await expect(page).toHaveURL(/\/p\//);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.getByRole("button", { name: "Disagree", exact: true }).click();
+    await page.getByRole("textbox", { name: "What is wrong?" }).fill("Please check the dust before reducing my pay.");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(guide.getByRole("heading", { name: "One rejection. Settlement blocked." })).toBeVisible();
+    await completeStage(5);
+    const { today } = await (await page.request.get("/api/today")).json();
+    const denied = await page.request.post(`/api/jobs/${id}/payments`, {
+      headers: { Origin: new URL(page.url()).origin },
+      data: { amount_rupees: "1", date: today, method: "cash" },
+    });
+    expect(denied.ok()).toBe(false);
+    expect((await denied.json()).error.code).toBe("not_settled");
+    await saveFrame("05-settlement-blocked");
+    await guide.getByRole("button", { name: "Next", exact: true }).click();
+    await completeStage(6);
+    await expect(guide.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+    await page.getByRole("button", { name: "Check", exact: true }).click();
+    await expect(page.getByText("Matches, and the entry is intact")).toBeVisible();
+    await guide.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(page.getByTestId("tour-finish")).toHaveAttribute("data-full", "true");
+    await saveFrame("06-complete");
+    await page.getByRole("button", { name: "Restart", exact: true }).click();
+    await completeStage(1);
+    expect((await (await page.request.get("/api/auth/me")).json()).shop_id).not.toBe(practice.shop_id);
+    expect((await page.request.get(`/api/jobs/${id}`)).ok()).toBe(false);
+  });
+}
+
+test("pausing and skipping preserve honest partial progress across reload", async ({ page }) => {
+  await page.goto("/welcome");
+  await page.getByRole("button", { name: "Start guided experience" }).click();
+  const guide = page.getByTestId("product-tour");
+  await expect(guide).toHaveAttribute("data-stage", "1");
+  await guide.getByRole("button", { name: "Pause" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Resume guide" }).click();
+  for (let n = 1; n <= 6; n++) {
+    await expect(guide).toHaveAttribute("data-stage", String(n));
+    await guide.getByRole("button", { name: "Skip", exact: true }).click();
+  }
+  await expect(page.getByTestId("tour-finish")).toHaveAttribute("data-full", "false");
+});
+
+test("interrupted creation can be retried and the target can recover without another workspace", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let creations = 0;
+  await page.route("**/api/demo/jury/enter", async (route) => {
+    creations += 1;
+    if (creations === 1) await route.abort("internetdisconnected");
+    else await route.continue();
+  });
+  await page.goto("/welcome");
+  const entry = page.getByRole("button", { name: "Start guided experience" });
+  await entry.click();
+  await expect(page.getByRole("alert").filter({hasText: "Can't reach the server"})).toBeVisible();
+  await entry.click();
+  const guide = page.getByTestId("product-tour");
+  await expect(guide).toHaveAttribute("data-stage", "1");
+  const book = page.locator('[data-tour="gold-book"]');
+  await book.evaluate(node => node.setAttribute("data-tour", "temporarily-unavailable"));
+  await expect(guide.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+  await expect(guide.getByRole("button", { name: "Find the highlighted control" })).toBeVisible();
+  await page.locator('[data-tour="temporarily-unavailable"]').evaluate(node => node.setAttribute("data-tour", "gold-book"));
+  await expect(guide.getByRole("button", { name: "Next", exact: true })).toBeEnabled();
+  expect(creations).toBe(2);
+});
+
+test("two simultaneous dashboard starts keep the two jury shops separate", async ({ browser, baseURL }) => {
+  const options = { baseURL, extraHTTPHeaders: testClient(baseURL, 253) };
+  const contexts = await Promise.all([browser.newContext(options), browser.newContext(options)]);
+  try {
+    const sessions = await Promise.all(contexts.map(async context => {
+      const page = await context.newPage();
+      await page.goto("/welcome");
+      const entry = page.waitForResponse(r => r.url().endsWith("/api/demo/jury/enter"), { timeout: 30_000 });
+      await page.getByRole("button", { name: "Start guided experience" }).click();
+      const response = await entry;
+      expect(response.status()).toBe(201);
+      const body = await response.json();
+      await expect(page.getByTestId("product-tour")).toHaveAttribute("data-stage", "1");
+      return body;
+    }));
+    expect(sessions[0].shop_id).not.toBe(sessions[1].shop_id);
+    expect((await contexts[0].request.get(`/api/jobs/${sessions[1].job_id}`)).ok()).toBe(false);
+  } finally {
+    await Promise.all(contexts.map(context => context.close()));
+  }
+});
+
+test("a slow readiness probe shows progress and retries without creating duplicate shops", async ({ page }) => {
+  let releaseWelcome!: () => void;
+  const welcomeDelay = new Promise<void>(resolve => { releaseWelcome = resolve; });
+  let releaseTour!: () => void;
+  const tourDelay = new Promise<void>(resolve => { releaseTour = resolve; });
+  let pendingTourRefresh = false;
+  let readinessRequests = 0;
+  let creates = 0;
+  page.on("request", request => {
+    if (request.url().endsWith("/api/demo/jury/enter") && request.method() === "POST") creates++;
+  });
+  await page.route("**/api/ready", async (route) => {
+    readinessRequests++;
+    if (pendingTourRefresh) {
+      await tourDelay;
+      await route.continue();
+    } else if (readinessRequests === 1) {
+      await welcomeDelay;
+      await route.fulfill({ status: 503, json: { ok: false } });
+    } else {
+      await route.continue();
+    }
+  });
+  await page.goto("/welcome");
+  const start = page.getByRole("button", { name: "Start guided experience" });
+  await start.click();
+  const waking = page.getByTestId("server-waking");
+  await expect(waking).toContainText("Waking up the server, about a minute…");
+  await expect(waking.getByRole("progressbar")).toBeVisible();
+  await expect(page.locator("video")).toBeVisible();
+  expect(creates).toBe(0);
+  releaseWelcome();
+  await expect(page.getByTestId("product-tour")).toHaveAttribute("data-stage", "1");
+  expect(creates).toBe(1);
+  expect(readinessRequests).toBeGreaterThanOrEqual(2);
+  pendingTourRefresh = true;
+  await page.reload();
+  await expect(waking).toBeVisible();
+  await expect(page.getByTestId("product-tour")).toHaveCount(0);
+  releaseTour();
+  await expect(page.getByTestId("product-tour")).toHaveAttribute("data-stage", "1");
+  expect(creates).toBe(1);
+});

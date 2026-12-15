@@ -2,6 +2,7 @@
 
 import { ArrowRight, Mic, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { usePracticeTour } from "@/lib/practice-tour";
 import { AgentDeskCard } from "@/components/owner/agent-desk";
 import { AskCard } from "@/components/owner/ask-card";
 import { DateChangeCard } from "@/components/owner/date-change";
@@ -23,6 +24,7 @@ function greeting(hour: number) {
 export function TodayScreen() {
   const { t, lang } = useT();
   const { data: me } = useMe();
+  const tour = usePracticeTour();
   const { data, error, mutate } = useToday();
 
   if (error) {
@@ -48,7 +50,7 @@ export function TodayScreen() {
             {t(greeting(hour))}{me?.owner_name ? `, ${me.owner_name.split(" ")[0]}` : ""}
           </h1>
         </div>
-        <Link href="/jobs/new"
+        <Link data-tour="create-parchi" href="/jobs/new"
           className="group flex w-full items-center gap-4 rounded-2xl bg-bahi p-4 pr-5 text-white shadow-lift transition hover:bg-bahi-deep sm:w-80">
           <span className="flex size-12 items-center justify-center rounded-xl bg-white/12 ring-1 ring-white/20">
             <Mic className="size-6" aria-hidden />
@@ -61,9 +63,9 @@ export function TodayScreen() {
         </Link>
       </div>
 
-      {me?.demo && <JuryEntry compact />}
+      {me?.demo && !(tour?.mode === "active" && tour.practice.shop_id === me.shop_id) && <JuryEntry compact />}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div data-tour="gold-book" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label={t("today.with_karigars")} value={<Weight mg={data.totals.with_karigars_mg} size="lg" />}
           sub={data.totals.with_karigars_value_paise ? <Money paise={data.totals.with_karigars_value_paise} /> : null} accent />
         <Stat label={t("today.issued_month")} value={<Weight mg={data.totals.issued_this_month_mg} size="lg" />} />

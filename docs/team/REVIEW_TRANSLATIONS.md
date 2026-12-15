@@ -58,3 +58,10 @@ communications. These are machine translations awaiting native comprehension rev
 Review the public introduction and evidence copy in `web/lib/submission-copy.ts`
 and the ten jury stages in `web/lib/i18n-jury.ts`. Check the language-selection
 and returning-call prompts with Telugu speakers.
+
+
+## Six-step guided tour and server readiness
+
+The dashboard tour and waking banner include English, Hindi, Kannada and Telugu. No translation keys are missing. English is the fallback for tour copy if a locale entry is unavailable.
+
+Native review is still open for the tour headlines, receipt and settlement instructions, the Telugu redial instruction, the readiness banner and its retry state. The translations are in [tour copy](../../web/components/tour/copy.ts) and [readiness banner](../../web/components/public/server-waking.tsx). Check that the wording matches the actual controls on a narrow phone.

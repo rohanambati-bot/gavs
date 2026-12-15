@@ -23,12 +23,12 @@ test("public introduction stays readable without login or a blocking welcome dia
   await expect(page.getByRole("heading", { name: "Private links carry access" })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Start guided experience" }).click();
-  await expect(page).toHaveURL(/\/jury\?guided=1$/);
-  const story = page.getByTestId("jury-story");
-  await expect(story.getByRole("heading", { name: "1. A conversation the karigar can use" })).toBeVisible();
-  await expect(story.frameLocator("iframe").getByRole("button", { name: "✅ Correct", exact: true })).toBeVisible();
+  await expect(page).toHaveURL("/");
+  const story = page.getByTestId("product-tour");
+  await expect(story.getByRole("heading", { name: "Your gold book, at a glance" })).toBeVisible();
+  await expect(page.locator('[data-tour="gold-book"]')).toBeVisible();
   await page.reload();
-  await expect(story.getByRole("heading", { name: "1. A conversation the karigar can use" })).toBeVisible();
+  await expect(story.getByRole("heading", { name: "Your gold book, at a glance" })).toBeVisible();
   expect(bootstraps).toEqual(["POST"]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

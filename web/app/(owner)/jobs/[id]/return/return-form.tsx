@@ -13,6 +13,8 @@ import { toast } from "@/components/ui/toast";
 import { errorText } from "@/lib/api";
 import { formatMg, formatPaise, gramsToMg, itemName } from "@/lib/format";
 import { useJob, useMe, useToday } from "@/lib/hooks";
+import { usePracticeTour } from "@/lib/practice-tour";
+import { TOUR_COPY } from "@/components/tour/copy";
 import { useT } from "@/lib/i18n";
 import { sendOrQueue } from "@/lib/offline";
 
@@ -24,6 +26,8 @@ export function ReturnScreen() {
   const { mutate } = useSWRConfig();
   const { t, lang } = useT();
   const { data: me } = useMe();
+  const tour = usePracticeTour();
+  const guided = me?.demo && tour?.mode === "active" && tour.stage === 4 && tour.job === id && tour.practice.shop_id === me.shop_id;
   const { data: job } = useJob(id);
   const { data: today } = useToday();
   const [w, setW] = useState<Record<Part, string>>({ piece_g: "", stones_g: "", scrap_g: "", dust_g: "" });
@@ -95,6 +99,11 @@ export function ReturnScreen() {
 
       <form data-tour="return-form" onSubmit={submit} className="mt-6 grid gap-6 lg:grid-cols-[1fr_360px]">
         <Card className="space-y-5 p-5 sm:p-6">
+          {guided && !job.state.returns.length && <Button type="button" data-tour={anything ? undefined : "practice-return"} variant="secondary"
+            onClick={() => {
+              const scale = job.issued_mg / 62_400;
+              setW({ piece_g: (52.310 * scale).toFixed(3), stones_g: "", scrap_g: (2.940 * scale).toFixed(3), dust_g: (0.538 * scale).toFixed(3) });
+            }}>{TOUR_COPY[lang].practiceReturn}</Button>}
           {row("piece_g", t("return.piece"), t("ret.piece_hint"))}
           {row("stones_g", t("return.stones"), stonesTooHeavy ? t("ret.stones_heavy") : t("ret.stones_hint"))}
           <div className="grid gap-5 sm:grid-cols-2">
@@ -114,7 +123,7 @@ export function ReturnScreen() {
         </Card>
 
         <aside className="lg:sticky lg:top-8 lg:self-start">
-          <Card className="ruled p-5">
+          <Card data-tour={anything ? "return-preview" : undefined} className="ruled p-5">
             <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.16em] text-muted"><Scale className="size-4" aria-hidden /> {t("ret.preview")}</p>
             <dl className="mt-3">
               <KeyValue label={t("loss.issued")}><Weight mg={job.issued_mg} /></KeyValue>

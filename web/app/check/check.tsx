@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/field";
 import { Card } from "@/components/ui/primitives";
 import { api, errorText } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
+import { updatePracticeTour } from "@/lib/practice-tour";
 import { useT } from "@/lib/i18n";
 
 type Result = { valid_format: boolean; code?: string; matches: { shop: string; seq: number; type: string; date: string; intact: boolean }[]; sent_but_missing?: number };
@@ -35,18 +36,23 @@ const W = {
 export function CheckScreen() {
   const { lang } = useT();
   const w = W[lang];
-  const initial = useSearchParams().get("code") ?? "";
-  const [code, setCode] = useState(initial);
+  const params = useSearchParams();
+  const initial = params.get("code") ?? "";
+  const [code, setCode] = useState(initial || params.get("prefill") || "");
   const [res, setRes] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function check(c = code) {
+  async function check(c = code, explicit = false) {
     if (!c.trim()) return;
     setBusy(true);
     setError(null);
     try {
-      setRes(await api<Result>(`/api/check/${encodeURIComponent(c.trim())}`));
+      const result = await api<Result>(`/api/check/${encodeURIComponent(c.trim())}`);
+      setRes(result);
+      if (explicit && result.code && result.matches.some(m => m.intact)) {
+        updatePracticeTour(tour => tour.mode === "active" && tour.stage === 5 ? { ...tour, receipt: result.code } : tour);
+      }
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -62,14 +68,14 @@ export function CheckScreen() {
       <main className="mx-auto max-w-xl space-y-5 px-4 pt-6">
         <h1 className="sr-only">{w.title}</h1>
         <p className="text-muted">{w.sub}</p>
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); check(); }}>
+        <form data-tour="receipt-check" className="flex gap-2" onSubmit={(e) => { e.preventDefault(); check(code, true); }}>
           <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 9))} placeholder="7F3A-91C2"
             aria-label={w.title} className="font-mono text-lg tracking-[0.15em]" autoCapitalize="characters" spellCheck={false} />
           <Button type="submit" size="lg" loading={busy} icon={<SearchCheck className="size-5" />}>{w.check}</Button>
         </form>
         {error && <p role="alert" className="rounded-xl bg-bad-soft px-3 py-2 text-sm text-bad">{error}</p>}
         {res && (
-          <div aria-live="polite" className="space-y-3 animate-rise">
+          <div data-tour="receipt-result" aria-live="polite" className="space-y-3 animate-rise">
             {!res.valid_format ? <Card className="p-4 text-ink-soft">{w.bad}</Card> : (
               <>
                 {res.matches.map((m) => (
