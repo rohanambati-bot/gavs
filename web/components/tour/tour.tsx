@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import useSWR, { useSWRConfig } from "swr";
-import { api, errorText, fetcher } from "@/lib/api";
+import { api, errorText } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { startPracticeTour, updatePracticeTour, type Practice, type PracticeTour } from "@/lib/practice-tour";
@@ -28,7 +28,7 @@ const selectors: Record<string, string> = {
 const keypadTab = '[data-jury="calls"]';
 
 export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
-  const { lang } = useT();
+  const { lang, t } = useT();
   const words = TOUR_COPY[lang] ?? TOUR_COPY.en;
   const router = useRouter();
   const pathname = usePathname();
@@ -43,8 +43,9 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
   const active = isDemo && tour.mode === "active" && !tour.finished;
   const isWorkerScreen = pathname.startsWith("/phone/") || pathname.startsWith("/p/");
   const { data: job, error: jobError, mutate: refreshJob } = useSWR<JobDetail>(
-    active && tour.job ? `/api/jobs/${tour.job}` : null, fetcher,
-    { refreshInterval: isWorkerScreen ? 1700 : 3500 });
+    active && tour.job ? `/api/jobs/${tour.job}` : null,
+    path => api<JobDetail>(path, { signal: AbortSignal.timeout(6000) }),
+    { refreshInterval: isWorkerScreen ? 1700 : 3500, errorRetryInterval: 2000 });
   const step = describeStep(tour, job, pathname);
   const pathMatches = pathname === step.path.split("?")[0];
   const missingJob = tour.stage > 1 && !job && !isWorkerScreen;
@@ -188,7 +189,9 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
         <button type="button" className="tour-primary" disabled={!step.ready || !pathMatches || (tour.stage === 0 && !area)}
           onClick={() => move(tour.stage + 1, true)}>{words.next} <ArrowRight size={14} aria-hidden /></button>
         <button type="button" onClick={() => move(tour.stage + 1, false)}>{words.skip}</button>
-        {(!area || !pathMatches) && <button type="button" onClick={returnToStep}>{pathMatches ? words.locate : words.resumeHere}</button>}
+        {(jobError || !area || !pathMatches) && (
+          <button type="button" onClick={returnToStep}>{jobError ? t("common.retry") : pathMatches ? words.locate : words.resumeHere}</button>
+        )}
       </div>
     </section>
   </div>, document.body);
