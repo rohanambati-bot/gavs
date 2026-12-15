@@ -2,68 +2,55 @@ name: Infrastructure health
 
 on:
   schedule:
-    - cron: '3-58/5 * * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
   pull_request:
     paths:
       - '.github/workflows/infrastructure-health.yml'
+      - 'scripts/infra_health.py'
+      - 'tests/test_infra_health.py'
 
-permissions: {}
-
-concurrency:
-  group: infrastructure-health
-  cancel-in-progress: false
+permissions:
+  contents: read
 
 jobs:
-  readiness:
+  validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 3
     steps:
-      - name: Verify backend and database readiness
-        shell: bash
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Test monitor without production traffic
+        run: python3 -m unittest discover -s tests -p test_infra_health.py
+
+  readiness:
+    if: github.repository == 'rohanambati-bot/gavs' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    concurrency:
+      group: infrastructure-health-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Read previous production conclusion
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 - <<'PY'
-          import json
-          import time
-          import urllib.request
-          import urllib.error
-
-          URL = "https://har-gram-hisab-api.onrender.com/api/ready"
-
-          class NoRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self, req, fp, code, msg, headers, newurl):
-                  return None
-
-          opener = urllib.request.build_opener(NoRedirect())
-
-          def probe():
-              request = urllib.request.Request(URL, headers={
-                  "Accept": "application/json", "Cache-Control": "no-cache"
-              })
-              with opener.open(request, timeout=40) as response:
-                  if response.status != 200:
-                      raise ValueError("unexpected HTTP status")
-                  if response.headers.get_content_type() != "application/json":
-                      raise ValueError("unexpected content type")
-                  raw = response.read(4097)
-                  if len(raw) > 4096:
-                      raise ValueError("response too large")
-                  data = json.loads(raw)
-                  if not isinstance(data, dict) or data.get("ok") is not True:
-                      raise ValueError("readiness not confirmed")
-
-          for attempt in range(1, 4):
-              start = time.monotonic()
-              try:
-                  probe()
-              except Exception as exc:
-                  detail = f"HTTP {exc.code}" if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__
-                  print(f"Attempt {attempt}: failed ({detail}) after {time.monotonic()-start:.2f}s", flush=True)
-                  if attempt == 3:
-                      print("::error::Backend/database readiness failed after three attempts.")
-                      raise SystemExit(1)
-                  time.sleep(5 * 2 ** (attempt - 1))
-              else:
-                  print(f"Backend/database ready in {time.monotonic()-start:.2f}s (attempt {attempt})")
-                  break
-          PY
+          conclusion=$(timeout 12s gh api --method GET \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/infrastructure-health.yml/runs" \
+            -f status=completed -f branch=main -F per_page=20 \
+            --jq '[.workflow_runs[] | select((.event == "schedule" or .event == "workflow_dispatch") and (.conclusion == "success" or .conclusion == "failure"))][0].conclusion // "unknown"') || conclusion=unknown
+          case "$conclusion" in success|failure) ;; *) conclusion=unknown ;; esac
+          printf 'conclusion=%s\n' "$conclusion" >> "$GITHUB_OUTPUT"
+      - name: Check the public welcome page and database-aware readiness
+        env:
+          PROBE_PREVIOUS: ${{ steps.previous.outputs.conclusion }}
+        run: python3 scripts/infra_health.py
