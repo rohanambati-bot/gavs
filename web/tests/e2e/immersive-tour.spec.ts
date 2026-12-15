@@ -16,7 +16,7 @@ test.beforeEach(async ({ context, baseURL }, info) => {
 
 for (const width of [390, 1280]) {
   test(`actual application tour proves the whole transaction at ${width}px`, async ({ page }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(Math.max(test.info().timeout, 150_000));
     await page.setViewportSize({ width, height: 850 });
     const guide = page.getByTestId("product-tour");
     const completeStage = async (n: number) => {
@@ -103,7 +103,10 @@ for (const width of [390, 1280]) {
     await expect(guide.getByRole("heading", { name: "One rejection. Settlement blocked." })).toBeVisible();
     await completeStage(5);
     const { today } = await (await page.request.get("/api/today")).json();
-    const denied = await page.request.post(`/api/jobs/${id}/payments`, { data: { amount_rupees: "1", date: today, method: "cash" } });
+    const denied = await page.request.post(`/api/jobs/${id}/payments`, {
+      headers: { Origin: new URL(page.url()).origin },
+      data: { amount_rupees: "1", date: today, method: "cash" },
+    });
     expect(denied.ok()).toBe(false);
     expect((await denied.json()).error.code).toBe("not_settled");
     await saveFrame("05-settlement-blocked");
