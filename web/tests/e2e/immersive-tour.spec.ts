@@ -14,8 +14,8 @@ test.beforeEach(async ({ context, baseURL }, info) => {
   await context.setExtraHTTPHeaders(testClient(baseURL, 1 + info.line % 250));
 });
 
-for (const width of [390, 1280]) {
-  test(`actual application tour proves the whole transaction at ${width}px`, async ({ page }) => {
+for (const { width, stall } of [{ width: 390 }, { width: 1280 }, { width: 390, stall: true }]) {
+  test(`actual application tour proves the whole transaction at ${width}px${stall ? " after a WhatsApp timeout and retry" : ""}`, async ({ page }) => {
     test.setTimeout(Math.max(test.info().timeout, 150_000));
     await page.setViewportSize({ width, height: 850 });
     const guide = page.getByTestId("product-tour");
@@ -53,9 +53,39 @@ for (const width of [390, 1280]) {
     await completeStage(3);
     await page.reload();
     await completeStage(3);
+    const confirmationKeys: string[] = [];
+    if (stall) {
+      let releaseStall!: () => void;
+      const pending = new Promise<void>(resolve => { releaseStall = resolve; });
+      await page.route("**/api/sim/whatsapp/*/send", async route => {
+        confirmationKeys.push(route.request().headers()["idempotency-key"]);
+        if (confirmationKeys.length === 1) {
+          await pending;
+          await route.abort();
+        } else if (confirmationKeys.length === 2) {
+          releaseStall();
+          await route.fulfill({ status: 503 });
+        } else {
+          await route.continue();
+        }
+      });
+    }
     await page.getByRole("button", { name: "✅ Correct", exact: true }).last().click();
+    if (stall) {
+      const retry = page.getByRole("alert").filter({ hasText: "The confirmation did not finish." });
+      await expect(retry).toBeVisible({ timeout: 15_000 });
+      expect(confirmationKeys).toHaveLength(2);
+      expect((await job()).state.confirmations).toHaveLength(0);
+      await retry.getByRole("button", { name: "Try again" }).click();
+    }
     await completeStage(4);
     expect((await job()).state.confirmations.at(-1).channel).toBe("whatsapp");
+    if (stall) {
+      expect(confirmationKeys).toHaveLength(3);
+      expect(confirmationKeys[0]).toBeTruthy();
+      expect(new Set(confirmationKeys).size).toBe(1);
+      expect((await job()).state.confirmations).toHaveLength(1);
+    }
 
     async function dial() {
       await page.locator('[data-jury="calls"]').click();

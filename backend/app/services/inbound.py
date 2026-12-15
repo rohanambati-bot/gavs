@@ -32,6 +32,7 @@ log = logging.getLogger(__name__)
 
 STATE_TTL = timedelta(hours=6)
 BUTTON_RE = re.compile(r"^(c|d|sa|sd|pc|pd|mp):(job_[0-9a-f]{12}):?(\d+)?$")
+VERSIONED_CONFIRM_RE = re.compile(r"c:(job_[0-9a-f]{12}):([0-9]{1,19})")
 
 CMD_JOBS = re.compile(r"^\s*(kaam|kam|jobs?|काम|ಕೆಲಸ|ಕೆಲಸಗಳು|పని|పనులు)\s*[?.!]*\s*$", re.I)
 CMD_DUES = re.compile(r"^\s*(baaki|baki|dues?|बाकी|बाक़ी|पैसा|ಬಾಕಿ|బాకీ)\s*[?.!]*\s*$", re.I)
@@ -220,6 +221,23 @@ def complete_confirmation(ctx: AppContext, message_id: str) -> dict[str, Any]:
         if sender is None:
             return {"result": "unknown_sender"}
         return _confirm(uow, ctx, dict(sender), pending.job_id, pending.version_seq, sender["provider_message_id"])
+
+
+def confirm_simulated_button(uow: UnitOfWork, ctx: AppContext, person: dict, msg: InboundMessage,
+                             job_id: str, version: int) -> dict[str, Any]:
+    """Commit the chat reply and job confirmation with the simulator's idempotency result."""
+    conn = uow.conn
+    owns_job = conn.execute(select(jobs.c.id).where(
+        jobs.c.id == job_id, jobs.c.shop_id == person["shop_id"], jobs.c.karigar_id == person["id"],
+    )).scalar_one_or_none()
+    if owns_job is None:
+        return {"result": "not_yours"}
+    notify.log_inbound(conn, ctx, shop_id=person["shop_id"], karigar_id=person["id"], to_role="karigar",
+                       body=msg.text or msg.kind, provider_message_id=msg.provider_message_id,
+                       button_id=msg.button_id)
+    touch_inbound(conn, ctx.clock, person["id"])
+    uow.after_commit(lambda: ctx.hub.publish(f"karigar:{person['id']}", {"kind": "message"}))
+    return _confirm(uow, ctx, person, job_id, version, msg.provider_message_id)
 
 
 def _confirm(uow: UnitOfWork, ctx: AppContext, person: dict, job_id: str, version: int | None,
