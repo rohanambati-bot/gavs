@@ -65,7 +65,8 @@ export function ReturnScreen() {
       const body = { ...w, piece_g: w.piece_g || "0", stones_g: w.stones_g || "0", scrap_g: w.scrap_g || "0",
         dust_g: w.dust_g || "0", final, photo_ids: photos, ...(huid ? { huid } : {}) };
       const jobKey = `/api/jobs/${id}`;
-      const out = await sendOrQueue<JobDetail>("return", `${jobKey}/returns`, body, `#${job!.job_no} · ${job!.karigar.name}`, me?.demo === true);
+      const out = await sendOrQueue<JobDetail>("return", `${jobKey}/returns`, body, `#${job!.job_no} · ${job!.karigar.name}`,
+        me?.demo === true, guided ? 5000 : undefined);
       if (!out.queued) await mutate(jobKey, out.result, { revalidate: false });
       void mutate((k) => typeof k === "string" && (out.queued || k !== jobKey) &&
         (k === "/api/today" || k.includes(id) || k === "/api/jobs" || k.startsWith("/api/agent/desk")));

@@ -51,6 +51,21 @@ describe("offline outbox", () => {
     expect((init.headers as Record<string, string>)["Idempotency-Key"]).toBe(queued.id);
   });
 
+  it("retries a timed-out guided return with the original Idempotency-Key", async () => {
+    const fetch = vi.fn((_path: string, _init: RequestInit) => Promise.resolve(ok({ accepted: true })));
+    fetch.mockImplementationOnce((_path, { signal }) => new Promise((_resolve, reject) => {
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }));
+    vi.stubGlobal("fetch", fetch);
+    const out = await sendOrQueue("return", "/api/jobs/j/returns", { final: true }, "return", true, 5);
+    expect(out).toEqual({ queued: false, result: { accepted: true } });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const keys = fetch.mock.calls.map(([, init]) => new Headers(init.headers).get("Idempotency-Key"));
+    expect(keys[0]).toMatch(/^off-[0-9a-f]{24}$/);
+    expect(keys[1]).toBe(keys[0]);
+    expect(outbox()).toEqual([]);
+  });
+
   it("stops on a network error and keeps the rest; drops a write the server refuses, with its reason", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
     await sendOrQueue("issue", "/api/jobs", { n: 1 }, "first", true);

@@ -120,11 +120,35 @@ for (const { width, stall, lag } of [
     await press("2468#");
     await completeStage(5);
     expect((await job()).karigar.language).toBe("te");
+    const returnKeys: string[] = [];
+    if (lag) {
+      let releaseLostResponse!: () => void;
+      const lostResponse = new Promise<void>(resolve => { releaseLostResponse = resolve; });
+      await page.route(`**/api/jobs/${id}/returns`, async route => {
+        returnKeys.push(route.request().headers()["idempotency-key"]);
+        const response = await route.fetch();
+        if (returnKeys.length === 1) {
+          expect(response.ok()).toBe(true);
+          await lostResponse;
+          await route.abort();
+        } else {
+          releaseLostResponse();
+          expect(response.headers()["idempotent-replay"]).toBe("true");
+          await route.fulfill({ response });
+        }
+      });
+    }
     await page.locator('[data-tour="begin-return"]').click();
     await page.getByRole("button", { name: "Load practice weights", exact: true }).click();
     await page.locator('[data-tour="return-form"] button[type="submit"]').click();
     await expect(page.locator('[data-tour="settlement-owner"]')).toBeVisible();
     expect((await job()).state.loss.excess_mg).toBe(1620);
+    if (lag) {
+      await expect.poll(() => returnKeys.length).toBe(2);
+      expect(returnKeys[0]).toBeTruthy();
+      expect(returnKeys[1]).toBe(returnKeys[0]);
+      expect((await job()).state.returns).toHaveLength(1);
+    }
 
     const settlement = page.locator('[data-tour="settlement-owner"]');
     const proposal = page.waitForResponse(r => r.url().endsWith(`/api/jobs/${id}/settlement`) && r.request().method() === "POST",
