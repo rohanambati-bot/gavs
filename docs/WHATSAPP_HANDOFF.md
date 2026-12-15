@@ -20,7 +20,7 @@ Meta Cloud API and OpenWA adapters are retained. The webhook verifies the provid
 | Profile | Environment variables |
 | --- | --- |
 | Simulator | `WHATSAPP_PROVIDER=simulator`. No provider credentials. |
-| Meta Cloud API | `WHATSAPP_PROVIDER=meta`, `META_WA_TOKEN`, `META_WA_PHONE_NUMBER_ID`, `META_WA_APP_SECRET`, `META_WA_VERIFY_TOKEN`. Approved reminders outside the messaging window also need `META_WA_TEMPLATE_NAME` and the applicable `META_WA_TEMPLATE_CODES` or `META_WA_TEMPLATE_LANG`. |
+| Meta Cloud API | `WHATSAPP_PROVIDER=meta`, `META_WA_TOKEN`, `META_WA_PHONE_NUMBER_ID`, `META_WA_APP_SECRET`, `META_WA_VERIFY_TOKEN`. Review the configured `META_GRAPH_VERSION` against the app’s supported API versions before the pilot. Approved reminders outside the messaging window also need `META_WA_TEMPLATE_NAME` and the applicable `META_WA_TEMPLATE_CODES` or `META_WA_TEMPLATE_LANG`. |
 | OpenWA | `WHATSAPP_PROVIDER=openwa`, `OPENWA_URL`, `OPENWA_API_KEY`, `OPENWA_SESSION_ID`, `OPENWA_WEBHOOK_SECRET`. Use an HTTPS provider endpoint for remote installation. |
 
 The public service has no Meta or OpenWA provider credentials configured. For a live pilot, obtain access to a Meta business/app and test phone number, grant the token messaging permissions, confirm the webhook subscription and use an explicitly approved test recipient. Verify the pricing and account limits before sending. An OpenWA pilot requires a separately authorized gateway and linked session. Keep `APP_ENV=jury` on the public service. Its startup validation rejects live providers.
