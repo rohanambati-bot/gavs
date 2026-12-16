@@ -239,7 +239,6 @@ def dry_run(body: DryRunIn, shop: str = Depends(owner_shop), ctx: AppContext = D
         if not call_id:
             raise ApiError(409, "workspace_unavailable", "The practice workspace has no worker")
         try:
-            agent_calls.open_verified(carrier, call_id)
             before = len(agent_calls._load(carrier, call_id)["state"].get("actions", []))
             reply = agent_calls.say(carrier, call_id, text)
             row = agent_calls._load(carrier, call_id)

@@ -77,9 +77,9 @@ ASKS = re.compile(r"speak|talk|bol|baat|matlad|maatlad|matad|maatad|mataad|matna
 def language_request(text: str, current: str) -> str | None:
     """The language he asks for ("English please", "Hindi mein bolo", "Telugu lo matladu"): the last one named."""
     named = [m.lastgroup for m in LANG_NAME.finditer(text or "")]
-    if not named or not ASKS.search(text) or named[-1] == current:
+    if not named or not ASKS.search(text):
         return None
-    return named[-1]
+    return named[-1]  # the current language too: he hears it confirmed, never "press 9"
 
 
 def switch_reply(st: dict, lang: str) -> Reply:
