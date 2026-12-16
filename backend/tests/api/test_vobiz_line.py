@@ -434,6 +434,9 @@ def test_card_names_the_practice_job_and_the_call_brain(client, app_ctx, carrier
     job = client.get(f"/api/jobs/{card['job_id']}").json()
     assert job["state"]["closed_seq"] is None  # an open job of the practice karigar: the one the call reads first
     assert card["brain"] in ("lyzr", "gemini", "script")
+    left = card["calls_left"]
+    assert submission(client).status_code == 200
+    assert client.get(CARD).json()["calls_left"] == left - 1  # the widget counts down today's live calls
 
 
 def test_balance_counts_promo_credit_that_vobiz_spends_first():

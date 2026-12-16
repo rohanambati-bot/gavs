@@ -16,8 +16,9 @@ export type PracticeTour = {
   completed: number[];
   mode: "active" | "paused" | "exited";
   job?: string;
-  firstCall?: string;
-  returningCall?: string;
+  /** Stage 3, the real call: why the live line could not be used, and when the call was requested. */
+  callIssue?: string;
+  dialedAt?: number;
   settlementStartedAt?: number;
   receipt?: string;
   finished?: boolean;
@@ -71,15 +72,4 @@ export function localPracticePath(url: string, root: string) {
     const token = pathname.slice(root.length);
     return pathname.startsWith(root) && /^[\w-]+$/.test(token) ? pathname : null;
   } catch { return null; }
-}
-
-export function observeKeypad(token: string, connection: string, key: string, telugu: boolean, recalled: boolean) {
-  updatePracticeTour(tour => {
-    if (tour.mode !== "active" || localPracticePath(tour.practice.phone_url, "/phone/") !== `/phone/${token}`) return tour;
-    if (tour.stage === 3 && key === "job_line" && telugu && !recalled) return { ...tour, firstCall: connection };
-    if (tour.stage === 3 && key === "menu" && recalled && telugu && tour.firstCall && tour.firstCall !== connection) {
-      return { ...tour, returningCall: connection };
-    }
-    return tour;
-  });
 }

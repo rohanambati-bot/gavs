@@ -1,6 +1,5 @@
 "use client";
 
-import { observeKeypad, practiceTour } from "@/lib/practice-tour";
 import { PhoneOff } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR from "swr";
@@ -105,8 +104,6 @@ export function KeypadCall({ token, caller, onEnded, call, onAi, uiLanguage }: {
     const path = call
       ? `/api/telephony/browser/call/${encodeURIComponent(call.id)}?token=${encodeURIComponent(call.token)}`
       : `/api/telephony/browser/helpline?token=${encodeURIComponent(token)}${asId ? `&as=${encodeURIComponent(asId)}` : ""}`;
-    const connection = !call && practiceTour() ? crypto.getRandomValues(new Uint32Array(4)).join("-") : null;
-    let recalled = false;
     const sock = new WebSocket(keypadSocketUrl(path));
     ws.current = sock;
     setState("calling");
@@ -117,8 +114,6 @@ export function KeypadCall({ token, caller, onEnded, call, onAi, uiLanguage }: {
         setLines((x) => [...x, { key: f.key, text: f.text }]);
         if (f.text) {
           const spoken = captionLang(f.text);
-          if (f.key === "lang_hint") recalled = spoken === "te";
-          if (connection && ["job_line", "menu"].includes(f.key)) observeKeypad(token, connection, f.key, spoken === "te", recalled);
           if (!["lang_option", "lang_greet", "lang_hint"].includes(f.key)) setHeardLanguage(spoken);
           if (!f.audio) void speakInBrowser(f.text, spoken);
         }

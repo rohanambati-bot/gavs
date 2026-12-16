@@ -72,9 +72,18 @@ def budget_reason(ctx) -> str | None:
     return "low_balance" if balance < Decimal(str(ctx.settings.vobiz_min_balance_rupees)) else None
 
 
-def cap_reason(ctx, box, key: str | None) -> str | None:
+def _today(ctx, box) -> list[dict]:
     day = datetime.fromtimestamp(now(), ctx.clock.tz).date().isoformat()
-    today = [row for row in box.get("calls", {}).values() if row.get("day") == day]
+    return [row for row in box.get("calls", {}).values() if row.get("day") == day]
+
+
+def calls_left(ctx, box) -> int:
+    """Live demo calls still allowed today across all visitors (the widget shows it)."""
+    return max(0, min(ctx.settings.vobiz_calls_per_day, 15) - len(_today(ctx, box)))
+
+
+def cap_reason(ctx, box, key: str | None) -> str | None:
+    today = _today(ctx, box)
     if len(today) >= min(ctx.settings.vobiz_calls_per_day, 15):
         return "daily_cap"
     if key and sum(row.get("number") == key for row in today) >= min(ctx.settings.vobiz_calls_per_number_per_day, 1):

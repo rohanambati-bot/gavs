@@ -5,14 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import useSWR, { useSWRConfig } from "swr";
-import { api, errorText } from "@/lib/api";
+import { api, errorText, fetcher } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { startPracticeTour, updatePracticeTour, type Practice, type PracticeTour } from "@/lib/practice-tour";
 import type { JobDetail } from "@/lib/types";
 import { TOUR_COPY } from "./copy";
 import { placeTooltip, useSpotlight } from "./spotlight";
-import { describeStep, TOUR_STEPS } from "./steps";
+import { describeStep, RETRY_ISSUES, TOUR_STEPS, type TourLine } from "./steps";
 import { ensureReady } from "@/lib/server-readiness";
 import { ServerWaking } from "@/components/public/server-waking";
 
@@ -24,7 +24,13 @@ const selectors: Record<string, string> = {
   "worker-settlement": '[data-jury="worker-settlement"]',
   "phone-chat": '[data-jury="chat"]',
   "owner-record": '[data-jury="owner-record"]',
+  "phone-line": '[data-tour="phone-line"]',
+  // The newest change from the call glows on the job page; before any change, the call bar itself.
+  "call-live": '[data-tour="call-approve"], [data-glow="true"], [data-tour="call-bar"]',
+  "call-approve": '[data-tour="call-approve"]',
 };
+type CallFeed = { status: string; live_feed?: { kind: string; tool?: string }[] };
+const RING_LIMIT_MS = 45_000;
 const keypadTab = '[data-jury="calls"]';
 
 export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
@@ -47,9 +53,18 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
     active && tour.job ? `/api/jobs/${tour.job}` : null,
     path => api<JobDetail>(path, { signal: AbortSignal.timeout(6000) }),
     { refreshInterval: isWorkerScreen || tour.stage === 4 ? 1700 : 3500, errorRetryInterval: 2000 });
-  const step = describeStep(tour, job, pathname);
+  const calling = active && tour.stage === 3;
+  const { data: line, mutate: refreshLine } = useSWR<TourLine>(calling ? "/api/demo/phone-line" : null, fetcher, {
+    refreshInterval: latest => tour.dialedAt && latest?.status !== "ended" && latest?.status !== "failed" ? 2000 : 0,
+  });
+  const callId = calling && tour.dialedAt ? line?.call_id ?? null : null;
+  const { data: callFeed } = useSWR<CallFeed>(callId ? `/api/calls/${callId}` : null, fetcher,
+    { refreshInterval: value => value?.status === "in_progress" || !value ? 2000 : 0 });
+  const { data: callJob, mutate: refreshCallJob } = useSWR<JobDetail>(
+    callId && line?.job_id ? `/api/jobs/${line.job_id}` : null, fetcher, { refreshInterval: 2000 });
+  const step = describeStep(tour, job, pathname, line, callJob);
   const pathMatches = pathname === step.path.split("?")[0];
-  const missingJob = tour.stage > 1 && !job;
+  const missingJob = tour.stage > 1 && tour.stage !== 3 && !job; // the call step works on the call's own job
   const openingWorker = tour.stage === 4 && step.anchor === "worker-settlement";
   const selector = step.anchor === "keypad"
     ? `${selectors.keypad}, ${keypadTab}:not([aria-selected="true"])`
@@ -112,6 +127,16 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
     );
     return () => window.clearTimeout(timer);
   }, [active, handoffStartedAt]);
+
+  useEffect(() => {
+    // No answer within 45 s of "Call me": explain, and offer to try again or skip.
+    if (!calling || !tour.dialedAt || tour.callIssue || line?.status === "connected" || line?.status === "ended") return;
+    const timer = window.setTimeout(() => updatePracticeTour(current => current.stage === 3 && !current.callIssue
+      ? { ...current, callIssue: "not_answered" } : current), Math.max(0, tour.dialedAt + RING_LIMIT_MS - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [calling, tour.dialedAt, tour.callIssue, line?.status]);
+
+  useEffect(() => { if (callFeed) void refreshCallJob(); }, [callFeed?.live_feed?.length, callFeed?.status, callFeed, refreshCallJob]);
 
   useEffect(() => {
     if (!active || !step.auto || !step.ready) return;
@@ -195,9 +220,20 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
     </div>, document.body);
   }
 
-  const [title, benefit, instructions] = tour.stage === 3 && tour.firstCall ? words.recall : words.steps[tour.stage] ?? TOUR_COPY.en.steps[tour.stage];
+  const [title, benefit, instructions] = words.steps[tour.stage] ?? TOUR_COPY.en.steps[tour.stage];
   const blocked = tour.stage === 4 && step.ready;
-  const prompt = blocked ? words.blockedBody : !pathMatches || missingJob ? words.loading : instructions;
+  const phase = "phase" in step ? step.phase : undefined;
+  const issue = "issue" in step && typeof step.issue === "string" ? step.issue : undefined;
+  const lastAction = callFeed?.live_feed?.findLast(e => e.kind === "action")?.tool;
+  const callPrompt = phase === "fallback" ? words.call.issues[issue ?? ""] ?? words.call.issues.line_off
+    : phase === "ringing" ? words.call.ringing
+    : phase === "live" ? lastAction === "propose_due_date" ? words.call.time : lastAction === "log_note" ? words.call.onTrack
+      : lastAction === "report_problem" ? words.call.objection : words.call.listen
+    : phase === "approve" ? words.call.approve : phase === "approved" ? words.call.approved
+    : phase === "nothing" ? words.call.nothing : undefined;
+  const showPin = (phase === "ringing" || phase === "live") && line?.pin && !callFeed?.live_feed?.length;
+  const prompt = blocked ? words.blockedBody : !pathMatches || missingJob ? words.loading : callPrompt ?? instructions;
+  const retry = phase === "fallback" && issue && RETRY_ISSUES.has(issue);
   return createPortal(<div className="tour-layer" data-testid="product-tour" data-stage={tour.stage + 1} data-path-ready={pathMatches}>
     {area && <div className="tour-spotlight" aria-hidden style={{ left: area.x, top: area.y, width: area.width, height: area.height }} />}
     <section className="tour-popover" key={tour.stage} style={placeTooltip(area)} aria-labelledby="tour-title">
@@ -212,15 +248,21 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
       </div>
       <h2 ref={heading} id="tour-title" tabIndex={-1} className={blocked ? "text-bad" : ""}>{blocked ? words.blocked : title}</h2>
       <p className="tour-benefit">{benefit}</p>
-      {(tour.stage === 2 || tour.stage === 3) && <p className="tour-simulated">{words.simulated}</p>}
-      <p className="tour-instruction" aria-live="polite">{area && <ArrowDown size={14} aria-hidden />}{prompt}</p>
+      {tour.stage === 2 && <p className="tour-simulated">{words.simulated}</p>}
+      <p className="tour-instruction" aria-live="polite" data-call-phase={phase}>{area && phase !== "fallback" && <ArrowDown size={14} aria-hidden />}{prompt}</p>
+      {showPin && <p className="tour-instruction" data-testid="tour-call-pin">{words.call.pin}
+        <strong className="block font-mono text-3xl tracking-[0.3em]">{line.pin}</strong></p>}
       {checkingRestart && <ServerWaking />}
       {(jobError || failure) && <p role="status" className="text-xs text-bad">{failure ?? errorText(jobError)}</p>}
       <div className="tour-actions">
         <button type="button" disabled={tour.stage === 0} onClick={() => move(tour.stage - 1, false)}><ChevronLeft size={14} aria-hidden /> {words.back}</button>
         <button type="button" className="tour-primary" disabled={!step.ready || !pathMatches || (tour.stage === 0 && !area)}
           onClick={() => move(tour.stage + 1, true)}>{words.next} <ArrowRight size={14} aria-hidden /></button>
-        <button type="button" onClick={() => move(tour.stage + 1, false)}>{words.skip}</button>
+        {retry && <button type="button" onClick={() => {
+          updatePracticeTour(current => ({ ...current, callIssue: undefined, dialedAt: undefined }));
+          void refreshLine();
+        }}>{words.call.tryAgain}</button>}
+        <button type="button" onClick={() => move(tour.stage + 1, false)}>{phase === "fallback" ? words.call.skipStep : words.skip}</button>
         {showHandoffRecovery && (
           <button type="button" onClick={() => {
             if (openingWorker) window.location.assign(step.path);

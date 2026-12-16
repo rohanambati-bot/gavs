@@ -10,10 +10,11 @@ import { Card } from "@/components/ui/primitives";
 import { ApiError, api, fetcher } from "@/lib/api";
 import { displayIndianMobile, normalizeIndianMobile } from "@/lib/indian-mobile";
 import { ensureReady } from "@/lib/server-readiness";
+import { updatePracticeTour, usePracticeTour } from "@/lib/practice-tour";
 
 type CallStatus = "idle" | "ringing" | "connected" | "ended" | "failed";
 type Line = { pin?: string; reason: string | null; simulator: string; status: CallStatus; call_id?: string | null;
-  job_id?: string | null };
+  job_id?: string | null; calls_left?: number };
 
 const PATH = "/api/demo/phone-line";
 const REASONS: Record<string, string> = {
@@ -46,6 +47,11 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
   const router = useRouter();
+  const tour = usePracticeTour();
+  const touring = tour?.mode === "active" && tour.stage === 3;
+  // The guided tour follows this call: it learns when "Call me" was accepted, or why the line cannot be used.
+  const tell = (change: { dialedAt?: number; callIssue?: string }) =>
+    updatePracticeTour(current => current.stage === 3 && current.mode === "active" ? { ...current, ...change } : current);
   const attempt = useRef<string | null>(null);
   const submitting = useRef(false);
   const { data: line, error, mutate } = useSWR<Line>(ready ? [PATH, shopId] as const : null, ([path]) => fetcher<Line>(path), {
@@ -77,12 +83,16 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
         body: { phone: number, consent, attempt: attempt.current },
       });
       await mutate(previous => previous && { ...previous, status: result.status }, { revalidate: false });
+      tell(result.status === "failed" ? { callIssue: "failed" } : { dialedAt: Date.now(), callIssue: undefined });
       // The call is watched on the job it talks about: its fields change in place while he speaks.
       if (result.status !== "failed" && line?.job_id) router.push(`/jobs/${line.job_id}`);
       void mutate();
     } catch (failure) {
       const code = failure instanceof ApiError ? failure.code : "";
-      if (Object.hasOwn(REASONS, code)) setBlocked(code);
+      if (Object.hasOwn(REASONS, code)) {
+        setBlocked(code);
+        tell({ callIssue: code });
+      }
       else setProblem("The call could not be confirmed. Retry to check the same request.");
     } finally {
       submitting.current = false;
@@ -90,8 +100,10 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
     }
   }
 
-  return <Card className="space-y-3 p-4 sm:p-5" aria-label="Let our AI call you">
+  return <Card className="space-y-3 p-4 sm:p-5" aria-label="Let our AI call you" data-tour="phone-line">
     <h2 className="text-xl font-semibold">Let our AI call you</h2>
+    {typeof line?.calls_left === "number" && live &&
+      <p className="text-sm text-muted">Live calls left today: <strong>{line.calls_left}</strong></p>}
     {live && !ready && !readyError && <p role="status" className="text-sm text-muted">Checking the line…</p>}
     {live && <ServerWaking />}
     {(readyError || error) && <p role="status" className="text-sm">The line could not be checked. Try it in the browser.</p>}
@@ -122,8 +134,8 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
       <Button type="submit" disabled={!number || !consent || callActive || busy}>{busy ? "Requesting call…" : "Call me"}</Button>
     </form>}
     {problem && <p role="alert" className="text-sm text-bad">{problem}</p>}
-    {line?.simulator && <Link href={line.simulator}
-      className={formVisible ? "inline-block text-sm text-bahi underline" : "inline-block rounded-xl border border-line-strong px-4 py-2 font-semibold text-bahi"}>
+    {line?.simulator && !touring && <Link href={line.simulator}
+      className="inline-flex min-h-11 items-center text-sm text-bahi underline">
       {formVisible ? "Can't take a call right now? Try it in the browser" : "Try it in the browser"}
     </Link>}
     {line?.call_id && line.job_id && <Link href={`/jobs/${line.job_id}`}

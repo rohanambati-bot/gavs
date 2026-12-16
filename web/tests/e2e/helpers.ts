@@ -60,3 +60,59 @@ export async function expectNamedControls(page: Page) {
   });
   expect(unnamed, "controls without an accessible name").toEqual([]);
 }
+
+/**
+ * The demo phone line with Vobiz mocked in the browser: the guided tour's real-call step without placing a call
+ * (safe against production too: every call request is answered here and never reaches the server).
+ */
+export async function mockLiveCall(page: Page, jobId: string, pin = "2468") {
+  const state = { dialed: false, status: "idle", proposal: null as null | "pending" | "approved", feed: [] as object[] };
+  const callId = "call_mock_tour";
+  await page.route("**/api/auth/me", async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), live_phone: true } });
+  });
+  await page.route("**/api/demo/phone-line", async route => {
+    if (route.request().method() === "POST") {
+      state.dialed = true;
+      state.status = "ringing";
+      return route.fulfill({ json: { status: "ringing" } });
+    }
+    return route.fulfill({ json: {
+      status: state.status, reason: null, pin, simulator: "/phone/mock", brain: "lyzr", job_id: jobId,
+      call_id: state.dialed ? callId : null, phase: state.status === "connected" ? "pin" : "language",
+      call_language: state.status === "idle" ? null : "te", calls_left: state.dialed ? 13 : 14,
+    } });
+  });
+  await page.route(`**/api/calls/${callId}`, route => route.fulfill({ json: {
+    id: callId, status: state.status === "ended" ? "completed" : "in_progress", lang: "te", job_id: jobId,
+    transcript: state.feed.length ? [{ role: "karigar", text: "ఇంకా రెండు రోజులు కావాలి", english: "Needs 2 more days." }] : [],
+    live_feed: state.feed,
+  } }));
+  const patched = async (response: import("@playwright/test").APIResponse) => {
+    const job = await response.json();
+    if (state.proposal) {
+      const old = job.due_date as string;
+      const next = new Date(Date.parse(old) + 2 * 86_400_000).toISOString().slice(0, 10);
+      job.state.due_proposals = [...job.state.due_proposals, { seq: 900, proposal_id: "dp_mock_tour", new_date: next,
+        old_date: old, reason: "Karigar asked for 2 more days on the practice call.", by: "agent", call_id: callId,
+        status: state.proposal, at: new Date().toISOString(), risk: null }];
+    }
+    return job;
+  };
+  await page.route(`**/api/jobs/${jobId}`, async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: await patched(response) });
+  });
+  await page.route(`**/api/jobs/${jobId}/due-date/decision`, async route => {
+    state.proposal = "approved";
+    const response = await route.fetch({ method: "GET", url: route.request().url().replace("/due-date/decision", "") });
+    await route.fulfill({ status: 200, json: await patched(response) });
+  });
+  return {
+    connect: () => { state.status = "connected"; },
+    requestDays: () => { state.proposal = "pending"; state.feed = [{ kind: "action", tool: "propose_due_date" }]; },
+    hangUp: () => { state.status = "ended"; },
+    approved: () => state.proposal === "approved",
+  };
+}

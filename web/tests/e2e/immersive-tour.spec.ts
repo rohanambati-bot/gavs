@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { JobDetail } from "../../lib/types";
+import { expectNoHorizontalScroll, mockLiveCall } from "./helpers";
 
 const capture = Boolean(process.env.HGH_RECORD_TOUR);
 test.use({ video: capture ? "on" : "off" });
@@ -53,13 +54,6 @@ for (const { width, stall, lag } of [
     const { id } = await issueResponse.json();
     expect(id).not.toBe(practice.job_id);
     const job = async () => (await page.request.get(`/api/jobs/${id}`)).json();
-    let observedTelugu = false;
-    page.on("response", async response => {
-      if (!response.ok() || response.request().method() !== "GET" ||
-          new URL(response.url()).pathname !== `/api/jobs/${id}`) return;
-      const detail: JobDetail | null = await response.json().catch(() => null);
-      if (detail && detail.id === id && detail.karigar.language === "te") observedTelugu = true;
-    });
 
     await completeStage(3);
     await page.reload();
@@ -98,38 +92,31 @@ for (const { width, stall, lag } of [
       expect((await job()).state.confirmations).toHaveLength(1);
     }
 
-    async function dial() {
-      await page.locator('[data-jury="calls"]').click();
-      await page.locator('[data-jury="open-keypad"]').click();
-      await page.locator('[data-jury="dial-keypad"]').click();
-    }
-    const line = (key: string) => page.locator(`[data-testid=keypad-lines] [data-key="${key}"]`).first();
-    const press = async (keys: string) => { for (const key of keys) await page.locator(`button[data-dtmf="${key}"]`).click(); };
-    await dial();
-    await expect(line("lang_option")).toBeVisible();
-    await press("3");
-    await expect(line("confirm_identity")).toBeVisible();
-    await press("1");
-    await expect(line("enter_pin")).toBeVisible();
-    await press("2468#");
-    await expect(line("menu")).toBeVisible();
-    await press("1");
-    await expect(line("job_line")).toContainText("62.4");
-    await expect(guide.getByRole("heading", { name: "Same language, fresh PIN" })).toBeVisible();
-    await saveFrame("04-keypad");
-    await page.getByTestId("keypad-hangup").click();
-    await dial();
-    await expect(line("lang_hint")).toContainText("భాష");
-    await expect(line("lang_option")).toHaveCount(0);
-    await expect(line("menu")).toHaveCount(0);
+    // The real AI call, with Vobiz mocked in the browser: CI never places a call, here or against production.
+    const call = await mockLiveCall(page, practice.job_id);
+    await page.reload();
+    await completeStage(4);
+    const card = page.locator('[data-tour="phone-line"]');
+    await expect(guide).toContainText("Our AI will call you now");
+    await expect(card).toContainText("Live calls left today: 14");
+    await expect(card.getByRole("link", { name: /in the browser/ })).toHaveCount(0); // no simulator inside the tour
+    await card.getByLabel("Your mobile number").fill("98765 43210");
+    await card.getByRole("checkbox").check();
+    await card.getByRole("button", { name: "Call me" }).click();
+    await expect(page).toHaveURL(`/jobs/${practice.job_id}`);
+    await expect(page.getByTestId("tour-call-pin")).toContainText("2468");
+    await expect(guide).toContainText("Answer your phone");
+    call.connect();
+    await expect(guide).toContainText("Talk to the AI");
+    call.requestDays();
+    await expect(guide).toContainText("The AI made a request; the date hasn't changed yet.");
+    await expect(page.locator('[data-tour="call-approve"]')).toBeVisible();
+    await saveFrame("04-live-call");
+    call.hangUp();
+    await expect(guide).toContainText("Approve the new date as the owner");
     await expect(guide.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
-    await press("1");
-    await expect(line("enter_pin")).toBeVisible();
-    await press("2468#");
+    await page.locator('[data-tour="call-approve"]').getByRole("button", { name: "Approve as owner" }).click();
     await completeStage(5);
-    await expect.poll(() => observedTelugu, {
-      message: "The tour's job read confirms the saved Telugu preference",
-    }).toBe(true);
     const returnKeys: string[] = [];
     if (lag) {
       let releaseLostResponse!: () => void;
@@ -148,10 +135,10 @@ for (const { width, stall, lag } of [
         }
       });
     }
-    await page.locator('[data-tour="begin-return"]').click();
+    await page.locator('[data-tour="begin-return"]:visible').click();
     await page.getByRole("button", { name: "Load practice weights", exact: true }).click();
     await page.locator('[data-tour="return-form"] button[type="submit"]').click();
-    await expect(page.locator('[data-tour="settlement-owner"]')).toBeVisible();
+    await expect(page.locator('[data-tour="settlement-owner"]:visible')).toBeVisible();
     expect((await job()).state.loss.excess_mg).toBe(1620);
     if (lag) {
       await expect.poll(() => returnKeys.length).toBe(2);
@@ -160,7 +147,7 @@ for (const { width, stall, lag } of [
       expect((await job()).state.returns).toHaveLength(1);
     }
 
-    const settlement = page.locator('[data-tour="settlement-owner"]');
+    const settlement = page.locator('[data-tour="settlement-owner"]:visible');
     const proposal = page.waitForResponse(r => r.url().endsWith(`/api/jobs/${id}/settlement`) && r.request().method() === "POST",
       { timeout: 30_000 });
     let holdWorkerView = lag;
@@ -208,7 +195,7 @@ for (const { width, stall, lag } of [
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(guide.getByRole("heading", { name: "One rejection. Settlement blocked." })).toBeVisible();
     await completeStage(5);
-    const objection = page.locator('[data-tour="settlement-blocked"]');
+    const objection = page.locator('[data-tour="settlement-blocked"]:visible');
     await expect(objection).toContainText("this proposal is blocked");
     await expect(objection).toContainText("Please check the dust before reducing my pay.");
     await expect(page.getByText("Ramesh disagreed with the settlement", { exact: true })).toHaveCount(0);
@@ -245,6 +232,12 @@ test("pausing and skipping preserve honest partial progress across reload", asyn
   await page.getByRole("button", { name: "Resume guide" }).click();
   for (let n = 1; n <= 6; n++) {
     await expect(guide).toHaveAttribute("data-stage", String(n));
+    if (n === 4) { // live calls are off here: the call step explains why and offers only to skip it
+      await expect(guide).toContainText("Live calls are switched off right now.");
+      await expect(guide.getByRole("button", { name: "Try again" })).toHaveCount(0);
+      await guide.getByRole("button", { name: "Skip this step", exact: true }).click();
+      continue;
+    }
     await guide.getByRole("button", { name: "Skip", exact: true }).click();
   }
   await expect(page.getByTestId("tour-finish")).toHaveAttribute("data-full", "false");
@@ -387,4 +380,34 @@ test("a slow issue shows the waking state and retries the same committed parchi 
   expect(keys[0]).toBeTruthy();
   expect(keys[1]).toBe(keys[0]);
   expect(replay).toBe("true");
+});
+
+test("the call step explains a refused call in plain words, can try again, and can be skipped", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/welcome");
+  const entry = page.waitForResponse(r => r.url().endsWith("/api/demo/jury/enter") && r.ok());
+  await page.getByRole("button", { name: "Start guided experience" }).click();
+  const practice = await (await entry).json();
+  const guide = page.getByTestId("product-tour");
+  await expect(guide).toHaveAttribute("data-stage", "1");
+  await mockLiveCall(page, practice.job_id);
+  await page.reload();
+  let refused = true;
+  await page.route("**/api/demo/phone-line", async route => {
+    if (route.request().method() !== "POST" || !refused) return route.fallback();
+    await route.fulfill({ status: 429, json: { error: { code: "rate_limited", message: "Too many requests" } } });
+  });
+  for (let n = 1; n <= 3; n++) await guide.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(guide).toHaveAttribute("data-stage", "4");
+  const card = page.locator('[data-tour="phone-line"]');
+  await card.getByLabel("Your mobile number").fill("98765 43210");
+  await card.getByRole("checkbox").check();
+  await card.getByRole("button", { name: "Call me" }).click();
+  await expect(guide).toContainText("Too many requests. Wait a moment.");
+  await expectNoHorizontalScroll(page);
+  refused = false;
+  await guide.getByRole("button", { name: "Try again" }).click();
+  await expect(guide).toContainText("Our AI will call you now");
+  await guide.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(guide).toHaveAttribute("data-stage", "5");
 });
