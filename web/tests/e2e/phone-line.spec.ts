@@ -1,7 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { skipWelcome } from "./helpers";
 
-test("outbound practice form normalizes the number, requires consent, and makes the simulator primary at the cap", async ({ page }) => {
+for (const [code, message] of [
+  ["number_cap", "This number has already been called today."],
+  ["test_number", "Live calls are in a short test, try the browser version"],
+]) {
+test(`outbound practice form normalizes the number, requires consent, and offers the simulator for ${code}`, async ({ page }) => {
   await skipWelcome(page);
   await page.goto("/welcome");
   let unblock!: () => void;
@@ -25,7 +29,7 @@ test("outbound practice form normalizes the number, requires consent, and makes 
     submitCount++;
     expect(route.request().postDataJSON()).toMatchObject({ phone: "+919876543210", language: "te", consent: true });
     return route.fulfill({
-      status: 409, json: { error: { code: "number_cap" } },
+      status: 409, json: { error: { code } },
     });
   });
   await page.getByRole("button", { name: "Explore the demo shop" }).click();
@@ -45,11 +49,13 @@ test("outbound practice form normalizes the number, requires consent, and makes 
   await expect(secondary).toHaveAttribute("href", "/phone/mock");
   await card.getByRole("checkbox").check();
   await submit.click();
-  await expect(card.getByText("This number has already been called today.")).toBeVisible();
+  await expect(card.getByText(message)).toBeVisible();
   await expect(submit).toHaveCount(0);
   await expect(card.getByRole("link", { name: "Try it in the browser", exact: true })).toBeVisible();
   expect(submitCount).toBe(1);
 });
+
+}
 
 test("with live calling off the practice dashboard puts the browser simulator first", async ({ page }) => {
   await skipWelcome(page);
