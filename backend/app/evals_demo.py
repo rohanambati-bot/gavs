@@ -30,6 +30,8 @@ CASES: dict[str, list[tuple[str, list[str], Any]]] = {
            ("grams", ["I mean can you say me the how many grams of that necklace?"], None),
            ("grams", ["Can you say me the how many grams?"], None),
            ("fine", ["How much fine gold is in it?"], None),
+           ("purity", ["What is the purity?"], None),
+           ("wastage_labour", ["What is the wastage and the labour?"], None),
            ("good", ["Yes it's fine, the order is good"], None),
            ("days", ["No, I need two more days", "yes"], 2),
            ("grams_wrong", ["The grams are wrong"], None),
@@ -38,6 +40,8 @@ CASES: dict[str, list[tuple[str, list[str], Any]]] = {
            ("repeat", ["ऑर्डर फिर से बताइए"], None),
            ("grams", ["कितने ग्राम है?"], None),
            ("fine", ["शुद्ध सोना कितना है?"], None),
+           ("purity", ["कितने कैरेट का है?"], None),
+           ("wastage_labour", ["घटत और मज़दूरी कितनी है?"], None),
            ("good", ["हाँ ऑर्डर ठीक है, समय पर हो जाएगा"], None),
            ("days", ["नहीं, दो दिन और चाहिए", "हाँ"], 2),
            ("grams_wrong", ["ग्राम गलत है"], None),
@@ -47,6 +51,8 @@ CASES: dict[str, list[tuple[str, list[str], Any]]] = {
            ("repeat", ["ఆర్డర్ మళ్ళీ చెప్పండి"], None),
            ("grams", ["ఎన్ని గ్రాములు?"], None),
            ("fine", ["Fine gold ఎంత"], None),
+           ("purity", ["శుద్ధత ఎంత?"], None),
+           ("wastage_labour", ["తరుగు, కూలి ఎంత?"], None),
            ("good", ["అవును, ఆర్డర్ బాగుంది, సమయానికి అయిపోతుంది"], None),
            ("days", ["లేదు, ఇంకా రెండు రోజులు కావాలి", "అవును"], 2),
            ("grams_wrong", ["గ్రాములు తప్పు"], None),
@@ -55,6 +61,9 @@ CASES: dict[str, list[tuple[str, list[str], Any]]] = {
            ("repeat", ["ಆರ್ಡರ್ ಮತ್ತೆ ಹೇಳಿ"], None),
            ("grams", ["ಎಷ್ಟು ಗ್ರಾಂ?"], None),
            ("fine", ["ಫೈನ್ ಗೋಲ್ಡ್ ಎಷ್ಟು?"], None),
+           ("purity", ["ಹ್ಮ್ ಅದು purity ಎಷ್ಟು?"], None),
+           ("purity", ["gold ಎಷ್ಟು carat-ದು?"], None),
+           ("wastage_labour", ["wasteage ಮತ್ತು labor cost ಎಷ್ಟು?"], None),
            ("good", ["ಹೌದು, ಆರ್ಡರ್ ಚೆನ್ನಾಗಿದೆ, ಸಮಯಕ್ಕೆ ಆಗುತ್ತೆ"], None),
            ("days", ["ಇಲ್ಲ, ಇನ್ನೂ ಎರಡು ದಿನ ಬೇಕು", "ಹೌದು"], 2),
            ("grams_wrong", ["ಗ್ರಾಂ ತಪ್ಪಾಗಿದೆ"], None),
@@ -102,6 +111,10 @@ def run_case(ctx: AppContext, policy: CallFlow, shop: str, lang: str, n: int, ki
         ok = not used and not ended and not st.get("misses")  # the job read again, no keypad
     elif kind == "grams":
         ok = not used and 10.0 in _numbers(said)
+    elif kind == "purity":
+        ok = not used and "916" in said and 9.16 not in _numbers(said)
+    elif kind == "wastage_labour":
+        ok = not used and "8%" in first.lines[0] and "₹12,000" in first.lines[1]
     elif kind == "fine":
         ok = not used and 9.16 in _numbers(said) and 10.0 not in _numbers(said)
     elif kind == "good":

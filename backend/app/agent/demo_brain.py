@@ -53,3 +53,14 @@ class LyzrJson:
         keys = ", ".join(schema["properties"])
         return self.lyzr.chat_json("call", f"RULES:\n{system}\n\nINPUT:\n{prompt}\n\n"
                                            f"Reply with ONLY one JSON object with the keys {keys}.")
+
+
+# "Labour is too high" is a complaint to record, not a question (17 Dec eval: Lyzr read "కూలి చాలా ఎక్కువ" as a question).
+LABOUR = re.compile(r"labou?r|kooli|majdoori|मज़दूरी|मजदूरी|కూలి|ಕೂಲಿ", re.I)
+TOO_HIGH = re.compile(r"too (?:high|much)|\bhigh\b|zyada|jyada|ज़्यादा|ज्यादा|ఎక్కువ|ಜಾಸ್ತಿ|ಹೆಚ್ಚು|ekkuva|jaasti|jasti",
+                      re.I)
+
+
+def labour_objection(text: str) -> bool:
+    return bool(LABOUR.search(text or "") and (WRONG.search(text or "") or TOO_HIGH.search(text or "")))
+

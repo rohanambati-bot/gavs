@@ -30,7 +30,7 @@ export function CallTranscript({ call, lang }: { call: CallRecord; lang: Lang })
           <p className="font-semibold">
             {call.direction === "inbound" ? t("calls.inbound") : t("calls.agent", { purpose })}
           </p>
-          <p className="text-xs text-muted">{fmtDateTime(call.created_at, lang)} · {call.transport === "plivo" ? t("calls.via_phone") : t("calls.via_browser")}</p>
+          <p className="text-xs text-muted">{fmtDateTime(call.created_at, lang)} · {call.transport === "plivo" || call.transport === "vobiz" ? t("calls.via_phone") : t("calls.via_browser")}</p>
         </div>
         {call.status === "ringing" || call.status === "in_progress" ? (
           <span className="rounded-full bg-ok px-2.5 py-1 text-xs font-bold text-white animate-pulse-soft">{call.status === "ringing" ? t("calls.ringing") : t("calls.on_call")}</span>

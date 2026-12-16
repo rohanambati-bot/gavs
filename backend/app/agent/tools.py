@@ -105,6 +105,8 @@ class ToolBox:
         return {"id": s["job_id"], "job_no": s["job_no"], "item": s["item"], "karat": s["karat"],
                 "issued": format_mg(issued_gross_mg(s)), "wastage_percent": s["wastage_bp"] / 100,
                 "issued_mg": issued_gross_mg(s), "fine_mg": fine_gold_mg(s["issues"]),
+                "fineness": s["issues"][0]["fineness"] if s["issues"] else None, "wastage_bp": s["wastage_bp"],
+                "wastage_mg": (issued_gross_mg(s) * s["wastage_bp"] + 5000) // 10000,
                 "labour_paise": s["labour_paise"], "due_date": s["due_date"], "status": s["status"],
                 "occasion": s.get("occasion"), "gold_held_mg": gold_held_mg(s), "owed_paise": owed_paise(s),
                 "pending_date_change": (pending_due_proposal(s) or {}).get("new_date")}
