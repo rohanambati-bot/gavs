@@ -136,6 +136,8 @@ class Settings(BaseSettings):
     vobiz_lyzr_api_key: str | None = None
     vobiz_lyzr_agent_call: str | None = None
     vobiz_gemini_api_key: str | None = None
+    jury_start_per_minute: int = 10  # practice workspaces per minute from one address
+    dry_run_token: str | None = None  # DRY_RUN_TOKEN: required by POST /api/demo/phone-line/dry-run (off when unset)
     # Which model runs the agent's conversation on a call. Greeting, language, name check, PIN and lockout are always
     # code. "lyzr" (the default) falls back to Gemini when it is set up, then to the script; "gemini" falls back to
     # Lyzr, then the script, on a timeout, an error or an unusable answer.

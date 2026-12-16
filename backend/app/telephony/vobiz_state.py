@@ -164,6 +164,18 @@ def take_stream(ctx, ident: str) -> dict | None:
     return dict(row)
 
 
+def set_phase(ctx, ident: str, phase: str, language: str | None = None) -> None:
+    """The call bar follows the gate: the language menu, then the chosen language (shown, not secret)."""
+    with state(ctx) as box:
+        row = box["calls"].get(ident)
+        if not row:
+            return
+        row["phase"] = phase
+        if language:
+            row["call_language"] = language
+    announce(ctx, row["shop"], "connected")
+
+
 def link_agent_call(ctx, ident: str, call_id: str) -> bool:
     with state(ctx) as box:
         row = box["calls"].get(ident)

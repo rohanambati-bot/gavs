@@ -48,7 +48,7 @@ def _start_workspace(request: Request, response: Response, body: JuryStartIn | N
     Provider checks happen before any writes. A repeat creates a separate shop;
     it never calls seed/wipe, alters the shared clock or changes provider settings.
     """
-    enforce_rate_limit(request, "jury_start", 10)
+    enforce_rate_limit(request, "jury_start", ctx.settings.jury_start_per_minute)
     if ctx.whatsapp.name != "simulator" or ctx.settings.telephony_provider != "browser":
         raise ApiError(409, "jury_requires_simulators", "Jury practice requires simulator WhatsApp and browser calls")
     if not ctx.settings.pin_pepper:

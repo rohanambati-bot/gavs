@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { fetcher, isAuthError } from "./api";
+import { api, fetcher, isAuthError } from "./api";
 import { useLive } from "./live";
 import type { AgentDesk, JobCard, JobDetail, KarigarSummary, Me, TodayView } from "./types";
 
@@ -54,9 +54,11 @@ export function useRequireLogin() {
  * One live connection for the whole owner app. Any change in the shop revalidates what is on
  * screen, so a karigar's tap on WhatsApp turns the owner's screen green without a refresh.
  */
+const streamTicket = () => api<{ url: string }>("/api/stream/ticket").then((t) => t.url);
+
 export function useOwnerLive(enabled: boolean) {
   const { mutate } = useSWRConfig();
-  return useLive(enabled ? "/api/stream" : null, (m) => {
+  const connected = useLive(enabled ? "/api/stream" : null, (m) => {
     if (m.kind === "phone_line") {
       void mutate(key => Array.isArray(key) && key[0] === "/api/demo/phone-line");
       return;
@@ -66,5 +68,14 @@ export function useOwnerLive(enabled: boolean) {
       key === "/api/sim/owner" || (m.job_id ? key.includes(m.job_id) : false) ||
       (key.startsWith("/api/calls/") && m.kind === "call")
     ));
-  });
+  }, 120, streamTicket);
+  // Not connected: ask for what is on screen every 3 s, so a change still shows without a reload.
+  useEffect(() => {
+    if (!enabled || connected) return;
+    const poll = setInterval(() => void mutate((key) => typeof key === "string" && (
+      key === "/api/today" || key.startsWith("/api/jobs") || key.startsWith("/api/karigars") || key.startsWith("/api/calls/")
+    )), 3000);
+    return () => clearInterval(poll);
+  }, [enabled, connected, mutate]);
+  return connected;
 }

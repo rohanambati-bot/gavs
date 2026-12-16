@@ -27,7 +27,9 @@ test(`outbound practice form normalizes the number, requires consent, and offers
       return route.fulfill({ json: { pin: "4412", reason: null, simulator: "/phone/mock", status: "idle" } });
     }
     submitCount++;
-    expect(route.request().postDataJSON()).toMatchObject({ phone: "+919876543210", language: "te", consent: true });
+    const sent = route.request().postDataJSON();
+    expect(sent).toMatchObject({ phone: "+919876543210", consent: true });
+    expect(sent).not.toHaveProperty("language"); // chosen on the call's menu, not in the form
     return route.fulfill({
       status: 409, json: { error: { code } },
     });
@@ -42,7 +44,7 @@ test(`outbound practice form normalizes the number, requires consent, and offers
   await expect(card.getByText("4412")).toBeVisible();
   await card.getByLabel("Your mobile number").fill("(+91) 98765-43210");
   await expect(card.getByText("We'll call +91 98765 43210")).toBeVisible();
-  await card.getByLabel("Call language").selectOption("te");
+  await expect(card.getByLabel("Call language")).toHaveCount(0);
   const submit = card.getByRole("button", { name: "Call me" });
   await expect(submit).toBeDisabled();
   const secondary = card.getByRole("link", { name: "Can't take a call right now? Try it in the browser" });
@@ -108,8 +110,10 @@ test("Call me opens the practice job: a call bar, the transcript drawer and chan
   await page.route("**/api/demo/phone-line", route => {
     if (route.request().method() === "POST") phase = "ringing";
     return route.fulfill({ json: {
-      status: phase, simulator: "/phone/fixture", pin: "4412", reason: null,
+      status: phase === "menu" ? "connected" : phase, simulator: "/phone/fixture", pin: "4412", reason: null,
       call_id: ["connected", "ended"].includes(phase) ? callId : null, job_id: job || null,
+      phase: phase === "menu" ? "language" : phase === "ringing" ? null : "pin",
+      call_language: ["connected", "ended"].includes(phase) ? "te" : null,
     } });
   });
   await page.goto("/welcome");
@@ -156,9 +160,14 @@ test("Call me opens the practice job: a call bar, the transcript drawer and chan
   const bar = page.getByRole("region", { name: "Live call" });
   await expect(bar.getByText("Calling you now…", { exact: true })).toBeVisible();
   await expect(bar.getByText("4412")).toBeVisible();
+  phase = "menu";
+  await emit("phone_line");
+  await expect(bar.getByText("Press 1 English · 2 Hindi · 3 Telugu · 4 Kannada")).toBeVisible();
   phase = "connected";
   await emit("phone_line");
   await expect(bar).toContainText("Will the job be ready?");
+  await expect(bar.getByText("Language:")).toContainText("Telugu");
+  await expect(bar.getByText(/Press 1 English/)).toHaveCount(0);
   await bar.getByRole("button", { name: /Transcript/ }).click();
   const log = bar.getByRole("log", { name: "Call transcript" });
   await expect(log).toContainText("మీ పని సిద్ధమవుతుందా?");

@@ -315,7 +315,10 @@ GOALS = {
                      "report_problem): it is spoken only if the tool succeeds. Say every amount and weight in "
                      "digits (12,000; 10.000 grams), never in words. Besides `say`, return `english` "
                      "(your `say` in English), `heard` (what he said or wants, in under 10 English words) and "
-                     "`unclear` (true only when you could not understand him at all; then ask again more simply).",
+                     "`unclear` (true only when you could not understand him at all; then ask again more simply). "
+                     "Speak like a person at a jewellery shop, not a form: everyday words. Kannada: ಸರಿ, ಒಪ್ಪಿಗೆ, "
+                     "ಹೌದಾ, ಎಷ್ಟು ದಿನ ಬೇಕು; never formal words like ಅಂಗೀಕರಿಸು, ದೃಢೀಕರಿಸಿ or ಕಾರ್ಯಖಾತೆ; grams are ಗ್ರಾಂ. "
+                     "Telugu: సరే, ఒప్పుకుంటారా; grams are గ్రాములు. Hindi: ठीक है, ग्राम.",
     "inbound": "the karigar called in; answer questions about his open jobs, gold he holds, dues and next date "
                "using the tools, and note any message for the owner.",
 }

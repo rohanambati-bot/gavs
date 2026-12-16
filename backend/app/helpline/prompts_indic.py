@@ -11,6 +11,9 @@ LANGUAGE_LINES: dict[str, dict[str, str]] = {
     "en": {
         "lang_greet": "Namaste, this is the automated assistant calling on behalf of {shop}.",
         "lang_option": "You can speak with me in English. Press 1.",
+        "menu_greet": "Namaste. This is the Har Gram Hisab practice call.",
+        "menu_option": "For English press 1.",
+        "lang_chosen": "Okay, we will talk in English.",
         "lang_hint": "Press 9 to change language.",
         "confirm_identity": "Am I speaking with {name}? Press 1 for yes, 2 for no.",
         "pin_not_set": "Your PIN is not set yet. The shop will help you. Thank you, goodbye.",
@@ -20,6 +23,9 @@ LANGUAGE_LINES: dict[str, dict[str, str]] = {
     "hi": {
         "lang_greet": "नमस्ते, मैं {shop} की तरफ़ से ऑटोमेटेड सहायक बोल रहा हूँ।",
         "lang_option": "आप मुझसे हिंदी में बात कर सकते हैं। 2 दबाएँ।",
+        "menu_greet": "नमस्ते। यह हर ग्राम हिसाब की अभ्यास कॉल है।",
+        "menu_option": "हिंदी के लिए 2 दबाएँ।",
+        "lang_chosen": "ठीक है, हिंदी में बात करते हैं।",
         "lang_hint": "भाषा बदलने के लिए 9 दबाइए।",
         "confirm_identity": "क्या मेरी बात {name} जी से हो रही है? हाँ के लिए 1, नहीं के लिए 2 दबाइए।",
         "pin_not_set": "आपका पिन अभी सेट नहीं है। दुकान वाले आपकी मदद करेंगे। धन्यवाद, नमस्ते।",
@@ -29,6 +35,9 @@ LANGUAGE_LINES: dict[str, dict[str, str]] = {
     "te": {
         "lang_greet": "నమస్కారం, నేను {shop} తరపున ఆటోమేటెడ్ సహాయకుడిని మాట్లాడుతున్నాను.",
         "lang_option": "మీరు నాతో తెలుగులో మాట్లాడవచ్చు. 3 నొక్కండి.",
+        "menu_greet": "నమస్కారం. ఇది హర్ గ్రామ్ హిసాబ్ అభ్యాస కాల్.",
+        "menu_option": "తెలుగు కోసం 3 నొక్కండి.",
+        "lang_chosen": "సరే, తెలుగులో మాట్లాడుదాం.",
         "lang_hint": "భాష మార్చడానికి 9 నొక్కండి.",
         "confirm_identity": "నేను {name} గారితో మాట్లాడుతున్నానా? అవును అయితే 1, కాకపోతే 2 నొక్కండి.",
         "pin_not_set": "మీ పిన్ ఇంకా సెట్ కాలేదు. దుకాణం వారు మీకు సహాయం చేస్తారు. ధన్యవాదాలు, నమస్కారం.",
@@ -38,6 +47,9 @@ LANGUAGE_LINES: dict[str, dict[str, str]] = {
     "kn": {
         "lang_greet": "ನಮಸ್ಕಾರ, ನಾನು {shop} ಪರವಾಗಿ ಸ್ವಯಂಚಾಲಿತ ಸಹಾಯಕ ಮಾತನಾಡುತ್ತಿದ್ದೇನೆ.",
         "lang_option": "ನೀವು ನನ್ನ ಜೊತೆ ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಬಹುದು. 4 ಒತ್ತಿ.",
+        "menu_greet": "ನಮಸ್ಕಾರ. ಇದು ಹರ್ ಗ್ರಾಮ್ ಹಿಸಾಬ್ ಅಭ್ಯಾಸ ಕರೆ.",
+        "menu_option": "ಕನ್ನಡಕ್ಕೆ 4 ಒತ್ತಿ.",
+        "lang_chosen": "ಸರಿ, ಕನ್ನಡದಲ್ಲಿ ಮಾತಾಡೋಣ.",
         "lang_hint": "ಭಾಷೆ ಬದಲಾಯಿಸಲು 9 ಒತ್ತಿ.",
         "confirm_identity": "ನಾನು {name} ಅವರೊಂದಿಗೆ ಮಾತನಾಡುತ್ತಿದ್ದೇನೆಯೇ? ಹೌದಾದರೆ 1, ಇಲ್ಲವಾದರೆ 2 ಒತ್ತಿ.",
         "pin_not_set": "ನಿಮ್ಮ ಪಿನ್ ಇನ್ನೂ ಸೆಟ್ ಆಗಿಲ್ಲ. ಅಂಗಡಿಯವರು ನಿಮಗೆ ಸಹಾಯ ಮಾಡುತ್ತಾರೆ. ಧನ್ಯವಾದಗಳು, ನಮಸ್ಕಾರ.",

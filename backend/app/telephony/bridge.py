@@ -26,6 +26,9 @@ from app.helpline.ports import HandOff, Hangup, Say, Verified
 from app.integrations.sarvam import SpeechUnavailable
 
 log = logging.getLogger(__name__)
+
+FILLER_AFTER_S = 1.2
+FILLER = {"en": "One moment.", "hi": "एक सेकंड।", "te": "ఒక్క నిమిషం.", "kn": "ಒಂದು ನಿಮಿಷ."}
 IDLE_S = 1.0  # how often a keypad call is nudged with on_idle
 AI_IDLE_S = 10.0  # the karigar says nothing for this long during the agent conversation: ask, then end
 MAX_GOODBYE_S = 20.0  # longest we wait for a last prompt to finish before hanging up
@@ -180,7 +183,11 @@ class Bridge:
                 return
             await self._barge_in()  # he spoke: whatever was still playing is cut off
             self.ai_last, self.ai_idle_n = None, 0
-            reply = await asyncio.to_thread(agent_calls.say, self.ctx, self.call_id, heard.text)
+            turn = asyncio.ensure_future(asyncio.to_thread(agent_calls.say, self.ctx, self.call_id, heard.text))
+            done, _ = await asyncio.wait({turn}, timeout=FILLER_AFTER_S)
+            if not done and self.expected_call_ref:  # carrier calls: no dead air while the brain thinks
+                await self.speak([FILLER.get(self.lang, FILLER["en"])])
+            reply = await turn
             # he asked for another language: speak and listen in it from this reply on
             self.lang = getattr(reply, "lang", None) or self.lang
             await self.speak(reply.lines)

@@ -82,6 +82,42 @@ def language_request(text: str, current: str) -> str | None:
     return named[-1]  # the current language too: he hears it confirmed, never "press 9"
 
 
+# "The grams are wrong" is an objection to record, not a question to ask back (the model kept re-asking): code does it.
+WEIGHT = re.compile(r"gram|weight|wajan|vazan|ग्राम|वज़न|वजन|తూకం|బరువు|గ్రామ|ತೂಕ|ಗ್ರಾಂ|ಗ್ರಾಮ", re.I)
+WRONG = re.compile(r"wrong|not correct|incorrect|less|short|galat|kam\b|गलत|ग़लत|कम|సరిగా లేదు|సరి కాదు|తప్పు|తక్కువ|"
+                   r"ತಪ್ಪು|ಸರಿ ಇಲ್ಲ|ಸರಿಯಿಲ್ಲ|ಕಮ್ಮಿ|ಕಡಿಮೆ", re.I)
+NOTED = {"en": "Noted. I have told the owner that the grams are wrong.",
+         "hi": "ठीक है, मैंने मालिक को बता दिया कि ग्राम गलत हैं।",
+         "te": "సరే, గ్రాములు తప్పు అని యజమానికి చెప్పాను.",
+         "kn": "ಸರಿ, ಗ್ರಾಂ ತಪ್ಪು ಅಂತ ಮಾಲೀಕರಿಗೆ ಹೇಳಿದ್ದೇನೆ."}
+
+
+def weight_objection(text: str) -> bool:
+    return bool(WEIGHT.search(text or "") and WRONG.search(text or ""))
+
+
+def objection_reply(st: dict, lang: str, said: str, tools: ToolBox) -> Reply:
+    """Records his words as a problem on the job, says so, and asks the open question again."""
+    tools.call("report_problem", {"kind": "other", "text": f"Karigar says the weight is wrong: {said}"[:300]})
+    history = st.setdefault("history", [])
+    last = next((h["text"] for h in reversed(history) if h["who"] == "agent"), "")
+    asks = re.findall(r"[^.?!।]*\?", last)
+    lines = [NOTED.get(lang, NOTED["en"])] + ([asks[-1].strip()] if asks else [])
+    history += [{"who": "karigar", "text": said}, {"who": "agent", "text": " ".join(lines)}]
+    st["turn_info"] = {"via": "objection", "ms": 0, "errors": []}
+    return Reply(lines, english=[NOTED["en"]] + ([""] if asks else []), understood="Says the grams are wrong.",
+                 question=bool(asks))
+
+
+UNITS = {"kn": "ಗ್ರಾಂ", "te": "గ్రాములు", "hi": "ग्राम"}
+
+
+def spoken_units(line: str, lang: str) -> str:
+    """'10.000 grams' or 'ಗ್ರಾಮ್' inside an Indian-language line: the word his language uses."""
+    unit = UNITS.get(lang)
+    return re.sub(r"\b(?:grams?|gms?|g)\b|ಗ್ರಾಮ್‌?|ಗ್ರಾಮುಗಳು|గ్రాముల(?!ు)", unit, line, flags=re.I) if unit else line
+
+
 def switch_reply(st: dict, lang: str) -> Reply:
     st["voice_language"] = lang
     if isinstance(st.get("brain_context"), dict):
@@ -238,6 +274,7 @@ class DemoBrainPolicy(BrainPolicy):
         lang = st.get("voice_language") or f.lang
         corpus = st.get("corpus", "")
         reply.english = [line if lang == "en" else _caption(extra.get("english"), corpus) for line in reply.lines]
+        reply.lines = [spoken_units(line, lang) for line in reply.lines]
         heard = extra.get("heard")
         reply.understood = heard.strip()[:120] if isinstance(heard, str) and heard.strip() \
             and not _INDIC.search(heard) else None

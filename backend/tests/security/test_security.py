@@ -21,6 +21,7 @@ OWNER_ROUTES = [
     ("GET", "/api/today"), ("GET", "/api/karigars"), ("GET", "/api/jobs"), ("POST", "/api/jobs"),
     ("GET", "/api/ledger/verify"), ("POST", "/api/voice/parse-job"), ("GET", "/api/rates"),
     ("POST", "/api/demo/reset"), ("POST", "/api/demo/jump"), ("GET", "/api/stream"), ("GET", "/api/sim/owner"),
+    ("GET", "/api/stream/ticket"),
 ]
 
 

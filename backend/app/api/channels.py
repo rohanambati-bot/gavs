@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import secrets
+import time
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, WebSocket
@@ -19,7 +20,7 @@ from app.api.deps import ApiError, get_ctx, limit, owner_shop
 from app.api.schemas import SimSendIn
 from app.context import AppContext
 from app.core.realtime import job_topic, karigar_topic, shop_topic
-from app.core.security import new_id, verify_meta_signature, verify_webhook_signature
+from app.core.security import new_id, sign, unsign, verify_meta_signature, verify_webhook_signature
 from app.db import messages
 from app.helpline.ports import HelplineDisabled
 from app.integrations import openwa
@@ -27,7 +28,7 @@ from app.integrations.whatsapp import InboundMessage, parse_meta_webhook
 from app.services import directory, idempotency, notify
 from app.services import jobs as cmd
 from app.services.inbound import VERSIONED_CONFIRM_RE, confirm_simulated_button, handle_inbound
-from app.services.staff import active_account
+from app.services.staff import StaffIdentity, active_account, current_staff
 from app.telephony.bridge import Bridge
 from app.telephony.browser import BrowserProvider
 from app.telephony.plivo import PlivoProvider, inbound_ticket, take_inbound_ticket
@@ -226,8 +227,8 @@ async def _sse(request: Request, ctx: AppContext, *topics: str) -> StreamingResp
                     active_account, ctx.engine, staff.shop_id, staff.id,
                 ):
                     break
-                if msg is None:
-                    yield ": keepalive\n\n"
+                if msg is None:  # a named event, so the page can tell a silent dead stream from a quiet shop
+                    yield "event: ping\ndata: {}\n\n"
                     continue
                 yield f"event: update\ndata: {json.dumps(msg, ensure_ascii=False)}\n\n"
 
@@ -238,6 +239,37 @@ async def _sse(request: Request, ctx: AppContext, *topics: str) -> StreamingResp
 
 @router.get("/stream")
 async def stream_owner(request: Request, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    return await _sse(request, ctx, shop_topic(shop_id), f"owner:{shop_id}")
+
+
+TICKET_S = 60  # a ticket only opens a stream; the stream itself stays up
+
+
+def _ticket_secret(ctx: AppContext) -> str:
+    return ctx.settings.secret_key + ":sse"  # never valid as a session cookie, and a cookie is never a ticket
+
+
+@router.get("/stream/ticket")
+def stream_ticket(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    """Live updates go straight to the API origin: Vercel's rewrite closes a stream after ~2 minutes and the
+    page then misses what happened until it reconnects (17 Dec test: cut at 135 s). The session cookie belongs to
+    the web origin, so the page trades it here for a short-lived signed ticket."""
+    staff = current_staff.get()
+    ticket = sign({"shop": shop_id, "staff": staff.id if staff else None, "iat": int(time.time())}, _ticket_secret(ctx))
+    return {"url": f"{ctx.settings.public_api_url.rstrip('/')}/api/stream/live?t={ticket}", "expires_s": TICKET_S}
+
+
+@router.get("/stream/live")
+async def stream_live(request: Request, t: str = Query(..., max_length=600), ctx: AppContext = Depends(get_ctx)):
+    payload = unsign(t, _ticket_secret(ctx), max_age_s=TICKET_S)
+    if not payload or not payload.get("shop"):
+        raise ApiError(401, "ticket_expired", "ask for a new stream ticket")
+    shop_id, staff_id = payload["shop"], payload.get("staff")
+    if staff_id:
+        row = await asyncio.to_thread(active_account, ctx.engine, shop_id, staff_id)
+        if row is None:
+            raise ApiError(401, "login_required", "this staff sign-in has been revoked")
+        request.state.staff = StaffIdentity(row.id, shop_id, row.name)
     return await _sse(request, ctx, shop_topic(shop_id), f"owner:{shop_id}")
 
 
