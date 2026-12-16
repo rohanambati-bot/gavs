@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, ClassVar
 
+from app.agent import script as S
 from app.agent.brain import OUT_SCHEMA, TOOLS, BadOutput, BrainPolicy, build_context
 from app.agent.outbound_demo import OutboundDemoPolicy
 from app.agent.policy import LANG_NAMES, Facts, Reply, _item
@@ -57,6 +58,38 @@ _INDIC = re.compile("[ऀ-ൿ]")
 NUMBER_WORDS = re.compile(r"(?i)\b(?:hundred|thousand|lakh|lakhs|crore)\b|हज़ार|हजार|लाख|करोड़|వేల|వేయి|వెయ్యి|లక్ష|"
                           r"కోటి|ಸಾವಿರ|ನೂರು|ಲಕ್ಷ|ಕೋಟಿ")
 WRITES = ("log_note", "propose_due_date", "report_problem", "request_callback")
+
+
+# A spoken request for another language is handled by code, so it works with any brain or none (16 Dec 23:05 call:
+# "Can you speak with me in English?" went to the script, which only knows yes and no).
+LANG_WORDS = {
+    "en": r"english|इंग्लिश|अंग्रेज़ी|अंग्रेजी|ఇంగ్లీష్|ఇంగ్లిష్|ಇಂಗ್ಲೀಷ್|ಇಂಗ್ಲಿಷ್",
+    "hi": r"hindi|हिंदी|हिन्दी|హిందీ|ಹಿಂದಿ",
+    "te": r"telugu|तेलुगु|తెలుగు|ತೆಲುಗು",
+    "kn": r"kannada|कन्नड़|कन्नड|కన్నడ|ಕನ್ನಡ",
+}
+LANG_NAME = re.compile("|".join(f"(?P<{code}>{words})" for code, words in LANG_WORDS.items()), re.I)
+ASKS = re.compile(r"speak|talk|bol|baat|matlad|maatad|mataad|change|switch|please|mein|\blo\b|alli|"
+                  r"बोल|बात|में|మాట్లాడ|లో|ಮಾತನಾಡ|ಮಾತಾಡ|ನಲ್ಲಿ|ಅಲ್ಲಿ", re.I)
+
+
+def language_request(text: str, current: str) -> str | None:
+    """The language he asks for ("English please", "Hindi mein bolo", "Telugu lo matladu"): the last one named."""
+    named = [m.lastgroup for m in LANG_NAME.finditer(text or "")]
+    if not named or not ASKS.search(text) or named[-1] == current:
+        return None
+    return named[-1]
+
+
+def switch_reply(st: dict, lang: str) -> Reply:
+    st["voice_language"] = lang
+    if isinstance(st.get("brain_context"), dict):
+        st["brain_context"].update(language=lang, language_name=LANG_NAMES[lang])
+    spoken = S.line(lang, "lang_changed")
+    st.setdefault("history", []).append({"who": "agent", "text": spoken})
+    st["turn_info"] = {"via": "language", "ms": 0, "errors": []}
+    return Reply([spoken], english=[S.line("en", "lang_changed")], understood=f"Asked to speak {LANG_NAMES[lang]}.",
+                 question=True, lang=lang)
 
 
 def copy_line(lang: str, key: str) -> tuple[str, str]:

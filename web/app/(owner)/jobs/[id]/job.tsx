@@ -3,11 +3,11 @@
 import { ArrowLeft, Check, MessageCircle, PackageOpen, PencilLine, PhoneCall, Plus, Printer } from "lucide-react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSWRConfig } from "swr";
 import { AgentDeskCard } from "@/components/owner/agent-desk";
 import { CallTranscript } from "@/components/owner/call-transcript";
-import { LivePhoneTranscript } from "@/components/owner/live-phone-transcript";
+import { JobCallBar, useLiveCall } from "@/components/owner/job-call-bar";
 import { DateChangeCard } from "@/components/owner/date-change";
 import { CorrectionSheet, PaymentsPanel, SettlementPanel, TopUpSheet } from "@/components/owner/job-panels";
 import { RefinerPanel } from "@/components/owner/refiner-panel";
@@ -46,6 +46,9 @@ export function JobScreen() {
   const [correct, setCorrect] = useState(false);
   const [calling, setCalling] = useState(false);
   const [demoPhoneUrl, setDemoPhoneUrl] = useState<string | null>(null);
+  const { line, callId, call } = useLiveCall(id, Boolean(me?.live_phone));
+  const heard = call?.transcript.length ?? 0;
+  useEffect(() => { if (heard) void mutate(); }, [heard, call?.status, mutate]); // each turn may have changed the job
 
   if (error) return <Empty title={errorText(error)}><Link href="/jobs" className="font-semibold text-bahi">{t("nav.jobs")}</Link></Empty>;
   if (!job) return <div className="space-y-4"><Skeleton className="h-10 w-72" /><Skeleton className="h-80" /></div>;
@@ -58,6 +61,9 @@ export function JobScreen() {
   const whatsapp = job.messages.filter((m) => m.kind.startsWith("parchi_")).at(-1);
   const latestNotice = job.messages.filter((m) => m.direction === "out" && m.to_role === "karigar").at(-1);
   const todayIso = today?.today ?? "";
+  // What the live practice call changed, shown in place on this job: the events it wrote and its date proposal.
+  const fromCall = new Set(callId ? job.timeline.filter((e) => e.payload.call_id === callId).map((e) => e.seq) : []);
+  const callProposal = callId && pending?.call_id === callId ? pending : undefined;
   const extra: { label: string; icon: React.ReactNode; onSelect: () => void; ghost?: boolean }[] = [
     ...(open ? [{ label: t("job.detail.top_up"), icon: <Plus className="size-4" aria-hidden />, onSelect: () => setTopUp(true) }] : []),
     ...(s.status !== "settled" && s.status !== "paid"
@@ -125,13 +131,20 @@ export function JobScreen() {
 
       <TermChanges changes={s.term_changes} endpoint={`/api/jobs/${job.id}/term-change`} onChanged={() => mutate()} />
 
-      {pending && !(me?.live_phone && job.calls.some((call) => call.transport === "vobiz" && call.id === pending.call_id)) &&
-        <DateChangeCard jobId={job.id} jobNo={job.job_no} karigar={job.karigar.name} proposal={pending} />}
+      {line && <JobCallBar line={line} call={call} />}
+
+      {pending && <div data-glow={callProposal ? "true" : undefined} className={callProposal ? "live-glow rounded-2xl" : ""}>
+        {callProposal && <p className="px-4 pt-3 text-sm font-semibold text-gold">Asked on the call · waiting for owner</p>}
+        <DateChangeCard jobId={job.id} jobNo={job.job_no} karigar={job.karigar.name} proposal={pending}
+          approveLabel={callProposal ? "Approve as owner" : undefined} />
+      </div>}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-6">
-          {me?.live_phone && job.calls.filter(call => call.transport === "vobiz").slice(-1)
-            .map(call => <LivePhoneTranscript key={call.id} callId={call.id} showJobLink={false} />)}
+          {callProposal && <p data-glow="true" className="live-glow rounded-xl bg-gold-soft/60 px-4 py-2 text-sm">
+            <strong>Due date on this parchi:</strong> {fmtDate(job.due_date, lang)} → {fmtDate(callProposal.new_date, lang)}
+            {" "}· waiting for owner
+          </p>}
           <ParchiSlip lang={lang} d={{
             shopName: me?.name ?? "", karigarName: job.karigar.name, jobNo: job.job_no,
             receiptId: `HGH-${String(job.job_no).padStart(4, "0")}-${s.version_seq}`, item: job.item, karat: job.karat,
@@ -175,7 +188,7 @@ export function JobScreen() {
           {s.loss && <LossCard loss={s.loss} lang={lang} />}
           {s.loss && (s.status === "loss_checked" || s.status === "settled" || s.status === "paid") && <SettlementPanel job={job} />}
           {(s.status === "settled" || s.status === "paid" || s.status === "loss_checked") && <PaymentsPanel job={job} today={todayIso} />}
-          {!s.loss && open && <OpenJobSummary job={job} />}
+          {!s.loss && open && <OpenJobSummary job={job} glow={fromCall} />}
           <RefinerPanel job={job} />
           <AgentDeskCard jobId={job.id} />
 
@@ -192,7 +205,8 @@ export function JobScreen() {
         <SectionTitle action={<Link href="/ledger" className="text-sm font-semibold text-bahi hover:underline">{t("ledger.verify")} →</Link>}>
           {t("job.detail.timeline")}
         </SectionTitle>
-        <Card className="p-5"><Timeline events={job.timeline} karigar={job.karigar.name} lang={lang} hideDisputeHeading={me?.demo} /></Card>
+        <Card className="p-5"><Timeline events={job.timeline} karigar={job.karigar.name} lang={lang} hideDisputeHeading={me?.demo}
+          glow={(e) => fromCall.has(e.seq)} /></Card>
       </section>
 
       <TopUpSheet job={job} open={topUp} onClose={() => setTopUp(false)} />
@@ -250,7 +264,7 @@ function WhatsAppStatus({ label, message, fresh }: { label: string; message: Job
   );
 }
 
-function OpenJobSummary({ job }: { job: JobDetail }) {
+function OpenJobSummary({ job, glow }: { job: JobDetail; glow: Set<number> }) {
   const { t } = useT();
   const returns = job.state.returns;
   return (
@@ -261,7 +275,10 @@ function OpenJobSummary({ job }: { job: JobDetail }) {
       {job.state.notes.length > 0 && (
         <ul className="mt-4 space-y-2">
           {job.state.notes.slice(-3).map((n) => (
-            <li key={n.seq} className="rounded-xl bg-paper-deep/60 px-3 py-2 text-sm text-ink-soft">“{n.text}”</li>
+            <li key={n.seq} data-glow={glow.has(n.seq) ? "true" : undefined}
+              className={`rounded-xl bg-paper-deep/60 px-3 py-2 text-sm text-ink-soft ${glow.has(n.seq) ? "live-glow" : ""}`}>
+              {glow.has(n.seq) && <span className="block text-xs font-semibold text-gold">Said on the call</span>}“{n.text}”
+            </li>
           ))}
         </ul>
       )}

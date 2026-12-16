@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
@@ -19,6 +20,8 @@ from app.integrations.sarvam import CharMeter, SarvamClient
 from app.integrations.storage import LocalStorage
 from app.integrations.whatsapp import WhatsAppProvider, make_whatsapp
 from app.telephony import make_telephony
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -101,6 +104,8 @@ def build_context(settings: Settings, *, engine: Engine | None = None) -> AppCon
         })
         carrier_lyzr = LyzrClient(carrier)
         carrier_gemini = GeminiClient(carrier, meter=RequestMeter(engine, carrier))
+        log.warning("carrier call brains: gemini=%s lyzr=%s call_brain=%s", carrier_gemini.enabled,
+                    carrier_lyzr.ready("call"), carrier.call_brain)  # booleans only: never a key
         ctx.carrier_ctx = replace(
             ctx, settings=carrier, carrier_voice=True, sarvam=SarvamClient(carrier, meter=CharMeter(engine, carrier)),
             lyzr=carrier_lyzr, gemini=carrier_gemini, ai=AI(carrier_lyzr, carrier_gemini),
