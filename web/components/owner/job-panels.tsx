@@ -12,6 +12,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { api, errorText } from "@/lib/api";
 import { daysBetween, formatMg, formatPaise, istDate } from "@/lib/format";
+import { useMe } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import { newIdempotencyKey } from "@/lib/offline";
 import { updatePracticeTour } from "@/lib/practice-tour";
@@ -127,6 +128,7 @@ function Approval({ who, done }: { who: string; done: boolean }) {
 }
 
 export function PaymentsPanel({ job, today }: { job: JobDetail; today: string }) {
+  const { data: me } = useMe();
   const { t } = useT();
   const refresh = useRefresh(job.id);
   const [open, setOpen] = useState(false);
@@ -222,7 +224,7 @@ export function PaymentsPanel({ job, today }: { job: JobDetail; today: string })
               <p className="text-xs text-muted">{[t("pay.recorded_shop"), p.confirmed && t("pay.confirmed_worker"),
                 p.bank_match && t("pay.bank_matched")].filter(Boolean).join(" · ")}</p>
               {p.dispute && <p className="text-xs font-bold text-bad">{t("pay.disputed")}</p>}
-              {!p.bank_match && (p.method === "upi" || p.method === "bank") && (
+              {me && !me.staff_name && !p.bank_match && (p.method === "upi" || p.method === "bank") && (
                 <Button size="sm" variant="secondary" onClick={() => setMatch({ seq: p.seq, reference: "" })}>
                   {t("pay.match")}
                 </Button>

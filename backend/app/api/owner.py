@@ -9,7 +9,17 @@ from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFil
 from sqlalchemy import insert, select
 
 from app.agent import calls as agent_calls
-from app.api.deps import ApiError, clear_session, get_ctx, limit, non_practice_shop, owner_shop, set_session, shop_admin
+from app.api.deps import (
+    ApiError,
+    clear_session,
+    get_ctx,
+    limit,
+    non_practice_shop,
+    owner_shop,
+    set_session,
+    shop_admin,
+    shop_owner,
+)
 from app.api.schemas import (
     AskIn,
     CallIn,
@@ -214,7 +224,7 @@ def karigar_detail(karigar_id: str, shop_id: str = Depends(owner_shop), ctx: App
 
 
 @router.put("/karigars/{karigar_id}/upi")
-def karigar_upi(karigar_id: str, body: UpiIn, shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+def karigar_upi(karigar_id: str, body: UpiIn, shop_id: str = Depends(shop_owner), ctx: AppContext = Depends(get_ctx)):
     try:
         with write_begin(ctx.engine) as conn:
             upi = directory.set_upi_id(conn, karigar_id, body.upi_id, shop_id=shop_id)
@@ -385,7 +395,7 @@ def jobs_pay(job_id: str, body: PaymentIn, request: Request, response: Response,
 
 @router.post("/jobs/{job_id}/payments/{payment_seq}/bank-match")
 def jobs_match_payment(job_id: str, payment_seq: int, body: PaymentMatchIn,
-                       shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+                       shop_id: str = Depends(shop_owner), ctx: AppContext = Depends(get_ctx)):
     cmd.verify_payment(ctx, shop_id=shop_id, job_id=job_id, payment_seq=payment_seq,
                        statement_reference=body.statement_reference)
     return _detail(ctx, shop_id, job_id)
