@@ -190,7 +190,7 @@ export function ParchiScreen() {
                     className="mt-1 block w-full max-w-48 rounded-xl border border-line-strong bg-paper px-3 py-2"
                     value={settlementPin} onChange={event => setSettlementPin(event.target.value.replace(/[^0-9]/g, ""))} />
                 </label>
-                {guided && tour.practice.parchi_url.endsWith(`/p/${token}`) &&
+                {guided && data.practice_workspace === tour.practice.shop_id &&
                   <p className="text-sm text-muted">{w.practicePin} {tour.practice.pin_hint}</p>}
                 <div className="grid grid-cols-2 gap-2">
                 <Button size="lg" variant="ok" disabled={!pinReady} loading={busy === "settle"} onClick={async () => {
