@@ -5,7 +5,8 @@ import hmac
 import json
 import re
 import secrets
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -14,7 +15,7 @@ from starlette.websockets import WebSocketDisconnect
 from app.helpline import service
 from app.helpline.carrier_gate import CarrierGate
 from app.telephony import vobiz_state as store
-from app.telephony.vobiz import PREFIX, VobizProvider, digest, normalize_number
+from app.telephony.vobiz import PREFIX, VobizProvider, digest, normalize_indian_mobile
 
 CALLER = "+919000000011"
 OTHER = "+919000000012"
@@ -57,12 +58,19 @@ def carrier(app_ctx, monkeypatch):
         yield mock
 
 
-def practice(browser, number=CALLER):
+def practice(browser):
     response = browser.post("/api/demo/jury/enter", json={"language": "en"})
     assert response.status_code == 201
-    code = browser.post(CARD + "/code", json={"phone": number})
-    assert code.status_code == 200
-    return response.json(), code.json()["code"]
+    return response.json()
+
+
+def submission(browser, phone=CALLER, **extra):
+    payload = {"phone": phone, "language": "te", "consent": True, "attempt": str(uuid4()), **extra}
+    return browser.post(CARD, json=payload)
+
+
+def call_id(mock):
+    return parse_qs(urlsplit(mock["outbound"][-1]["answer_url"]).query)["call_id"][0]
 
 
 def webhook(browser, ctx, event, *, ref=REF, caller=CALLER, callee=LINE, callback=None, nonce=None,
@@ -109,186 +117,167 @@ def heard(socket):
             return base64.b64decode(frame["media"]["payload"]).decode()
 
 
-def test_vobiz_inbound_stream_binds_workspace_then_separates_pin_and_publishes_sse(client, app_ctx, carrier, monkeypatch):
-    room, code = practice(client)
-    sent = []
-    monkeypatch.setattr(app_ctx.hub, "publish", lambda topic, message: sent.append((topic, message["kind"])))
-    response = webhook(client, app_ctx, "answer")
-    assert response.status_code == 200
-    assert 'streamTimeout="180"' in response.text
-    with client.websocket_connect(stream_path(response)) as socket:
-        send_start(socket)
-        assert heard(socket) == "carrier_code"
-        # The gate accepts digits after hearing the prompt. Wait for bridge prompt_done on a quiet tick.
-        import time
-
-        time.sleep(1.2)
-        for digit in code + "#":
-            socket.send_json({"event": "dtmf", "dtmf": {"digit": digit}})
-        assert heard(socket) == "carrier_code_accepted"
-        assert heard(socket) == "lang_greet"
-        from app.helpline.language import OPTIONS
-
-        assert [heard(socket) for _ in OPTIONS] == [option.key for option in OPTIONS]
-        time.sleep(1.2)
-        socket.send_json({"event": "dtmf", "dtmf": {"digit": "1"}})
-        assert heard(socket) == "confirm_identity"
-        socket.send_json({"event": "dtmf", "dtmf": {"digit": "1"}})
-        assert heard(socket) == "enter_pin"
-        for digit in "2468#":
-            socket.send_json({"event": "dtmf", "dtmf": {"digit": digit}})
-        assert heard(socket) == "welcome"
-        assert heard(socket) == "menu"
-        assert store.read(app_ctx)["calls"]["in_" + REF]["shop"] == room["shop_id"]
-        socket.send_json({"event": "stop"})
-    assert (f"shop:{room['shop_id']}", "phone_line") in sent
-    assert client.get(CARD).json()["callback_ready"]
-
-
-def test_vobiz_code_is_one_time_and_lookup_is_bound_to_caller_and_workspace(client, anon, app_ctx, carrier):
-    first, code = practice(client)
-    second, foreign_code = practice(anon, OTHER)
-    assert webhook(client, app_ctx, "answer").text.startswith("<Response><Stream")
-    row = store.take_stream(app_ctx, "in_" + REF)
-    gate = CarrierGate(app_ctx, "in_" + REF, REF, row)
-    gate.on_start()
-    gate.prompt_done()
-    for digit in foreign_code + "#":
-        result = gate.on_digit(digit)
-    if code == foreign_code:
-        # Identical keypad digits on another handset still resolve only to this handset's workspace.
-        assert result[0].key == "carrier_code_accepted"
-    else:
-        assert result[0].key == "wrong_code_2"
-        gate.prompt_done()
-        for digit in code + "#":
-            result = gate.on_digit(digit)
-        assert result[0].key == "carrier_code_accepted"
-    assert store.read(app_ctx)["verified"][first["shop_id"]]["worker"] == first["karigar_id"]
-    assert second["shop_id"] not in store.read(app_ctx)["verified"]
-    assert client.get(f"/api/jobs/{second['job_id']}").status_code == 404
-    assert "<Hangup" in webhook(client, app_ctx, "answer", ref="carrier-reference-002").text
-    assert anon.post(CARD + "/callback", json={"phone": CALLER}).json()["error"]["code"] == "number_unverified"
-
-
-def test_vobiz_three_wrong_codes_and_expired_code_cannot_start_pin(client, app_ctx, carrier, monkeypatch):
-    _, real = practice(client)
-    assert "<Stream" in webhook(client, app_ctx, "answer").text
-    row = store.take_stream(app_ctx, "in_" + REF)
-    gate = CarrierGate(app_ctx, "in_" + REF, REF, row)
-    gate.on_start()
-    fixed = store.now()
-    monkeypatch.setattr(store, "now", lambda: fixed + 1801)
-    # Restore the carrier deadline to test a code expiring during a pending call.
-    with store.state(app_ctx) as data:
-        data["calls"]["in_" + REF].update(status="streaming", until=fixed + 1900)
-    for wanted in ("wrong_code_2", "wrong_code_1", "carrier_code_denied"):
-        gate.prompt_done()
-        for digit in real + "#":
-            result = gate.on_digit(digit)
-        assert result[0].key == wanted
-    assert result[-1].reason == "workspace_code" and gate.inner is None
-
-
-def test_vobiz_callback_requires_verified_number_and_reserves_it_once(client, app_ctx, carrier):
-    _, code = practice(client)
-    body = {"phone": CALLER}
-    assert client.post(CARD + "/callback", json=body).status_code == 409
-    webhook(client, app_ctx, "answer")
-    store.take_stream(app_ctx, "in_" + REF)
-    assert store.redeem(app_ctx, "in_" + REF, code)[0]
-    assert client.post(CARD + "/callback", json=body).json() == {"accepted": True}
-    assert client.post(CARD + "/callback", json={"phone": CALLER[3:]}).json()["error"]["code"] == "callback_used"
-    assert len(carrier["outbound"]) == 1
-    placed = carrier["outbound"][0]
-    assert placed["to"] == CALLER and placed["time_limit"] == 180
-    from urllib.parse import parse_qs
-
-    ident = parse_qs(urlsplit(placed["answer_url"]).query)["call_id"][0]
-    answer = webhook(client, app_ctx, "answer", ref="carrier-callback-01", caller=LINE, callee=CALLER, callback=ident)
-    assert "<Stream" in answer.text
-    assert webhook(client, app_ctx, "hangup", ref="carrier-callback-01", callback=ident).status_code == 200
-    assert "<Stream" not in webhook(client, app_ctx, "answer", ref="carrier-callback-01",
-                                   caller=LINE, callee=CALLER, callback=ident).text
-
-
-@pytest.mark.parametrize(("field", "expected"), [
-    ("vobiz_calls_per_day", "daily_cap"),
-    ("vobiz_calls_per_number_per_day", "number_cap"),
+@pytest.mark.parametrize("raw", [
+    "9876543210", "09876543210", "919876543210", "+919876543210", "+91 98765 43210",
+    "+91 98765-43210", "98765-43210", "(+91) 98765 43210", "(98765).43210", "[98765] 43210",
 ])
-def test_vobiz_caps_close_line_and_keep_simulator_available(client, app_ctx, carrier, field, expected):
-    setattr(app_ctx.settings, field, 1)
+def test_normalizes_common_indian_mobile_formats(raw):
+    assert normalize_indian_mobile(raw) == "+919876543210"
+
+
+@pytest.mark.parametrize("raw", ["987654321", "5876543210", "98ABC43210", "+91 11 2345 6789", "++919876543210"])
+def test_rejects_invalid_mobile_formats(raw):
+    with pytest.raises(ValueError):
+        normalize_indian_mobile(raw)
+
+
+def test_outbound_requires_an_isolated_session_valid_number_and_explicit_consent(client, anon, carrier):
+    ordinary = submission(client)
+    assert ordinary.status_code in (401, 403)
+    assert submission(anon).status_code == 401
     practice(client)
-    assert "<Stream" in webhook(client, app_ctx, "answer").text
-    blocked = client.get(CARD).json()
-    assert blocked["reason"] == expected and blocked["number"] is None and blocked["simulator"].startswith("/phone/")
-    assert "<Stream" not in webhook(client, app_ctx, "answer", ref="carrier-reference-004").text
+    assert submission(client, consent=False).json()["error"]["code"] == "consent_required"
+    assert submission(client, phone="+91 11 2345 6789").json()["error"]["code"] == "bad_number"
+    assert carrier["outbound"] == []
 
 
-@pytest.mark.parametrize(("temporary_balance", "expected"), [(9, "low_balance"), (None, "balance_unavailable")])
-def test_vobiz_balance_gate_fails_closed_in_both_directions(client, app_ctx, carrier, temporary_balance, expected):
-    _, code = practice(client)
-    assert "<Stream" in webhook(client, app_ctx, "answer").text
-    store.take_stream(app_ctx, "in_" + REF)
-    assert store.redeem(app_ctx, "in_" + REF, code)[0]
-    assert client.post(CARD + "/code", json={"phone": OTHER}).status_code == 200
-    carrier["available"] = temporary_balance
-    denied = client.post(CARD + "/callback", json={"phone": CALLER})
-    assert denied.json()["error"]["code"] == expected
-    assert not carrier["outbound"]
-    assert "<Stream" not in webhook(client, app_ctx, "answer", ref="carrier-reference-005", caller=OTHER).text
-    assert client.get(CARD).json()["reason"] == expected
-
-
-def test_vobiz_both_allowlists_are_enforced(client, app_ctx, carrier):
-    app_ctx.settings.vobiz_inbound_allowlist = CALLER
-    _, code = practice(client)
-    assert client.post(CARD + "/code", json={"phone": OTHER}).json()["error"]["code"] == "test_number"
-    assert "<Stream" not in webhook(client, app_ctx, "answer", caller=OTHER).text
-    assert "<Stream" in webhook(client, app_ctx, "answer").text
-    store.take_stream(app_ctx, "in_" + REF)
-    assert store.redeem(app_ctx, "in_" + REF, code)[0]
-    app_ctx.settings.vobiz_dial_allowlist = OTHER
-    assert client.post(CARD + "/callback", json={"phone": CALLER}).json()["error"]["code"] == "test_number"
-    assert not carrier["outbound"]
-    assert normalize_number("00919000000011") == CALLER
-
-
-def test_vobiz_requires_v3_and_token_and_deduplicates_answer_and_out_of_order_hangup(client, app_ctx, carrier):
+def test_outbound_dial_is_normalized_signed_and_idempotent(client, app_ctx, carrier):
     practice(client)
-    assert webhook(client, app_ctx, "answer", token=False).status_code == 403
-    assert webhook(client, app_ctx, "answer", signature=False).status_code == 403
-    assert webhook(client, app_ctx, "answer", form_signature=False).status_code == 403
-    assert webhook(client, app_ctx, "answer", callback="callback_unauth", binding=False).status_code == 403
-    assert webhook(client, app_ctx, "hangup", ref="already-finished-01").status_code == 200
-    assert "<Stream" not in webhook(client, app_ctx, "answer", ref="already-finished-01").text
-    first = webhook(client, app_ctx, "answer", nonce="retry-fixture")
-    retry = webhook(client, app_ctx, "answer", nonce="retry-fixture")
-    assert first.text == retry.text and "<Stream" in first.text
-    assert webhook(client, app_ctx, "answer", caller=OTHER, nonce="retry-fixture").status_code == 403
-    assert store.take_stream(app_ctx, "in_" + REF)
-    assert store.take_stream(app_ctx, "in_" + REF) is None
-    for _ in range(2):
-        assert webhook(client, app_ctx, "hangup").status_code == 200
-    assert "<Stream" not in webhook(client, app_ctx, "answer").text
-
-
-def test_vobiz_timeout_is_terminal_and_never_redials(client, app_ctx, carrier):
-    _, code = practice(client)
-    webhook(client, app_ctx, "answer")
-    store.take_stream(app_ctx, "in_" + REF)
-    store.redeem(app_ctx, "in_" + REF, code)
-    carrier["timeout"] = True
-    assert client.post(CARD + "/callback", json={"phone": CALLER}).status_code == 503
-    assert client.post(CARD + "/callback", json={"phone": CALLER}).status_code == 409
+    attempt = str(uuid4())
+    for phone in ("(+91) 90000-00011", "09000000011"):
+        assert submission(client, phone, attempt=attempt).json() == {"status": "ringing"}
+    assert submission(client, OTHER, attempt=attempt).json()["error"]["code"] == "request_conflict"
     assert len(carrier["outbound"]) == 1
-    app_ctx.settings.call_max_seconds = 1
+    placed, = carrier["outbound"]
+    assert placed["to"] == CALLER and placed["time_limit"] == 180
+    for name in ("answer", "hangup"):
+        url = urlsplit(placed[name + "_url"])
+        assert url.path == f"{PREFIX}/{name}"
+        assert parse_qs(url.query)["k"] == [app_ctx.settings.vobiz_webhook_token]
+        assert placed[name + "_method"] == "POST"
+    assert CALLER not in repr(store.read(app_ctx))
+
+
+@pytest.mark.parametrize(("available", "reason"), [(9, "low_balance"), (None, "balance_unavailable")])
+def test_outbound_balance_gate_fails_closed(client, carrier, available, reason):
+    carrier["available"] = available
     practice(client)
-    ref = "carrier-timeout-003"
-    answer = webhook(client, app_ctx, "answer", ref=ref)
-    with client.websocket_connect(stream_path(answer)) as sock, pytest.raises(WebSocketDisconnect):
-        sock.receive_json()
-    assert store.take_stream(app_ctx, "in_" + ref) is None
+    assert client.get(CARD).json()["reason"] == reason
+    assert submission(client).json()["error"]["code"] == reason
+    assert carrier["outbound"] == []
+
+
+def test_caps_apply_across_workspaces_and_equivalent_numbers(client, anon, app_ctx, carrier):
+    practice(client)
+    practice(anon)
+    assert submission(client).status_code == 200
+    assert submission(anon, "(+91) 90000.00011").json()["error"]["code"] == "number_cap"
+    app_ctx.settings.vobiz_calls_per_day = 1
+    assert anon.get(CARD).json()["reason"] == "daily_cap"
+    assert submission(anon, OTHER).json()["error"]["code"] == "daily_cap"
+    assert len(carrier["outbound"]) == 1
+
+
+def test_dial_allowlist_accepts_equivalent_input_and_blocks_other_numbers(client, app_ctx, carrier):
+    practice(client)
+    app_ctx.settings.vobiz_dial_allowlist = "(+91) 90000.00011"
+    assert submission(client, OTHER).json()["error"]["code"] == "test_number"
+    assert submission(client).status_code == 200
+    assert len(carrier["outbound"]) == 1
+
+
+def test_carrier_timeout_returns_failed_and_retries_do_not_redial(client, carrier):
+    carrier["timeout"] = True
+    practice(client)
+    attempt = str(uuid4())
+    assert submission(client, attempt=attempt).json() == {"status": "failed"}
+    assert submission(client, attempt=attempt).json() == {"status": "failed"}
+    assert client.get(CARD).json()["status"] == "failed"
+    assert len(carrier["outbound"]) == 1
+
+
+def test_signed_outbound_only_callbacks_and_out_of_order_hangup(client, app_ctx, carrier):
+    practice(client)
+    assert submission(client).status_code == 200
+    ident = call_id(carrier)
+    valid = dict(caller=LINE, callee=CALLER, callback=ident)
+    assert webhook(client, app_ctx, "answer").status_code == 400
+    for field in ("token", "signature", "form_signature", "binding"):
+        assert webhook(client, app_ctx, "answer", **valid, **{field: False}).status_code == 403
+    assert webhook(client, app_ctx, "answer", caller=LINE, callee=OTHER, callback=ident).text == (
+        "<Response><Hangup/></Response>"
+    )
+    assert webhook(client, app_ctx, "hangup", **valid).status_code == 200
+    assert webhook(client, app_ctx, "hangup", **valid).status_code == 200
+    assert "<Hangup/>" in webhook(client, app_ctx, "answer", **valid).text
+    assert client.get(CARD).json()["status"] == "ended"
+
+
+def test_outbound_pin_opens_only_its_workspace_and_extension_remains_pending(
+    client, anon, app_ctx, carrier, monkeypatch,
+):
+    from datetime import date, timedelta
+
+    from sqlalchemy import select
+
+    from app.agent import calls as conversation
+    from app.core.realtime import shop_topic
+    from app.db import calls
+
+    room = practice(client)
+    other = practice(anon)
+    pin = client.get(CARD).json()["pin"]
+    assert len(pin) == 4
+    sent = []
+    monkeypatch.setattr(app_ctx.hub, "publish", lambda topic, msg: sent.append((topic, msg["kind"])))
+    assert submission(client).json()["status"] == "ringing"
+    assert anon.get(CARD).json()["status"] == "idle"
+    assert submission(anon, attempt=str(uuid4())).status_code == 409
+    ident = call_id(carrier)
+    valid = dict(caller=LINE, callee=CALLER, callback=ident, nonce="same-signed-nonce")
+    response = webhook(client, app_ctx, "answer", **valid)
+    assert response.text == webhook(client, app_ctx, "answer", **valid).text
+    path = stream_path(response)
+    with client.websocket_connect(path) as socket:
+        send_start(socket)
+        assert heard(socket) == "enter_pin"
+        with pytest.raises(WebSocketDisconnect), client.websocket_connect(path):
+            pass
+        assert (shop_topic(room["shop_id"]), "phone_line") in sent
+        assert all(topic != shop_topic(other["shop_id"]) for topic, _ in sent)
+
+    gate = CarrierGate(app_ctx, store.read(app_ctx)["calls"][ident])
+    assert gate.lang == "te"
+    gate.prompt_done()
+    for digit in pin:
+        gate.on_digit(digit)
+    opened, = gate.on_digit("#")
+    with app_ctx.engine.connect() as conn:
+        call = conn.execute(select(calls).where(calls.c.id == opened.call_id)).mappings().one()
+    assert call["shop_id"] == room["shop_id"] and call["karigar_id"] == room["karigar_id"]
+    assert call["state"]["voice_language"] == "te" and call["transcript"]
+    original = client.get(f"/api/jobs/{room['job_id']}").json()["due_date"]
+    spoken = conversation.say(app_ctx, opened.call_id, "నాకు ఇంకా రెండు రోజులు కావాలి")
+    assert spoken.end is None
+    assert conversation.say(app_ctx, opened.call_id, "అవును").end[0] == "new_date_proposed"
+    job = client.get(f"/api/jobs/{room['job_id']}").json()
+    assert job["due_date"] == original
+    assert job["due_proposal"]["new_date"] == (date.fromisoformat(original) + timedelta(days=2)).isoformat()
+    assert anon.get(f"/api/jobs/{room['job_id']}").status_code == 404
+    assert (shop_topic(room["shop_id"]), "event") in sent
+
+
+def test_wrong_workspace_pin_ends_call_after_three_tries(client, app_ctx, carrier):
+    room = practice(client)
+    assert submission(client).status_code == 200
+    gate = CarrierGate(app_ctx, store.read(app_ctx)["calls"][call_id(carrier)])
+    wrong = str((int(store.workspace_pin(app_ctx, room["shop_id"])) + 1) % 10000).zfill(4)
+    for _ in range(3):
+        gate.prompt_done()
+        for digit in wrong:
+            gate.on_digit(digit)
+        result = gate.on_digit("#")
+    assert result[-1].reason == "practice_pin"
 
 
 def test_vobiz_lyzr_can_fall_through_to_gemini_without_duplicate_turn(app_ctx, carrier, monkeypatch):
@@ -349,9 +338,8 @@ def test_vobiz_switch_off_keeps_browser_only_and_blocks_all_carrier_traffic(clie
         assert "live_phone" not in session
         assert session["integrations"]["telephony"] == "browser"
         assert session["integrations"]["whatsapp"] == "simulator"
-        assert client.get(CARD).status_code == 404
-        assert client.post(CARD + "/code", json={"phone": CALLER}).status_code == 404
-        assert client.post(CARD + "/callback", json={"phone": CALLER}).status_code == 404
+        assert client.get(CARD).json()["reason"] == "line_off"
+        assert submission(client).status_code == 404
         assert webhook(client, app_ctx, "answer").status_code == 404
         assert webhook(client, app_ctx, "hangup").status_code == 404
         with pytest.raises(WebSocketDisconnect) as denied, client.websocket_connect(

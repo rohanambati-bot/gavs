@@ -87,7 +87,7 @@ export function TodayScreen() {
         </section>
       )}
 
-      {me?.live_phone && <PhoneLine key={me.shop_id} />}
+      {me?.shop_id.startsWith("shop_jury_") && <PhoneLine key={me.shop_id} live={!!me.live_phone} />}
       <AgentDeskCard />
       <AskCard />
 

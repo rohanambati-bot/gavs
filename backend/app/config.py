@@ -128,10 +128,9 @@ class Settings(BaseSettings):
     vobiz_auth_token: str | None = None
     vobiz_number: str | None = None
     vobiz_webhook_token: str | None = None
-    vobiz_inbound_allowlist: str = ""
     vobiz_dial_allowlist: str = ""
-    vobiz_calls_per_number_per_day: int = Field(default=3, ge=1, le=100)
-    vobiz_calls_per_day: int = Field(default=15, ge=1, le=1000)
+    vobiz_calls_per_number_per_day: int = Field(default=1, ge=1, le=1)
+    vobiz_calls_per_day: int = Field(default=15, ge=1, le=15)
     vobiz_min_balance_rupees: float = Field(default=10, ge=10, allow_inf_nan=False)
     vobiz_sarvam_api_key: str | None = None
     vobiz_lyzr_api_key: str | None = None
@@ -244,7 +243,6 @@ class Settings(BaseSettings):
                 raise ValueError("Vobiz CALL_MAX_SECONDS must be between 1 and 180")
             from app.telephony.vobiz import allowed_numbers
 
-            allowed_numbers(self.vobiz_inbound_allowlist)
             allowed_numbers(self.vobiz_dial_allowlist)
         if self.whatsapp_provider == "meta":
             missing = [k for k in ("meta_wa_token", "meta_wa_phone_number_id", "meta_wa_app_secret",

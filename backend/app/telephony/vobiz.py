@@ -40,8 +40,17 @@ def normalize_number(raw: str) -> str:
     return "+" + digits
 
 
+def normalize_indian_mobile(raw: str) -> str:
+    digits = re.sub(r"[\s.()\[\]-]", "", raw).removeprefix("+").removeprefix("0")
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    if not re.fullmatch(r"[6-9][0-9]{9}", digits):
+        raise ValueError("Enter an Indian mobile number")
+    return "+91" + digits
+
+
 def allowed_numbers(raw: str) -> set[str]:
-    return {normalize_number(number) for number in raw.split(",") if number.strip()}
+    return {normalize_indian_mobile(number) for number in raw.split(",") if number.strip()}
 
 
 def number_allowed(raw: str, number: str) -> bool:
@@ -110,7 +119,7 @@ class VobizProvider:
             raise VobizError("Vobiz balance could not be verified") from None
         return balance
 
-    def place_call(self, ctx, *, call_id: str, to_phone: str) -> str | None:
+    def place_call(self, ctx, *, call_id: str, to_phone: str) -> str:
         s = ctx.settings
         if not s.vobiz_live_enabled or not number_allowed(s.vobiz_dial_allowlist, to_phone):
             raise VobizError("The callback number is not eligible")
@@ -124,7 +133,9 @@ class VobizProvider:
         ref = result.get("request_uuid")
         if isinstance(ref, list):
             ref = ref[0] if ref else None
-        return ref if isinstance(ref, str) and REFERENCE.fullmatch(ref) else None
+        if not isinstance(ref, str) or not REFERENCE.fullmatch(ref):
+            raise VobizError("Vobiz did not return a call reference")
+        return ref
 
     def hangup(self, ctx, provider_call_id: str) -> None:
         if REFERENCE.fullmatch(provider_call_id):

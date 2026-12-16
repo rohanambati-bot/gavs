@@ -20,8 +20,10 @@ from app.agent import script as S
 from app.agent.tools import DECLARATIONS, OUTCOMES, ToolBox, ToolError
 from app.domain.grounding import grounded
 from app.domain.hinglish import parse_due_date, parse_extra_days
+from app.domain.job import TransitionError
 from app.i18n import fmt_date
 from app.integrations.gemini import GeminiClient, LLMUnavailable
+from app.services.jobs import CommandError
 
 log = logging.getLogger(__name__)
 
@@ -244,6 +246,54 @@ class ScriptedPolicy:
         if st["retries"] >= 3:
             return Reply([S.line(f.lang, "bye")], ("on_track", "Inbound call ended."))
         return Reply([S.line(f.lang, "in_help")])
+
+
+
+_DEMO_EXTENSION = {
+    "en": "To request an extension for the {item}, say: I need two more days.",
+    "hi": "{item} की तारीख बढ़ाने के लिए बोलिए: मुझे दो दिन और चाहिए।",
+    "kn": "{item} ಕೆಲಸದ ದಿನಾಂಕ ವಿಸ್ತರಿಸಲು ಹೇಳಿ: ನನಗೆ ಇನ್ನೂ ಎರಡು ದಿನ ಬೇಕು.",
+    "te": "{item} పనికి గడువు పెంచమని అడగడానికి ఇలా చెప్పండి: నాకు ఇంకా రెండు రోజులు కావాలి.",
+}
+
+
+class OutboundDemoPolicy(ScriptedPolicy):
+    """A narrow voice demo with readback and a single authorized write: an owner proposal."""
+
+    def opening(self, st: dict, f: Facts, tools: ToolBox) -> Reply:
+        jobs = tools.list_open_jobs()["open_jobs"]
+        greeting = S.line(f.lang, "in_greet", name=f.name, shop=f.shop)
+        if not jobs:
+            return Reply([greeting, S.line(f.lang, "in_jobs_none")], ("on_track", "No open practice jobs."))
+        lines = [greeting, S.line(f.lang, "in_jobs", count=len(jobs))]
+        lines.extend(S.line(f.lang, "in_job_line", item=_item(j["item"], f.lang),
+                            weight=_trim(j["gold_held"].removesuffix(" g")), due=fmt_date(j["due_date"], f.lang))
+                     for j in jobs[:3])
+        job = next((j for j in jobs[:3] if date.fromisoformat(j["due_date"]) + timedelta(days=2) > f.today), None)
+        if job is None:
+            return Reply([*lines, S.line(f.lang, "bye")], ("on_track", "No practice deadline can be extended."))
+        st.update(step="extension", demo_job=job["job_no"], demo_due=job["due_date"],
+                  demo_ask=_DEMO_EXTENSION[f.lang].format(item=_item(job["item"], f.lang)))
+        return Reply([*lines, st["demo_ask"]])
+
+    def respond(self, st: dict, f: Facts, text: str, tools: ToolBox) -> Reply:
+        if st["step"] == "extension":
+            if parse_extra_days(text) == 2 and not S.NO.search(text):
+                return self._confirm(st, f, date.fromisoformat(st["demo_due"]) + timedelta(days=2))
+            return Reply([st["demo_ask"]])
+        if not S.YES.search(text) or S.NO.search(text):
+            st["step"] = "extension"
+            return Reply([st["demo_ask"]])
+        try:
+            job = tools.get_job(st["demo_job"])
+            saved = job["due_date"] == st["demo_due"] and tools.propose_due_date(
+                job_no=st["demo_job"], date=st["pending_date"], reason="Requested two more days on the demo call.",
+            ).get("saved")
+        except (ToolError, TransitionError, CommandError):
+            saved = False
+        if saved:
+            return Reply([S.line(f.lang, "date_proposed")], ("new_date_proposed", "Practice extension proposed."))
+        return Reply([S.line(f.lang, "bye")], ("on_track", "The practice deadline proposal could not be saved."))
 
 
 def _trim(weight: str) -> str:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import secrets
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -13,8 +12,7 @@ from app.core.realtime import shop_topic
 from app.db import app_settings, karigars, write_begin
 from app.telephony.vobiz import VobizError, call_limit, digest, number_allowed
 
-STATE_KEY = "vobiz_jury_line_v1"
-EXPIRES = 30 * 60
+STATE_KEY = "vobiz_jury_outbound_v1"
 ACTIVE = {"waiting", "streaming"}
 
 
@@ -38,15 +36,13 @@ def state(ctx):
         if conn.dialect.name == "postgresql":
             query = query.with_for_update()
         box = conn.execute(query).scalar_one()
-        for key in ("codes", "retired", "calls", "verified", "used", "reasons", "nonces"):
-            box.setdefault(key, {})
         stamp = now()
-        box["codes"] = {key: row for key, row in box["codes"].items() if row["expires"] > stamp}
-        box["retired"] = {key: until for key, until in box["retired"].items() if until > stamp}
-        box["verified"] = {key: row for key, row in box["verified"].items() if row["expires"] > stamp}
-        box["reasons"] = {key: row for key, row in box["reasons"].items() if row["expires"] > stamp}
+        box["calls"] = {key: row for key, row in box.get("calls", {}).items()
+                        if row["created"] > stamp - 172800}
+        box["nonces"] = {key: row for key, row in box.get("nonces", {}).items()
+                         if row["created"] > stamp - 172800}
         for row in box["calls"].values():
-            if row.get("status") in ACTIVE and row["until"] <= stamp:
+            if row["status"] in ACTIVE and row["until"] <= stamp:
                 row["status"] = "ended"
         yield box
         conn.execute(update(app_settings).where(app_settings.c.key == STATE_KEY).values(value=box))
@@ -86,59 +82,55 @@ def cap_reason(ctx, box, key: str | None) -> str | None:
     return None
 
 
-def issue(ctx, shop: str, worker: str, number: str) -> tuple[str, int]:
-    if not number_allowed(ctx.settings.vobiz_inbound_allowlist, number):
-        raise LineUnavailable("test_number")
-    if reason := budget_reason(ctx):
-        raise LineUnavailable(reason)
-    key = phone_key(ctx, number)
-    with state(ctx) as box:
-        if reason := cap_reason(ctx, box, key):
-            raise LineUnavailable(reason)
-        # Keep one active code per workspace; the same handset can hold codes for separate workspaces.
-        codes = {proof: row for proof, row in box["codes"].items() if row["shop"] != shop}
-        for proof in box["codes"].keys() - codes.keys():
-            box["retired"][proof] = box["codes"][proof]["expires"]
-        for _ in range(100):
-            code = f"{secrets.randbelow(10_000):04d}"
-            proof = digest(ctx, "code", f"{key}:{code}")
-            if proof not in codes and proof not in box["retired"]:
-                expires = int(now()) + EXPIRES
-                codes[proof] = {"shop": shop, "worker": worker, "number": key, "expires": expires}
-                box["codes"] = codes
-                box["reasons"].pop(shop, None)
-                return code, expires
-        raise LineUnavailable("line_busy")
+def workspace_pin(ctx, shop: str) -> str:
+    return f"{int(digest(ctx, 'practice-pin', shop)[:12], 16) % 10_000:04d}"
 
 
 def announce(ctx, shop: str, status: str) -> None:
     ctx.hub.publish(shop_topic(shop), {"kind": "phone_line", "status": status})
 
 
-def _new_call(ctx, key: str, direction: str) -> dict:
-    stamp = now()
-    return {"number": key, "direction": direction, "status": "waiting", "wrong": 0,
-            "day": datetime.fromtimestamp(stamp, ctx.clock.tz).date().isoformat(),
-            "until": stamp + call_limit(ctx) + 35}
+def latest(box: dict, shop: str) -> dict:
+    return max((row for row in box.get("calls", {}).values() if row["shop"] == shop),
+               key=lambda row: row["created"], default={})
 
 
-def mark_callback(ctx, shop: str, number: str, ident: str) -> None:
-    key = phone_key(ctx, number)
+def status(row: dict) -> str:
+    phase = row.get("status")
+    if phase in ACTIVE and row["until"] <= now():
+        return "ended"
+    return {"waiting": "ringing", "streaming": "connected"}.get(phase, phase or "idle")
+
+
+def duplicate(ctx, box: dict, shop: str, attempt: str, number: str, language: str) -> dict | None:
+    row = next((row for row in box.get("calls", {}).values()
+                if row["shop"] == shop and row["attempt"] == attempt), None)
+    if row and (row["number"] != phone_key(ctx, number) or row["language"] != language):
+        raise LineUnavailable("request_conflict")
+    return row
+
+
+def reserve(ctx, shop: str, worker: str, number: str, language: str, attempt: str, ident: str) -> tuple[dict, bool]:
+    if row := duplicate(ctx, read(ctx), shop, attempt, number, language):
+        return row, False
     if not number_allowed(ctx.settings.vobiz_dial_allowlist, number):
         raise LineUnavailable("test_number")
     if reason := budget_reason(ctx):
         raise LineUnavailable(reason)
+    key = phone_key(ctx, number)
     with state(ctx) as box:
-        verified = box["verified"].get(shop)
-        if not verified or verified["number"] != key:
-            raise LineUnavailable("number_unverified")
-        if key in box["used"]:
-            raise LineUnavailable("callback_used")
+        if row := duplicate(ctx, box, shop, attempt, number, language):
+            return row, False
         if reason := cap_reason(ctx, box, key):
             raise LineUnavailable(reason)
-        box["used"][key] = True  # reserve before REST. Unknown outcomes cannot be dialled again.
-        box["calls"][ident] = {**_new_call(ctx, key, "outbound"), "shop": shop, "worker": verified["worker"]}
-        box["reasons"].pop(shop, None)
+        if status(latest(box, shop)) in {"ringing", "connected"}:
+            raise LineUnavailable("workspace_busy")
+        stamp = now()
+        row = {"number": key, "shop": shop, "worker": worker, "language": language, "attempt": attempt,
+               "status": "waiting", "created": stamp, "until": stamp + call_limit(ctx) + 35,
+               "day": datetime.fromtimestamp(stamp, ctx.clock.tz).date().isoformat()}
+        box["calls"][ident] = row
+        return dict(row), True
 
 
 def remember_nonce(ctx, path: str, nonce: str, fingerprint: str) -> bool:
@@ -146,46 +138,15 @@ def remember_nonce(ctx, path: str, nonce: str, fingerprint: str) -> bool:
         key = digest(ctx, "nonce", f"{path}:{nonce}")
         known = box["nonces"].get(key)
         if known is not None:
-            return known == fingerprint
-        box["nonces"][key] = fingerprint
+            return known["fingerprint"] == fingerprint
+        box["nonces"][key] = {"fingerprint": fingerprint, "created": now()}
         return True
-
-
-def admit_inbound(ctx, ident: str, number: str) -> bool:
-    key = phone_key(ctx, number)
-    if not number_allowed(ctx.settings.vobiz_inbound_allowlist, number):
-        return False
-    existing = read(ctx).get("calls", {}).get(ident)
-    if existing:
-        return existing.get("status") in ACTIVE and existing.get("number") == key and existing["until"] > now()
-    if not any(row["number"] == key and row["expires"] > now() for row in read(ctx).get("codes", {}).values()):
-        return False
-    balance_reason = budget_reason(ctx)
-    affected = []
-    with state(ctx) as box:
-        existing = box["calls"].get(ident)
-        if existing:
-            return existing.get("status") in ACTIVE and existing.get("number") == key
-        workspaces = [row["shop"] for row in box["codes"].values() if row["number"] == key]
-        if not workspaces:
-            return False
-        reason = balance_reason or cap_reason(ctx, box, key)
-        if not reason:
-            box["calls"][ident] = _new_call(ctx, key, "inbound")
-            return True
-        for shop in workspaces:
-            box["reasons"][shop] = {"reason": reason, "expires": now() + EXPIRES, "number": key}
-            affected.append(shop)
-        box["calls"][ident] = {"status": "ended"}
-    for shop in affected:
-        announce(ctx, shop, "unavailable")
-    return False
 
 
 def attach_outbound(ctx, ident: str, ref: str, number: str) -> bool:
     with state(ctx) as box:
         row = box["calls"].get(ident)
-        if not row or row.get("status") not in ACTIVE or row.get("direction") != "outbound":
+        if not row or row["status"] not in ACTIVE:
             return False
         if row["number"] != phone_key(ctx, number) or row.get("ref", ref) != ref:
             return False
@@ -196,37 +157,23 @@ def attach_outbound(ctx, ident: str, ref: str, number: str) -> bool:
 def take_stream(ctx, ident: str) -> dict | None:
     with state(ctx) as box:
         row = box["calls"].get(ident)
-        if not row or row["status"] != "waiting":
+        if not row or row["status"] != "waiting" or not row.get("ref"):
             return None
         row["status"] = "streaming"
-        return dict(row)
+    announce(ctx, row["shop"], "connected")
+    return dict(row)
 
 
-def redeem(ctx, ident: str, entry: str) -> tuple[dict | None, int]:
+def finish(ctx, ident: str, *, provider_ref: str | None = None, failed: bool = False) -> bool:
     with state(ctx) as box:
         row = box["calls"].get(ident)
-        if not row or row["status"] != "streaming" or row.get("shop") or row["wrong"] >= 3:
-            return None, 0
-        proof = digest(ctx, "code", f"{row['number']}:{entry}") if len(entry) == 4 else ""
-        linked = box["codes"].pop(proof, None)
-        if linked:
-            box["retired"][proof] = linked["expires"]
-            row.update(shop=linked["shop"], worker=linked["worker"])
-            box["verified"][linked["shop"]] = {
-                "worker": linked["worker"], "number": row["number"], "expires": now() + EXPIRES,
-            }
-        else:
-            row["wrong"] += 1
-        return linked, max(3 - row["wrong"], 0)
-
-
-def finish(ctx, ident: str, *, provider_ref: str | None = None) -> bool:
-    with state(ctx) as box:
-        row = box["calls"].setdefault(ident, {})
-        if row.get("status") == "ended" or (provider_ref and row.get("ref", provider_ref) != provider_ref):
+        if not row or row["status"] not in ACTIVE:
             return False
-        row["status"] = "ended"
-        shop = row.get("shop")
-    if shop:
-        announce(ctx, shop, "ended")
+        if provider_ref and row.get("ref", provider_ref) != provider_ref:
+            return False
+        # A late HTTP timeout must not terminate an already connected call.
+        if failed and row.get("ref"):
+            return False
+        row["status"] = phase = "failed" if failed else "ended"
+    announce(ctx, row["shop"], phase)
     return True

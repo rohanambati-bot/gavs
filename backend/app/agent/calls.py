@@ -21,7 +21,7 @@ from typing import Any
 from sqlalchemy import and_, func, insert, select, update
 
 from app.agent.brain import BrainPolicy
-from app.agent.policy import Facts, LyzrPolicy, Reply, ScriptedPolicy
+from app.agent.policy import Facts, LyzrPolicy, OutboundDemoPolicy, Reply, ScriptedPolicy
 from app.agent.script import line, spoken_weight
 from app.agent.tools import OUTCOMES, ToolBox
 from app.agent.trace import append as append_trace
@@ -141,15 +141,17 @@ def re_ring(ctx: AppContext, call_id: str) -> dict[str, Any]:
 
 
 def start_inbound(ctx: AppContext, *, from_phone: str, transport: str = "browser",
-                  karigar_id: str | None = None) -> dict[str, Any]:
+                  karigar_id: str | None = None, practice_shop: str | None = None,
+                  voice_language: str | None = None) -> dict[str, Any]:
     """A karigar dials the line. Caller ID finds him; an unknown number hears a polite goodbye."""
     from app.services.directory import find_by_phone, get_karigar
 
     with ctx.engine.connect() as conn:
         if transport == "vobiz":
-            # A carrier call is bound by the one-time code to an exact synthetic worker.
+            # Only the authenticated outbound practice session can bind this worker.
             worker = get_karigar(conn, karigar_id) if karigar_id else None
-            who = ("karigar", worker) if worker and worker["shop_id"].startswith("shop_jury_") else None
+            who = ("karigar", worker) if (worker and practice_shop and practice_shop.startswith("shop_jury_")
+                                        and worker["shop_id"] == practice_shop and not worker["erased_at"]) else None
         else:
             who = find_by_phone(conn, from_phone, karigar_id=karigar_id)
     if who is None or who[0] != "karigar":
@@ -157,11 +159,16 @@ def start_inbound(ctx: AppContext, *, from_phone: str, transport: str = "browser
     k = who[1]
     call_id = new_id("call")
     token = call_token(ctx, call_id)
+    demo = transport == "vobiz"
+    state = {"verified": True}
+    if demo:
+        state.update(outbound_demo=True, voice_language=voice_language)
     with write_begin(ctx.engine) as conn:
         conn.execute(insert(calls).values(
-            id=call_id, shop_id=k["shop_id"], job_id=None, karigar_id=k["id"], direction="inbound",
+            id=call_id, shop_id=k["shop_id"], job_id=None, karigar_id=k["id"],
+            direction="outbound" if demo else "inbound",
             purpose="inbound", transport=transport, status="in_progress", token_hash=token_hash(token),
-            attempt_date=ctx.clock.today().isoformat(), transcript=[], state={"verified": True},  # PIN checked first
+            attempt_date=ctx.clock.today().isoformat(), transcript=[], state=state,  # PIN checked first
             created_at=ctx.clock.now_iso(), started_at=ctx.clock.now_iso(),
         ))
     reply = _run(ctx, call_id, None)
@@ -195,7 +202,8 @@ def _facts(ctx: AppContext, call: dict[str, Any]) -> Facts:
         shop = conn.execute(select(shops).where(shops.c.id == call["shop_id"])).mappings().one()
         state = conn.execute(select(jobs.c.state).where(jobs.c.id == call["job_id"])).scalar() \
             if call["job_id"] else None
-    lang = k["language"] if k["language"] in ("hi", "en", "te", "kn") else "en"
+    selected = (call["state"] or {}).get("voice_language") or k["language"]
+    lang = selected if selected in ("hi", "en", "te", "kn") else "en"
     job = None
     if state:
         job = {"job_no": state["job_no"], "item": item_name(state["item"], lang).split(" (")[0],
@@ -229,6 +237,8 @@ def _policy(ctx: AppContext, st: dict[str, Any]):
     """Chosen once per call and kept. CALL_BRAIN=lyzr (default): Lyzr, then the script, and Gemini only when Lyzr is
     not set up; =gemini: Gemini, whose failed turns go to Lyzr, then to the script; =script: the script.
     Language, identity and PIN are never up to the model."""
+    if st.get("outbound_demo"):
+        return OutboundDemoPolicy()
     if not st.get("policy"):
         mode = ctx.settings.call_brain
         lyzr_ok, gemini_ok = ctx.lyzr.ready("call"), ctx.gemini.enabled
