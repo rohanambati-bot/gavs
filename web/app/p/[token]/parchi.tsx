@@ -266,13 +266,21 @@ export function ParchiScreen() {
       {dispute !== null && <DisputeSheet key={`${dispute.kind}-${dispute.seq}`} open title={w.disputeTitle} hint={w.disputeHint} sendLabel={w.send} speakLabel={w.speak} stopLabel={w.stop}
         token={token} lang={lang} onClose={() => setDispute(null)}
         onSend={async (text, audioId) => {
-          const r = dispute.kind === "settlement"
-            ? await act("dispute", `/api/p/${token}/settlement`, { approve: false, proposal_seq: dispute.seq, text, audio_id: audioId, pin: settlementPin })
-            : await act("dispute", `/api/p/${token}/dispute`, { version_seq: dispute.seq, text, audio_id: audioId });
           if (dispute.kind === "settlement") {
+            await act("dispute", `/api/p/${token}/settlement`, { approve: false, proposal_seq: dispute.seq, text, audio_id: audioId, pin: settlementPin });
             setSettlementPin("");
             setDispute(null);
-          } else if (r === "disputed") setDispute(null);
+            return;
+          }
+          // Optimistic: he sees it on record at once; the sheet comes back if the server refuses it.
+          const sent = dispute;
+          setDispute(null);
+          setFlash(w.disputed);
+          const r = await act("dispute", `/api/p/${token}/dispute`, { version_seq: sent.seq, text, audio_id: audioId });
+          if (r !== "disputed") {
+            setFlash(null);
+            setDispute(sent);
+          }
         }} busy={busy === "dispute"} />}
     </div>
   );

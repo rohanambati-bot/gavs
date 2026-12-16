@@ -49,3 +49,31 @@ it("lets EventSource reconnect, retries terminal proxy failures and stops on unm
   expect(sources).toHaveLength(2);
   expect(sources[1].close).toHaveBeenCalledOnce();
 });
+
+it("reopens a stream that went silent and connects with a fresh ticket each time", async () => {
+  vi.useFakeTimers();
+  const sources: Source[] = [];
+  class Source extends EventTarget {
+    static CLOSED = 2;
+    readyState = 1;
+    onopen?: () => void;
+    onerror?: () => void;
+    close = vi.fn(() => { this.readyState = 2; });
+    constructor(public url: string) { super(); sources.push(this); }
+  }
+  vi.stubGlobal("EventSource", Source);
+  vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
+  let n = 0;
+  const ticket = vi.fn(async () => `https://api.example/api/stream/live?t=${++n}`);
+  const { unmount } = renderHook(() => useLive("/api/stream", vi.fn(), 120, ticket));
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(sources.map((s) => s.url)).toEqual(["https://api.example/api/stream/live?t=1"]);
+  act(() => sources[0].onopen!());
+  await act(async () => { await vi.advanceTimersByTimeAsync(20000); sources[0].dispatchEvent(new Event("ping")); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+  expect(sources).toHaveLength(1); // pings keep it alive
+  await act(async () => { await vi.advanceTimersByTimeAsync(40000 + 2000); });
+  expect(sources[0].close).toHaveBeenCalled(); // silent past 35 s: closed and reopened
+  expect(sources[1].url).toBe("https://api.example/api/stream/live?t=2");
+  unmount();
+});

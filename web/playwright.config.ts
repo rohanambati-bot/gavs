@@ -46,6 +46,7 @@ export default defineConfig({
         DATABASE_URL: `sqlite:///${DB}`,
         SECRET_KEY: "e2e-secret-key-that-is-long-enough-1234567890",
         PUBLIC_WEB_URL: WEB,
+        PUBLIC_API_URL: "http://127.0.0.1:8100", // live updates connect here directly with a ticket
         CORS_ORIGINS: WEB,
         SCHEDULER_ENABLED: "false",
         DEMO_NIGHTLY_RESET: "false",
@@ -58,6 +59,7 @@ export default defineConfig({
         // All browser contexts share the local proxy IP. Allow the full offline
         // regression's burst without changing the deployed default of 60/min.
         PUBLIC_RATE_LIMIT_PER_MINUTE: "500",
+        JURY_START_PER_MINUTE: "500", // the browser suite opens more practice workspaces than one visitor would
         STORAGE_DIR: path.join(BACKEND, "data", "e2e-uploads"),
         BACKUP_DIR: path.join(BACKEND, "data", "e2e-backups"),
         SARVAM_API_KEY: "",
