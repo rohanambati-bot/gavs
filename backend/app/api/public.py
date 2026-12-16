@@ -59,8 +59,13 @@ def _parchi(ctx: AppContext, job_id: str) -> dict:
 
 
 @router.get("/p/{token}", dependencies=PUBLIC_LIMIT)
-def parchi_get(token: str, ctx: AppContext = Depends(get_ctx)):
-    return _parchi(ctx, _job(ctx, token)["id"])
+def parchi_get(token: str, request: Request, ctx: AppContext = Depends(get_ctx)):
+    job = _job(ctx, token)
+    view = _parchi(ctx, job["id"])
+    session = session_payload(request, ctx)
+    if ctx.settings.demo_mode and job["shop_id"].startswith("shop_jury_") and session:
+        view["practice_workspace"] = job["shop_id"] if session.get("shop") == job["shop_id"] else None
+    return view
 
 
 @router.post("/p/{token}/confirm", dependencies=PUBLIC_LIMIT)

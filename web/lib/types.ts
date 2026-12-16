@@ -284,6 +284,7 @@ export type Dues = {
 };
 
 export type ParchiView = {
+  practice_workspace?: string | null;
   term_changes?: TermChange[];
   shop: { name: string; name_local: string | null };
   karigar: { name: string; name_local: string | null; language: Lang };
