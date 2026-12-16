@@ -166,6 +166,8 @@ def test_call_brain_orders_the_chain_and_a_failed_first_brain_hands_the_turn_to_
     ("Can you speak with me in English?", "te", "en"), ("English please", "hi", "en"),
     ("Hindi mein bolo", "en", "hi"), ("Telugu lo matladu", "en", "te"), ("ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ", "en", "kn"),
     ("I don't understand English, speak Telugu", "en", "te"), ("हिंदी में बात करो", "te", "hi"),
+    ("ನೀವು ನನ್ನ ಹತ್ರ ತೆಲುಗಲ್ಲಿ ಮಾತಾಡ್ಬೋದಾ?", "kn", "te"), ("can you speak Telugu with me", "kn", "te"),
+    ("ఇంగ్లీషులో మాట్లాడండి", "te", "en"), ("ಹಿಂದಿಯಲ್ಲಿ ಮಾತಾಡಿ", "kn", "hi"), ("Kannada matadi", "te", "kn"),
     ("English please", "en", None), ("yes", "en", None), ("the necklace is English style", "hi", None),
 ])
 def test_spoken_language_requests(said, current, wanted):
@@ -175,7 +177,7 @@ def test_spoken_language_requests(said, current, wanted):
 
 
 def test_a_spoken_language_switch_works_even_on_the_script(client, app_ctx, carrier):  # noqa: F811
-    app_ctx.settings.call_brain = "script"
+    app_ctx.gemini.s.gemini_api_key = None  # no brain at all: the script
     _, call = connected_call(client, app_ctx, carrier, language="te")
     reply = calls.say(app_ctx, call, "Can you speak with me in English?")
     assert reply.lang == "en" and "English" in reply.lines[0]
@@ -244,3 +246,36 @@ def test_caller_audio_reaches_the_brain_and_changes_the_job_live(client, app_ctx
     note = next(e for e in job["timeline"] if e["payload"].get("call_id") == agent_call)
     assert note["payload"]["text"] == "On track, said on the call"
     assert any(topic == shop_topic(room["shop_id"]) and msg.get("kind") == "call" for topic, msg in sent)
+
+
+@pytest.mark.parametrize(("said", "yes", "no"), [
+    ("ಇಲ್ಲ. Hello.", False, True), ("Yes, it's fine", True, False), ("ok sari", True, False), ("haan ji bilkul", True, False),
+    ("లేదు అండి", False, True), ("नहीं भाई", False, True), ("yes no", False, False), ("hello", False, False),
+])
+def test_script_fallback_hears_yes_and_no_inside_longer_answers(said, yes, no):
+    from app.agent.outbound_demo import yes_no
+
+    assert yes_no(" ".join(said.casefold().strip(" .?!,।").split())) == (yes, no)
+
+
+def test_practice_call_uses_the_brain_even_when_call_brain_is_script(client, app_ctx, carrier):  # noqa: F811
+    app_ctx.settings.call_brain = "script"
+    app_ctx.gemini = Gemini()
+    _, call = connected_call(client, app_ctx, carrier)
+    assert isinstance(calls._policy(app_ctx, calls._load(app_ctx, call)["state"]), DemoBrainPolicy)
+
+
+def test_dry_run_runs_the_call_brain_without_a_phone_call(client, anon, app_ctx, carrier):  # noqa: F811
+    gemini = app_ctx.gemini = Gemini()
+    practice(client)
+    gemini.answers += [say("The necklace weighs it all.", english="The necklace weighs it all."),
+                       {**tool("log_note", text="on track"), "say": "Good. Labour?"}]
+    out = client.post("/api/demo/phone-line/dry-run",
+                      json={"language": "kn", "utterances": ["how many grams", "the order is good", "Telugu please"]})
+    assert out.status_code == 200, out.text
+    turns = out.json()["turns"]
+    assert [t["via"] for t in turns] == ["gemini", "gemini", "language"]
+    assert turns[1]["tools"] == ["log_note"] and turns[2]["lang"] == "te"
+    assert not carrier["outbound"]  # no phone call was placed
+    assert client.get("/api/demo/phone-line").json()["status"] == "idle"
+    assert anon.post("/api/demo/phone-line/dry-run", json={"language": "kn", "utterances": ["x"]}).status_code in (401, 403)

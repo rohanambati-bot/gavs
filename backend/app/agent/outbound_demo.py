@@ -1,5 +1,6 @@
 """Scripted carrier demo. All job data and writes go through the worker's existing tools."""
 
+import re
 from datetime import date, timedelta
 
 from app.agent import script as S
@@ -95,6 +96,19 @@ NO = {
     "ಇಲ್ಲ", "ಅಲ್ಲ", "ಇಲ್ಲ ಸಿದ್ಧವಾಗುವುದಿಲ್ಲ", "ಇಲ್ಲ ಅದು ಸರಿಯಲ್ಲ",
     "కాదు", "లేదు", "కాదు సిద్ధం కాదు", "కాదు అది సరైంది కాదు",
 }
+# One clear yes or no word in a longer answer ("ಇಲ್ಲ. Hello.", "yes, it's fine"): only when the other kind is absent.
+YES_WORDS = {"yes", "yeah", "ok", "okay", "sari", "sare", "haan", "ha", "han", "avunu", "houdu",
+             "हाँ", "हां", "हा", "ठीक", "ಹೌದು", "ಸರಿ", "ಓಕೆ", "అవును", "ఔను", "సరే", "ఓకే"}
+NO_WORDS = {"no", "nope", "nahi", "nahin", "illa", "ledu", "kaadu", "नहीं", "नही", "ना", "ಇಲ್ಲ", "ಇಲ್ಲಾ", "ಅಲ್ಲ", "కాదు",
+            "లేదు"}
+
+
+def yes_no(choice: str) -> tuple[bool, bool]:
+    if choice in YES or choice in NO:
+        return choice in YES, choice in NO
+    words = set(re.findall(r"[\w\u0900-\u0DFF]+", choice))
+    yes, no = bool(words & YES_WORDS), bool(words & NO_WORDS)
+    return yes and not no, no and not yes
 
 
 def phrase(f: Facts, key: str, **values) -> tuple[str, str]:
@@ -166,7 +180,7 @@ class OutboundDemoPolicy:
     def respond(self, st: dict, f: Facts, text: str, tools: ToolBox, *, keypad=False) -> Reply:
         step, job_no = st["step"], st["demo_job"]
         choice = " ".join(text.casefold().replace("’", "'").strip(" .?!,।").split())
-        yes, no = choice in YES, choice in NO
+        yes, no = yes_no(choice)
         answer = ("Yes" if yes else "No") + (" (keypad)" if keypad else "") + "."
         if step == "days":
             days = None if no else parse_extra_days(text)

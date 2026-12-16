@@ -17,7 +17,7 @@ SOURCES = {"cached", "live_sarvam", "fallback_text", "browser_tts", "provided", 
 PHASES = {"language", "identity", "pin", "menu", "agent", "goodbye"}
 PIN_WHAT = {"enter_pin", "setup_code", "new_pin", "repeat_pin"}
 PIN_RESULT = {"ok", "wrong", "locked", "cleared", "silence", "mismatch", "saved", "short", "long"}
-BRAIN_VIA = {"gemini", "fallback_model", "lyzr", "script", "owner", "opening"}
+BRAIN_VIA = {"gemini", "fallback_model", "lyzr", "script", "owner", "opening", "language"}
 
 
 def _text(v: Any, n: int = 40) -> str:

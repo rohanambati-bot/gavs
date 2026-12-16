@@ -73,7 +73,7 @@ def card(response: Response, shop: str = Depends(owner_shop), ctx: AppContext = 
     from app.agent.demo_brain import demo_policy
 
     carrier = ctx.carrier_ctx
-    brain = demo_policy(carrier, carrier.settings.call_brain) if carrier.settings.call_brain != "script" else None
+    brain = demo_policy(carrier, carrier.settings.call_brain)
     from app.agent.tools import ToolBox
 
     jobs = ToolBox(ctx, karigar_id=worker, call_id="", job_id=None).list_open_jobs()["open_jobs"]
@@ -214,3 +214,40 @@ async def stream(ws: WebSocket, ident: str, sig: str = ""):
             await ws.close()
         await asyncio.gather(runner, monitor, return_exceptions=True)
         await run_in_threadpool(store.finish, ctx, ident)
+
+
+class DryRunIn(BaseModel):
+    language: Literal["en", "hi", "kn", "te"]
+    utterances: list[str] = Field(min_length=1, max_length=10)
+
+
+@router.post("/api/demo/phone-line/dry-run", dependencies=[Depends(limit("phone_dry_run", 2))])
+def dry_run(body: DryRunIn, shop: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    """The production call brain on typed answers, no phone call: each utterance is the first answer of a fresh
+    practice call (after the opening question), so one result never depends on another. Practice workspace only."""
+    from app.agent import calls as agent_calls
+
+    worker = _worker(ctx, shop)
+    if not ctx.settings.vobiz_live_enabled or ctx.carrier_ctx is None:
+        raise ApiError(404, "line_off", "The carrier line is disabled")
+    carrier = ctx.carrier_ctx
+    turns = []
+    for text in body.utterances:
+        text = text.strip()[:300]
+        call_id = agent_calls.start_inbound(carrier, from_phone="", transport="vobiz", karigar_id=worker,
+                                            practice_shop=shop, voice_language=body.language)["call_id"]
+        if not call_id:
+            raise ApiError(409, "workspace_unavailable", "The practice workspace has no worker")
+        try:
+            agent_calls.open_verified(carrier, call_id)
+            before = len(agent_calls._load(carrier, call_id)["state"].get("actions", []))
+            reply = agent_calls.say(carrier, call_id, text)
+            row = agent_calls._load(carrier, call_id)
+            step = next((s for s in reversed(row.get("trace") or []) if s.get("kind") == "brain"), {})
+            turns.append({"said": text, "via": step.get("via"), "ms": step.get("ms"), "errors": step.get("errors", []),
+                          "reply": reply.lines, "english": reply.english, "lang": row["state"].get("voice_language"),
+                          "tools": [a["tool"] for a in row["state"].get("actions", [])[before:]]})
+        finally:
+            if agent_calls._load(carrier, call_id)["status"] == "in_progress":
+                agent_calls.hang_up(carrier, call_id, by="dry_run")
+    return {"call_brain": carrier.settings.call_brain, "turns": turns}
