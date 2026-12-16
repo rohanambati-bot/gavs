@@ -54,3 +54,16 @@ test("jury entry leads to a fresh isolated guided shop and waits for the date ne
   await expect.poll(async () => (await (await page.request.get("/api/auth/me")).json()).shop_id).not.toBe(firstShop);
   expect((await page.request.post("/api/demo/reset", { data: {} })).ok()).toBeFalsy();
 });
+
+test("the welcome page sets a workspace aside; the click redeems it and the dashboard shows without waiting for another read", async ({ page }) => {
+  const reserve = page.waitForResponse(r => r.url().endsWith("/api/demo/jury/reserve") && r.status() === 201);
+  await page.goto("/welcome");
+  await reserve;
+  expect((await page.request.get("/api/auth/me")).status()).toBe(401); // reserving switched no session
+  // Hold the dashboard's own reads: the first screen must come from the entry response.
+  await page.route(/\/api\/(auth\/me|today)$/, () => new Promise(() => {}));
+  const entry = page.waitForRequest(r => r.url().endsWith("/api/demo/jury/enter"));
+  await page.getByRole("button", { name: "Explore the demo shop" }).click();
+  expect((await entry).postDataJSON().reservation).toBeTruthy();
+  await expect(page.locator('[data-tour="gold-book"]')).toBeVisible();
+});

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, GramsInput, Input, RupeesInput, Segmented } from "@/components/ui/field";
 import { Card, SectionTitle } from "@/components/ui/primitives";
 import { toast } from "@/components/ui/toast";
+import { forgetSessionCache } from "@/lib/swr-session";
 import { api, errorText, fetcher } from "@/lib/api";
 import { fmtDate, formatMg, formatRate } from "@/lib/format";
 import { useMe, useToday } from "@/lib/hooks";
@@ -77,6 +78,7 @@ export function SettingsScreen() {
   async function logout() {
     try {
       await api("/api/auth/logout", { body: {} });
+      forgetSessionCache();
     } catch (e) {
       toast(errorText(e), "bad");
       return;

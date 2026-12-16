@@ -31,6 +31,7 @@ def make_settings(tmp_path, **overrides) -> Settings:
         scheduler_enabled=False, public_web_url="http://web.test", public_api_url="http://api.test",
         cors_origins=["http://web.test"], sarvam_api_key=None, gemini_api_key=None, lyzr_api_key=None,
         whatsapp_provider="simulator", telephony_provider="browser", gemini_retry_delay_s=0,
+        jury_pool_size=0,  # tests that need the pool set it; no background builds otherwise
     )
     base.update(overrides)
     return Settings(_env_file=None, **base)

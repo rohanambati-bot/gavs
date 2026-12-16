@@ -3,6 +3,7 @@ import { HelpProvider } from "@/components/help/help";
 import { TourMount } from "@/components/tour/mount";
 import { Toaster } from "@/components/ui/toast";
 import { LangProvider } from "@/lib/i18n";
+import { SwrSessionCache } from "@/lib/swr-session";
 import "./fonts.css";
 import "./globals.css";
 
@@ -21,10 +22,14 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+const apiOrigin = process.env.NEXT_PUBLIC_API_ORIGIN?.replace(/\/$/, "");
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" suppressHydrationWarning className="antialiased">
       <head>
+        {/* The owner's live updates stream straight from the API origin. */}
+        {apiOrigin && <link rel="preconnect" href={apiOrigin} crossOrigin="use-credentials" />}
         <link rel="preload" href="/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
         <link rel="preload" href="/fonts/hankengrotesk-latin.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
@@ -32,6 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <LangProvider>
           <HelpProvider>{children}</HelpProvider>
           <TourMount />
+          <SwrSessionCache />
           <Toaster />
         </LangProvider>
       </body>

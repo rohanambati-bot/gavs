@@ -165,6 +165,10 @@ def test_call_brain_orders_the_classifiers_and_a_failed_first_one_hands_the_turn
         def ready(task):
             return task == "call"
 
+        @staticmethod
+        def status():
+            return {}
+
         def chat_json(self, task, message):
             self.messages.append(message)
             return intent("read_weight")

@@ -8,12 +8,15 @@ import { api, errorText } from "@/lib/api";
 import { useT, writeStored } from "@/lib/i18n";
 import { savePracticeTour, startPracticeTour, type Practice } from "@/lib/practice-tour";
 import { ensureReady } from "@/lib/server-readiness";
+import { forgetSessionCache } from "@/lib/swr-session";
 import { ServerWaking } from "./server-waking";
 import { SUBMISSION_COPY } from "@/lib/submission-copy";
 
 type Mode = "guided" | "explore";
+type Entered = Practice & { bootstrap?: { me: unknown; today: unknown } };
+type Held = { reservation: string; language: string } | null;
 
-/** Only an explicit click creates demo data and grants the isolated demo session. */
+/** The welcome page sets a fresh workspace aside while the visitor reads; only a click grants its session. */
 export function StartGuidedExperience({ allowExplore = false }: { allowExplore?: boolean }) {
   const { lang, t, setLang } = useT();
   const router = useRouter();
@@ -21,8 +24,18 @@ export function StartGuidedExperience({ allowExplore = false }: { allowExplore?:
   const [busy, setBusy] = useState<Mode | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const pending = useRef<AbortController | null>(null);
+  // One workspace set aside while the visitor reads; redeemed (once) by the click.
+  const reserved = useRef<Promise<Held> | null>(null);
+  const reserve = (language: string) => reserved.current ??= ensureReady(true)
+    .then(() => api<NonNullable<Held>>("/api/demo/jury/reserve", { body: { language } }))
+    .catch(() => null); // the click still builds one on its own
   useEffect(() => () => pending.current?.abort(), []);
-  useEffect(() => { if (allowExplore) void ensureReady(true).catch(() => {}); }, [allowExplore]);
+  useEffect(() => {
+    if (!allowExplore) return;
+    router.prefetch("/");
+    void reserve(lang);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- reserve once, in the language shown first
+  }, [allowExplore]);
   async function start(mode: Mode) {
     if (pending.current) return;
     const controller = new AbortController();
@@ -30,19 +43,27 @@ export function StartGuidedExperience({ allowExplore = false }: { allowExplore?:
     const { signal } = controller;
     setBusy(mode); setProblem(null);
     try {
-      await ensureReady();
+      const held = allowExplore ? await reserve(lang) : null;
+      reserved.current = null; // a reservation is used once; a later click reserves again
+      if (!held) await ensureReady();
       signal.throwIfAborted();
-      const practice = await api<Practice>("/api/demo/jury/enter", { body: { language: lang }, signal });
+      const reservation = held?.language === lang ? held.reservation : undefined;
+      const practice = await api<Entered>("/api/demo/jury/enter", { body: { language: lang, reservation }, signal });
       if (!practice.shop_id || !practice.job_id) throw new Error("Invalid demo session");
-      try { sessionStorage.setItem("hgh-jury-session", JSON.stringify(practice)); } catch { /* The demo session cookie still works. */ }
+      const { bootstrap, ...session } = practice;
+      try { sessionStorage.setItem("hgh-jury-session", JSON.stringify(session)); } catch { /* The demo session cookie still works. */ }
       writeStored("hgh-welcome-seen", "1");
       writeStored("hgh-tour-pending", "");
+      forgetSessionCache();
       await mutate((key) => typeof key === "string" && key.startsWith("/api/") && key !== "/api/health", undefined, { revalidate: false });
-      await mutate("/api/auth/me");
+      if (bootstrap) { // the first dashboard screen came with the workspace: no second round trip
+        await mutate("/api/auth/me", bootstrap.me, { revalidate: false });
+        await mutate("/api/today", bootstrap.today, { revalidate: false });
+      } else await mutate("/api/auth/me");
       if (mode === "guided") {
         // The caller’s saved language is separate from the reviewer’s UI language.
         setLang(lang);
-        startPracticeTour(practice);
+        startPracticeTour(session);
       } else savePracticeTour(null);
       router.push("/");
     } catch (e) {
