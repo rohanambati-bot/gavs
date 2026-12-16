@@ -60,17 +60,16 @@ def _phone(raw: str) -> str:
 
 @router.get("/api/demo/phone-line", dependencies=[Depends(limit("phone_card", 30))])
 def card(response: Response, shop: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+    _carrier(ctx)
     worker = _worker(ctx, shop)
     response.headers["Cache-Control"] = "private, no-store"
-    box = store.read(ctx) if ctx.vobiz else {}
+    box = store.read(ctx)
     verified = box.get("verified", {}).get(shop, {})
     issued = next((c for c in box.get("codes", {}).values() if c["shop"] == shop and c["expires"] > store.now()), {})
     problem = box.get("reasons", {}).get(shop, {})
     key = issued.get("number") or verified.get("number")
-    reason = "line_off"
-    if ctx.settings.vobiz_live_enabled and ctx.vobiz and ctx.carrier_ctx:
-        reason = (problem.get("reason") if problem.get("expires", 0) > store.now() else None) or (
-            store.cap_reason(ctx, box, key) or store.budget_reason(ctx))
+    reason = (problem.get("reason") if problem.get("expires", 0) > store.now() else None) or (
+        store.cap_reason(ctx, box, key) or store.budget_reason(ctx))
     return {
         "number": ctx.settings.vobiz_number if reason is None else None,
         "reason": reason,

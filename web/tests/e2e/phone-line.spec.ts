@@ -2,6 +2,14 @@ import { expect, test } from "@playwright/test";
 import { skipWelcome } from "./helpers";
 
 test("practice phone card checks readiness, displays a code, and falls back at the call cap", async ({ page }) => {
+  await page.route("**/api/auth/me", async route => {
+    const response = await route.fetch();
+    if (!response.ok()) {
+      await route.fulfill({ response });
+      return;
+    }
+    await route.fulfill({ response, json: { ...await response.json(), live_phone: true } });
+  });
   await skipWelcome(page);
   await page.goto("/welcome");
   await page.getByRole("button", { name: "Explore the demo shop" }).click();
@@ -37,4 +45,26 @@ test("practice phone card checks readiness, displays a code, and falls back at t
   await expect(card.getByRole("alert")).toHaveText("This number has reached its daily call limit.");
   await expect(card.getByRole("link", { name: phone })).toHaveCount(0);
   await expect(card.getByRole("link", { name: "Open browser phone simulation" })).toBeVisible();
+});
+
+
+test("with the carrier switch off the practice dashboard hides the phone-line card", async ({ page }) => {
+  await skipWelcome(page);
+  const requests: string[] = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/demo/phone-line") || path.startsWith("/api/telephony/vobiz/")) requests.push(path);
+  });
+  await page.goto("/welcome");
+  await page.getByRole("button", { name: "Explore the demo shop" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.locator('[data-tour="gold-book"]')).toBeVisible();
+  const me = await page.request.get("/api/auth/me");
+  expect(me.ok()).toBeTruthy();
+  const session = await me.json();
+  expect(session.live_phone).toBeUndefined();
+  expect(session.integrations.telephony).toBe("browser");
+  expect(session.integrations.whatsapp).toBe("simulator");
+  await expect(page.getByRole("button", { name: "Try the phone line" })).toHaveCount(0);
+  expect(requests).toEqual([]);
 });

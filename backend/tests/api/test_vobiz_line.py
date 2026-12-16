@@ -325,3 +325,40 @@ def test_vobiz_lyzr_can_fall_through_to_gemini_without_duplicate_turn(app_ctx, c
     assert result.lines == ["The fallback answered."]
     assert seen == [("I need two days", [{"who": "agent", "text": "Hello"}], "scripted")]
     assert state["lyzr_fallback"]
+
+
+def test_vobiz_switch_off_keeps_browser_only_and_blocks_all_carrier_traffic(client, app_ctx, monkeypatch):
+    assert app_ctx.settings.vobiz_live_enabled is False
+    assert app_ctx.vobiz is None and app_ctx.carrier_ctx is None
+    # Even a leftover client and credentials must stay unused with the switch off.
+    calls = []
+    app_ctx.settings.pin_pepper = secrets.token_urlsafe(32)
+    app_ctx.settings.vobiz_webhook_token = secrets.token_urlsafe(32)
+    app_ctx.settings.vobiz_auth_token = secrets.token_urlsafe(32)
+
+    def never_request(request):
+        calls.append(request.method)
+        raise AssertionError("Disabled carrier requested network access")
+
+    with httpx.Client(transport=httpx.MockTransport(never_request)) as http:
+        monkeypatch.setattr(app_ctx, "vobiz", VobizProvider(http))
+        monkeypatch.setattr(app_ctx, "carrier_ctx", app_ctx)
+        entry = client.post("/api/demo/jury/enter", json={"language": "en"})
+        assert entry.status_code == 201
+        session = client.get("/api/auth/me").json()
+        assert "live_phone" not in session
+        assert session["integrations"]["telephony"] == "browser"
+        assert session["integrations"]["whatsapp"] == "simulator"
+        assert client.get(CARD).status_code == 404
+        assert client.post(CARD + "/code", json={"phone": CALLER}).status_code == 404
+        assert client.post(CARD + "/callback", json={"phone": CALLER}).status_code == 404
+        assert webhook(client, app_ctx, "answer").status_code == 404
+        assert webhook(client, app_ctx, "hangup").status_code == 404
+        with pytest.raises(WebSocketDisconnect) as denied, client.websocket_connect(
+            f"{PREFIX}/stream/in_{REF}?sig={digest(app_ctx, 'stream', 'in_' + REF)}",
+        ):
+            pytest.fail("Disabled carrier opened its media socket")
+        assert denied.value.code == 4403
+        token = urlsplit(entry.json()["portal_url"]).path.rsplit("/", 1)[-1]
+        assert client.get(f"/api/k/{token}/helpline/callers").status_code == 200
+        assert calls == []

@@ -1,6 +1,6 @@
 # Vobiz go-live
 
-The browser phone and WhatsApp simulator remain available. The new carrier line is opt-in and accepts calls only into an isolated practice workspace. The application does not dial from ordinary job pages or from the scheduler.
+The browser phone and WhatsApp simulator remain available. The single live-carrier switch is `VOBIZ_LIVE_ENABLED`. An unset or false switch hides the phone-line card and disables its endpoints. When switched on, live calls are limited to isolated practice workspaces. The application does not dial from ordinary job pages or from the scheduler.
 
 ## Before enabling
 

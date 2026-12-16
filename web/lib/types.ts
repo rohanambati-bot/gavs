@@ -12,6 +12,7 @@ export type Me = {
   language: Lang;
   loss_tolerance_mg: number;
   demo: boolean;
+  live_phone?: boolean;
   gstin?: string | null;
   integrations: {
     whatsapp: string; telephony: string; speech: boolean; lyzr_dictation?: boolean; llm: boolean;
