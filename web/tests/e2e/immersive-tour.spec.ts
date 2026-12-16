@@ -339,3 +339,49 @@ test("a slow readiness probe shows progress and retries without creating duplica
   await expect(page.getByTestId("product-tour")).toHaveAttribute("data-stage", "1");
   expect(creates).toBe(1);
 });
+
+test("a slow issue shows the waking state and retries the same committed parchi once", async ({ page }) => {
+  await page.goto("/welcome");
+  await page.getByRole("button", { name: "Start guided experience" }).click();
+  await page.getByTestId("product-tour").getByRole("button", { name: "Next", exact: true }).click();
+  await page.locator('[data-tour="create-parchi"]').click();
+  await page.getByRole("button", { name: "Load practice job", exact: true }).click();
+
+  const keys: string[] = [];
+  let id: string | undefined;
+  let replay: string | undefined;
+  let releaseFirst!: () => void;
+  let releaseSecond!: () => void;
+  const firstHeld = new Promise<void>(resolve => { releaseFirst = resolve; });
+  const secondHeld = new Promise<void>(resolve => { releaseSecond = resolve; });
+  await page.route("**/api/jobs", async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    keys.push(route.request().headers()["idempotency-key"]);
+    const attempt = keys.length;
+    if (attempt > 1) await secondHeld;
+    const response = await route.fetch();
+    if (attempt === 1) {
+      id = (await response.json()).id;
+      await firstHeld;
+      await route.abort().catch(() => {});
+    } else {
+      replay = response.headers()["idempotent-replay"];
+      await route.fulfill({ response });
+    }
+  });
+
+  await page.locator('button[form="new-job"][type="submit"]').click();
+  try {
+    await expect.poll(() => id).toBeTruthy();
+    await expect(page.getByRole("status").filter({ hasText: "Waking up the server…" })).toBeVisible();
+    await expect.poll(() => keys.length).toBe(2);
+  } finally {
+    releaseFirst();
+    releaseSecond();
+  }
+  await expect(page).toHaveURL(new RegExp(`/jobs/${id}\\?new=1`));
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+  expect(replay).toBe("true");
+});

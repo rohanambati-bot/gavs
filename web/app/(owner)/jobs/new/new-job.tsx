@@ -26,6 +26,8 @@ type Form = {
   due_date: string; occasion: boolean; occasion_date: string;
 };
 
+const ISSUE_TIMEOUT_MS = 8000;
+
 // No item is chosen until the owner says or taps one, so an item nobody chose cannot slip into the record.
 const EMPTY: Form = { karigar_id: "", item: "", karat: 22, weight_g: "", wastage_pct: "", labour_rupees: "",
   due_date: "", occasion: false, occasion_date: "" };
@@ -51,6 +53,7 @@ export function NewJobScreen() {
   const [dictationMode, setDictationMode] = useState<"new" | "correct">("new");
   const [parsing, setParsing] = useState(false);
   const [issuing, setIssuing] = useState(false);
+  const [issueWaking, setIssueWaking] = useState(false);
   const [photoIds, setPhotoIds] = useState<string[]>([]);
   const [errors, setErrors] = useState<Partial<Record<keyof Form | "form", string>>>({});
   const [source, setSource] = useState<"form" | "voice">("form");
@@ -133,6 +136,7 @@ export function NewJobScreen() {
     ev.preventDefault();
     if (parsing || issuing || !validate()) return;
     setIssuing(true);
+    const waking = window.setTimeout(() => setIssueWaking(true), ISSUE_TIMEOUT_MS);
     try {
       const body = {
         karigar_id: form.karigar_id, item: form.item, karat: form.karat, weight_g: form.weight_g,
@@ -140,7 +144,7 @@ export function NewJobScreen() {
         occasion: form.occasion ? { kind: "wedding", date: form.occasion_date } : null, photo_ids: photoIds, source,
       };
       const out = await sendOrQueue<JobDetail>("issue", "/api/jobs", body,
-        `${karigar?.name ?? ""} · ${form.weight_g} g · ${itemName(form.item, lang)}`, me?.demo === true);
+        `${karigar?.name ?? ""} · ${form.weight_g} g · ${itemName(form.item, lang)}`, me?.demo === true, ISSUE_TIMEOUT_MS);
       mutate((k) => typeof k === "string" && (k === "/api/today" || k.startsWith("/api/jobs") || k === "/api/karigars" || k.startsWith("/api/agent/desk")));
       if (out.queued) {
         // No network: it waits on this phone (the banner shows it). Stay here, ready for the next one.
@@ -161,6 +165,9 @@ export function NewJobScreen() {
       if (e instanceof ApiError && e.field) setErrors({ [e.field as keyof Form]: e.message });
       else setErrors({ form: errorText(e) });
       setIssuing(false);
+    } finally {
+      window.clearTimeout(waking);
+      setIssueWaking(false);
     }
   }
 
@@ -331,6 +338,7 @@ export function NewJobScreen() {
               <Button data-tour={form.weight_g ? "issue-practice" : undefined} type="submit" form="new-job" size="lg" full loading={issuing} disabled={parsing} icon={<Send className="size-4" />}>
                 {issuing ? t("job.new.issuing") : t("job.new.issue")}
               </Button>
+              {issueWaking && <p role="status" className="text-center text-sm text-bahi">{t("job.new.issue_waking")}</p>}
               <p className="text-center text-xs text-muted">
                 {t("job.new.issue_hint")}
               </p>
