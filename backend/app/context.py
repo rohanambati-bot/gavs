@@ -97,7 +97,7 @@ def build_context(settings: Settings, *, engine: Engine | None = None) -> AppCon
             # A caller waits in silence: primary, retry and fallback model each get 7 s, not 20 s (a turn that still
             # fails is asked again). Answers seen on the demo eval take ~1.5-5 s.
             "gemini_timeout_s": min(settings.gemini_timeout_s, 7.0),
-            "lyzr_timeout_s": min(settings.lyzr_timeout_s, 7.0),
+            "lyzr_timeout_s": min(settings.lyzr_timeout_s, 4.0),  # a slower Lyzr turn goes to Gemini in the same turn
             "lyzr_api_key": settings.vobiz_lyzr_api_key,
             "lyzr_agent_call": settings.vobiz_lyzr_agent_call,
             "call_max_seconds": settings.call_max_seconds or 180,

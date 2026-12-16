@@ -223,7 +223,8 @@ class BrainPolicy:
             self._info(st, "fallback_model" if "fallback_model" in paths else self.name, started)
             return reply
         except LLMUnavailable as exc:
-            log.warning("call %s: gemini turn failed (%s); next in the chain", tools.call_id, exc)
+            log.warning("call %s: %s turn failed after %d ms (%s); next in the chain", tools.call_id, self.name,
+                        int((time.monotonic() - started) * 1000), str(exc)[:40])  # a status or reason, no body
             earlier = sum(1 for h in history[:mark] if h["who"] == "karigar")
             del history[mark:]  # the next policy starts from the same point
             st["brain_fallbacks"] = st.get("brain_fallbacks", 0) + 1

@@ -242,8 +242,9 @@ def _policy(ctx: AppContext, st: dict[str, Any]):
     Language, identity and PIN are never up to the model."""
     if st.get("outbound_demo"):
         # The carrier context's own keys (VOBIZ_GEMINI_API_KEY, VOBIZ_LYZR_API_KEY + VOBIZ_LYZR_AGENT_CALL).
-        brain = None if ctx.settings.call_brain == "script" else demo_policy(ctx, ctx.settings.call_brain)
-        return brain or OutboundDemoPolicy()
+        # CALL_BRAIN=script does not apply here: the practice call exists to show the AI (16 Dec 23:05 and 23:41
+        # calls ran the script because Render had CALL_BRAIN=script). It orders the brains; the script stays last.
+        return demo_policy(ctx, ctx.settings.call_brain) or OutboundDemoPolicy()
     if not st.get("policy"):
         mode = ctx.settings.call_brain
         lyzr_ok, gemini_ok = ctx.lyzr.ready("call"), ctx.gemini.enabled

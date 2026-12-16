@@ -62,15 +62,16 @@ WRITES = ("log_note", "propose_due_date", "report_problem", "request_callback")
 
 # A spoken request for another language is handled by code, so it works with any brain or none (16 Dec 23:05 call:
 # "Can you speak with me in English?" went to the script, which only knows yes and no).
+# Stems, so inflected names match too: ತೆಲುಗಲ್ಲಿ, తెలుగులో, ಕನ್ನಡದಲ್ಲಿ, हिंदी में, ఇంగ్లీషులో.
 LANG_WORDS = {
-    "en": r"english|इंग्लिश|अंग्रेज़ी|अंग्रेजी|ఇంగ్లీష్|ఇంగ్లిష్|ಇಂಗ್ಲೀಷ್|ಇಂಗ್ಲಿಷ್",
-    "hi": r"hindi|हिंदी|हिन्दी|హిందీ|ಹಿಂದಿ",
-    "te": r"telugu|तेलुगु|తెలుగు|ತೆಲುಗು",
-    "kn": r"kannada|कन्नड़|कन्नड|కన్నడ|ಕನ್ನಡ",
+    "en": r"english|inglish|इंग्लिश|अंग्रेज़|अंग्रेज|ఇంగ్లీష|ఇంగ్లిష|ఆంగ్ల|ಇಂಗ್ಲೀಷ|ಇಂಗ್ಲಿಷ|ಇಂಗ್ಲಿಶ|ಆಂಗ್ಲ",
+    "hi": r"hindi|हिंदी|हिन्दी|హిందీ|హింది|ಹಿಂದಿ|ಹಿಂದೀ",
+    "te": r"telugu|तेलुगु|तेलुगू|తెలుగ|ತೆಲುಗ",
+    "kn": r"kannada|कन्नड|కన్నడ|ಕನ್ನಡ",
 }
 LANG_NAME = re.compile("|".join(f"(?P<{code}>{words})" for code, words in LANG_WORDS.items()), re.I)
-ASKS = re.compile(r"speak|talk|bol|baat|matlad|maatad|mataad|change|switch|please|mein|\blo\b|alli|"
-                  r"बोल|बात|में|మాట్లాడ|లో|ಮಾತನಾಡ|ಮಾತಾಡ|ನಲ್ಲಿ|ಅಲ್ಲಿ", re.I)
+ASKS = re.compile(r"speak|talk|bol|baat|matlad|maatlad|matad|maatad|mataad|matnad|change|switch|please|mein|\blo\b|"
+                  r"alli|बोल|बात|में|మాట్లాడ|మాటలాడ|లో|ಮಾತನಾಡ|ಮಾತಾಡ|ಮಾತ್ನಾಡ|ಲ್ಲಿ", re.I)
 
 
 def language_request(text: str, current: str) -> str | None:
@@ -145,7 +146,7 @@ def demo_policy(ctx, order: str):
     brains = {"gemini": ctx.gemini if ctx.gemini.enabled else None, "lyzr": LyzrJson(ctx.lyzr)}
     if not brains["lyzr"].enabled:
         brains["lyzr"] = None
-    names = ["lyzr", "gemini"] if order == "lyzr" else ["gemini", "lyzr"]
+    names = ["gemini", "lyzr"] if order == "gemini" else ["lyzr", "gemini"]
     policy: Any = DemoFallback()
     for name in reversed(names):
         if brains[name]:
