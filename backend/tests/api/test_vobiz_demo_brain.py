@@ -111,7 +111,8 @@ def test_every_spoken_line_is_a_template_fine_gold_is_from_the_record_and_labour
     assert replies[-1].end is not None and spoken[-1] == line(lang, "closing")  # ends only after the labour question
     assert asked < len(spoken) - 1
     trace = [s for s in calls._load(app_ctx, call)["trace"] if s.get("kind") == "brain"]
-    assert {s["via"] for s in trace[1:]} == {"gemini"} and trace[2]["intent"] == turns[1][1]["intent"]
+    assert {s["via"] for s in trace[1:]} <= {"gemini", "objection"}  # complaints are caught in code
+    assert trace[2]["intent"] == turns[1][1]["intent"]
     job = client.get(f"/api/jobs/{room['job_id']}").json()
     if any(a["intent"] == "need_more_time" for _, a in turns):
         assert job["state"]["due_proposals"][-1]["status"] == "pending" and job["due_date"] == record["due_date"]
@@ -409,3 +410,69 @@ def test_menu_choice_then_a_spoken_switch_mid_call(client, app_ctx, carrier):  #
     assert state["voice_language"] == "kn"  # the call continues in the language chosen on the menu
     reply = calls.say(app_ctx, handoff.call_id, "Telugu lo matladu")
     assert reply.lang == "te" and calls._load(app_ctx, handoff.call_id)["state"]["voice_language"] == "te"
+
+
+# Sai's 01:52 IST Kannada call, replayed with what Lyzr actually returned then: purity and carat came back as fine gold,
+# "wasteage ಮತ್ತು labor" as labour only, "wasteage" as fine gold. Code corrects the reads from his words.
+SAI_KN = [("ಹ್ಮ್ ಅದು purity ಎಷ್ಟು?", intent("read_fine_gold"), ["read_purity"]),
+          ("ಅಲ್ಲ ಅಲ್ಲ purity ಎಷ್ಟ್ರಿ?", intent("read_fine_gold"), ["read_purity"]),
+          ("ನಾನು ಕೇಳ್ತಿರೋದು ಅದರದ್ದು gold ಎಷ್ಟು carat-ದು?", intent("read_fine_gold"), ["read_purity"]),
+          ("wasteage ಮತ್ತು labor cost ಎಷ್ಟು?", intent("read_labour"), ["read_wastage", "read_labour"]),
+          ("wasteage wasteage ಎಷ್ಟು?", intent("read_fine_gold"), ["read_wastage"]),
+          ("ಹ್ಞೂ ಮುಗಿಯುತ್ತೆ ಮುಗಿಯುತ್ತೆ", intent("on_track"), None),
+          ("ಸರಿ. ಆ ಸರಿ, okay.", intent("confirm_yes"), None)]
+
+
+def test_sai_kannada_call_purity_carat_wastage_and_two_questions_at_once(client, app_ctx, carrier):  # noqa: F811
+    gemini = app_ctx.gemini = Gemini()
+    _, call = connected_call(client, app_ctx, carrier, language="kn")
+    gemini.answers += [answer for _, answer, _ in SAI_KN]
+    opening = calls._load(app_ctx, call)["transcript"][-1]["text"]
+    replies = [calls.say(app_ctx, call, said) for said, _, _ in SAI_KN]
+    purity, wastage, labour = "ಶುದ್ಧತೆ: 22 ಕ್ಯಾರೆಟ್ (916).", "ವೇಸ್ಟೇಜ್: 8%, ಅಂದರೆ 4.992 ಗ್ರಾಂ.", "ಈ ಕೆಲಸಕ್ಕೆ ನಿಮ್ಮ ಕೂಲಿ"
+    assert replies[0].lines[0] == replies[1].lines[0] == replies[2].lines[0] == purity
+    assert replies[3].lines[0] == wastage and replies[3].lines[1].startswith(labour)  # both, in the order asked
+    assert replies[4].lines[0] == wastage
+    assert not any("57.158" in text for r in replies for text in r.lines)  # purity/carat never maps to fine gold
+    trace = [s for s in calls._load(app_ctx, call)["trace"] if s.get("kind") == "brain"][1:]
+    assert [s["intent"] for s in trace[:5]] == ["+".join(want) for _, _, want in SAI_KN[:5]]
+    spoken = [opening] + [text for r in replies for text in r.lines]
+    assert all(templated(text, "kn") for text in spoken)
+    assert sum(text == line("kn", "anything_else") for text in spoken) == 1  # "ಇನ್ನೇನಾದರೂ ಬೇಕಾ?" once
+    assert replies[0].lines[1:] == [line("kn", "anything_else"), opening]  # then the on-time question again
+    questions = [r.lines[-1] for r in replies[:5]]
+    for a, b, c in zip([opening, *questions], questions, questions[1:], strict=False):
+        assert not a == b == c  # never the identical line three times in a row
+    assert replies[-1].lines[-1] == line("kn", "closing")
+
+
+@pytest.mark.parametrize("lang", ["en", "hi", "te", "kn"])
+def test_purity_wastage_and_making_details_come_from_the_record(client, app_ctx, carrier, lang):  # noqa: F811
+    gemini = app_ctx.gemini = Gemini()
+    _, call = connected_call(client, app_ctx, carrier, language=lang)
+    gemini.answers += [{"intents": ["read_making_details"]}, {"intents": ["read_purity", "read_wastage"]}]
+    details = calls.say(app_ctx, call, "making details").lines[0]
+    assert all(x in details for x in ("22", "62.400", "8%", "₹"))
+    both = calls.say(app_ctx, call, "purity and wastage").lines
+    assert both[0] == line(lang, "read_purity", karat="22", fineness="916")
+    assert both[1] == line(lang, "read_wastage", pct="8", grams="4.992")
+
+
+def test_reads_are_corrected_from_his_words():
+    from app.agent.call_flow import correct_reads
+
+    assert correct_reads(["read_fine_gold"], "what is the purity") == ["read_purity"]
+    assert correct_reads(["read_fine_gold"], "fine gold ಎಷ್ಟು, purity ಅಲ್ಲ") == ["read_fine_gold", "read_purity"]
+    assert correct_reads(["read_labour", "read_wastage"], "తరుగు, కూలి ఎంత") == ["read_wastage", "read_labour"]
+    assert correct_reads(["unclear"], "घटत कितनी है") == ["read_wastage"]
+    assert correct_reads(["confirm_yes"], "yes") == ["confirm_yes"]
+
+
+@pytest.mark.parametrize(("said", "objects"), [
+    ("కూలి చాలా ఎక్కువ", True), ("ಕೂಲಿ ತುಂಬಾ ಜಾಸ್ತಿ", True), ("मज़दूरी बहुत ज़्यादा है", True), ("Labour is too high", True),
+    ("labour is wrong", True), ("what is the labour?", False), ("కూలి ఎంత", False), ("I need two more days", False),
+])
+def test_a_labour_complaint_is_caught_in_code(said, objects):
+    from app.agent.demo_brain import labour_objection
+
+    assert labour_objection(said) is objects

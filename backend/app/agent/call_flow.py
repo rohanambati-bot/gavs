@@ -9,12 +9,13 @@ If every model fails a turn, keyword rules (yes/no words, "2 days") classify it 
 from __future__ import annotations
 
 import logging
+import re
 import time
 import unicodedata
 from datetime import date, timedelta
 from typing import Any
 
-from app.agent.demo_brain import LyzrJson, language_request, weight_objection
+from app.agent.demo_brain import LyzrJson, labour_objection, language_request, weight_objection
 from app.agent.outbound_demo import yes_no
 from app.agent.policy import LANG_NAMES, Facts, Reply
 from app.agent.tools import MAX_PROPOSAL_DAYS, ToolBox, ToolError
@@ -131,6 +132,60 @@ TEMPLATES: dict[str, tuple[str, str, str, str]] = {
         "కూలి తప్పు అని మీరు చెప్పింది నమోదు చేశాను. యజమాని చూస్తారు.",
         "ಕೂಲಿ ತಪ್ಪು ಅಂತ ನೀವು ಹೇಳಿದ್ದನ್ನು ಬರೆದುಕೊಂಡಿದ್ದೇನೆ. ಮಾಲೀಕರು ನೋಡ್ತಾರೆ.",
     ),
+    "read_purity": (
+        "Purity: {karat} carat ({fineness}).",
+        "शुद्धता: {karat} कैरेट ({fineness})।",
+        "శుద్ధత: {karat} క్యారెట్ ({fineness}).",
+        "ಶುದ್ಧತೆ: {karat} ಕ್ಯಾರೆಟ್ ({fineness}).",
+    ),
+    "read_wastage": (
+        "Wastage: {pct}%, that is {grams} grams.",
+        "घटत: {pct}%, यानी {grams} ग्राम।",
+        "తరుగు: {pct}%, అంటే {grams} గ్రాములు.",
+        "ವೇಸ್ಟೇಜ್: {pct}%, ಅಂದರೆ {grams} ಗ್ರಾಂ.",
+    ),
+    "read_making_details": (
+        "Making details: {item}, {karat} carat, {weight} grams, wastage {pct}%, labour {amount}.",
+        "बनवाई का ब्योरा: {item}, {karat} कैरेट, {weight} ग्राम, घटत {pct}%, मज़दूरी {amount}।",
+        "తయారీ వివరాలు: {item}, {karat} క్యారెట్, {weight} గ్రాములు, తరుగు {pct}%, కూలి {amount}.",
+        "ತಯಾರಿಕೆ ವಿವರ: {item}, {karat} ಕ್ಯಾರೆಟ್, {weight} ಗ್ರಾಂ, ವೇಸ್ಟೇಜ್ {pct}%, ಕೂಲಿ {amount}.",
+    ),
+    "anything_else": (
+        "Anything else?",
+        "और कुछ चाहिए?",
+        "ఇంకేమైనా కావాలా?",
+        "ಇನ್ನೇನಾದರೂ ಬೇಕಾ?",
+    ),
+    "ask_ready_alt": (
+        "Can you finish it by {due}?",
+        "{due} तक काम हो जाएगा?",
+        "{due} కల్లా పని పూర్తవుతుందా?",
+        "{due} ಒಳಗೆ ಕೆಲಸ ಆಗುತ್ತಾ?",
+    ),
+    "ask_days_alt": (
+        "How many extra days?",
+        "कितने दिन और?",
+        "ఇంకా ఎన్ని రోజులు?",
+        "ಇನ್ನೆಷ್ಟು ದಿನ?",
+    ),
+    "ask_confirm_date_alt": (
+        "Shall I send {date} to the owner?",
+        "{date} मालिक को भेज दूँ?",
+        "{date} యజమానికి పంపనా?",
+        "{date} ಮಾಲೀಕರಿಗೆ ಕಳಿಸಲಾ?",
+    ),
+    "ask_labour_alt": (
+        "Is the labour charge of {amount} right?",
+        "{amount} मज़दूरी ठीक है?",
+        "{amount} కూలి సరేనా?",
+        "{amount} ಕೂಲಿ ಸರಿನಾ?",
+    ),
+    "sorry_alt": (
+        "Please say that once more.",
+        "एक बार फिर बोलिए।",
+        "ఇంకోసారి చెప్పండి.",
+        "ಇನ್ನೊಮ್ಮೆ ಹೇಳಿ.",
+    ),
     "sorry": (
         "Sorry, I didn't catch that. Please say it again.",
         "माफ़ कीजिए, मैं सुन नहीं पाया। फिर से बोलिए।",
@@ -165,26 +220,32 @@ TEMPLATES: dict[str, tuple[str, str, str, str]] = {
 # An item the shop typed in free text has no translation: say the generic word instead of English letters.
 ORNAMENT = {"en": "ornament", "hi": "गहना", "te": "నగ", "kn": "ಆಭರಣ"}
 
-INTENTS = ("repeat", "read_weight", "read_fine_gold", "read_due", "read_labour", "read_gold_held", "read_money_owed",
+INTENTS = ("repeat", "read_weight", "read_fine_gold", "read_purity", "read_wastage", "read_making_details", "read_due",
+           "read_labour", "read_gold_held", "read_money_owed",
            "on_track", "need_more_time", "confirm_yes", "confirm_no", "grams_wrong", "labour_wrong",
            "change_language", "unclear")
 SCHEMA = {
     "type": "OBJECT",
     "properties": {
-        "intent": {"type": "STRING", "enum": list(INTENTS)},
+        "intents": {"type": "ARRAY", "items": {"type": "STRING", "enum": list(INTENTS)}},
         "days": {"type": "INTEGER", "nullable": True},
         "date": {"type": "STRING", "nullable": True},
         "lang": {"type": "STRING", "nullable": True},
     },
-    "required": ["intent"],
+    "required": ["intents"],
 }
-SYSTEM = """You classify ONE thing a gold worker (karigar) said on a phone call. You never write a reply.
+SYSTEM = """You classify what a gold worker (karigar) just said on a phone call. You never write a reply.
 The call is in {language}. Today is {today}. The question he was just asked: "{question}"
-Return JSON {{"intent": ..., "days": int|null, "date": "YYYY-MM-DD"|null, "lang": "en"|"hi"|"te"|"kn"|null}}.
+Return JSON {{"intents": [...], "days": int|null, "date": "YYYY-MM-DD"|null, "lang": "en"|"hi"|"te"|"kn"|null}}.
+"intents" lists every thing he asked or said, in the order he said it ("wastage and labour" ->
+["read_wastage", "read_labour"]). Usually one.
 Intents:
 - repeat: asks to hear it again / repeat the order or the job.
 - read_weight: asks how many grams of gold were given (gross weight).
-- read_fine_gold: asks about fine gold / pure gold / "fine gold ఎంత".
+- read_fine_gold: asks about fine gold / pure gold weight / "fine gold ఎంత".
+- read_purity: asks the purity or carat (purity, carat, karat, ಕ್ಯಾರೆಟ್, శుద్ధత, कैरेट). NOT read_fine_gold.
+- read_wastage: asks the wastage (wastage, ವೇಸ್ಟೇಜ್, తరుగు, घटत).
+- read_making_details: asks all the making details of the order (item, purity, weight, wastage, labour).
 - read_due: asks the due date. read_labour: asks the labour charge (kooli, majdoori).
 - read_gold_held: asks how much gold he holds now. read_money_owed: asks how much money is due to him.
 - on_track: says the work will be ready / is going fine / the order is good.
@@ -254,9 +315,12 @@ class Classifier:
 
 
 def check(raw: Any, today: date) -> dict:
-    if not isinstance(raw, dict) or raw.get("intent") not in INTENTS:
+    named = raw.get("intents") if isinstance(raw, dict) else None
+    if isinstance(raw, dict) and named is None and isinstance(raw.get("intent"), str):
+        named = [raw["intent"]]
+    if not isinstance(named, list) or not named or any(i not in INTENTS for i in named):
         raise ValueError("no valid intent")
-    out: dict[str, Any] = {"intent": raw["intent"]}
+    out: dict[str, Any] = {"intents": list(dict.fromkeys(named))[:4]}
     days = raw.get("days")
     if isinstance(days, int) and 1 <= days <= MAX_PROPOSAL_DAYS:
         out["days"] = days
@@ -271,8 +335,8 @@ def check(raw: Any, today: date) -> dict:
             pass
     if raw.get("lang") in LANGS:
         out["lang"] = raw["lang"]
-    if out["intent"] == "change_language" and "lang" not in out:
-        out["intent"] = "unclear"
+    if "change_language" in out["intents"] and "lang" not in out:
+        out["intents"] = [i for i in out["intents"] if i != "change_language"] or ["unclear"]
     return out
 
 
@@ -281,9 +345,45 @@ def keywords(st: dict, text: str) -> dict:
     choice = " ".join(text.casefold().strip(" .?!,।").split())
     days = parse_extra_days(text)
     if days and 1 <= days <= MAX_PROPOSAL_DAYS:
-        return {"intent": "need_more_time", "days": days}
+        return {"intents": ["need_more_time"], "days": days}
     yes, no = yes_no(choice)
-    return {"intent": "confirm_yes" if yes else "confirm_no" if no else "unclear"}
+    return {"intents": ["confirm_yes" if yes else "confirm_no" if no else "unclear"]}
+
+
+# Words the model must not confuse (17 Dec 01:52 Kannada call: "purity ಎಷ್ಟು" and "carat" got fine gold, "wasteage"
+# got fine gold, "wasteage ಮತ್ತು labor" got labour only). Code corrects the model's reads with these.
+ASKED = {
+    "read_purity": re.compile(r"purity|carat|karat|caret|ಕ್ಯಾರೆಟ್|ಕ್ಯಾರಟ್|ಶುದ್ಧತೆ|శుద్ధత|క్యారెట్|कैरेट|शुद्धता", re.I),
+    "read_wastage": re.compile(r"wast\w*|ವೇಸ್ಟ|ತರುಗು|తరుగు|घटत|वेस्टेज|tarugu|ghatat", re.I),
+    "read_fine_gold": re.compile(r"\bfine\b|ఫైన్|ಫೈನ್|फाइन|pure gold|శుద్ధ బంగారం|మేలిమి|ಶುದ್ಧ ಚಿನ್ನ|शुद्ध सोना", re.I),
+    "read_labour": re.compile(r"labou?r|kooli|majdoori|ಕೂಲಿ|కూలి|मज़दूरी|मजदूरी", re.I),
+    "read_weight": re.compile(r"\bgrams?\b|weight|ಗ್ರಾಂ|ತೂಕ|గ్రాము|తూకం|బరువు|ग्राम|वज़न|वजन", re.I),
+}
+
+
+def correct_reads(intents: list[str], text: str) -> list[str]:
+    """Purity and wastage named in his words win over the model's guess; reads are answered in the order asked."""
+    def said(key: str):
+        return ASKED[key].search(text)
+
+    out = list(intents)
+    only_reads = all(i.startswith("read_") or i in ("repeat", "unclear") for i in out)
+    for key in ("read_purity", "read_wastage"):
+        if said(key) and not said("read_fine_gold") and "read_fine_gold" in out:
+            out[out.index("read_fine_gold")] = key
+        elif said(key) and key not in out and only_reads:
+            out.append(key)
+    out = list(dict.fromkeys(out))
+    if any(i.startswith("read_") for i in out):
+        out = [i for i in out if i != "unclear"]
+
+    def where(i: str) -> int:
+        m = ASKED[i].search(text) if i in ASKED else None
+        return m.start() if m else len(text)
+
+    reads = sorted((i for i in out if i.startswith("read_")), key=where)
+    it = iter(reads)
+    return [next(it) if i.startswith("read_") else i for i in out]
 
 
 class CallFlow:
@@ -308,19 +408,29 @@ class CallFlow:
     def _date(self, iso: str, lang: str) -> tuple[str, str]:
         return fmt_date(iso, lang), fmt_date(iso, "en")
 
+    def _rotate(self, st: dict, key: str) -> str:
+        """The same line is never said three times in a row: every third time its alternative wording is used."""
+        run = st.get("run", 0) + 1 if st.get("run_key") == key else 1
+        st["run_key"], st["run"] = key, run
+        return f"{key}_alt" if run % 3 == 0 else key
+
     def _question(self, st: dict, lang: str, tools: ToolBox) -> tuple[str, str]:
         step = st["step"]
         if step == "ready":
-            return self._say(lang, "ask_ready", due=self._date(st["demo_due"], lang))
+            return self._say(lang, self._rotate(st, "ask_ready"), due=self._date(st["demo_due"], lang))
         if step == "days":
-            return self._say(lang, "ask_days")
+            return self._say(lang, self._rotate(st, "ask_days"))
         if step == "confirm_date":
-            return self._say(lang, "ask_confirm_date", date=self._date(st["pending_date"], lang))
+            return self._say(lang, self._rotate(st, "ask_confirm_date"), date=self._date(st["pending_date"], lang))
         st["labour_paise"] = self._job(st, tools)["labour_paise"]
-        return self._say(lang, "ask_labour", amount=format_paise(st["labour_paise"]))
+        return self._say(lang, self._rotate(st, "ask_labour"), amount=format_paise(st["labour_paise"]))
 
     def _reply(self, st: dict, lang: str, tools: ToolBox, *lines: tuple[str, str], understood: str | None = None,
-               ask: bool = True, end: tuple[str, str] | None = None, switch: str | None = None) -> Reply:
+               ask: bool = True, end: tuple[str, str] | None = None, switch: str | None = None,
+               answered: bool = False) -> Reply:
+        if ask and answered and not st.get("offered_more"):  # after his first question: "anything else?" once
+            st["offered_more"] = True
+            lines = (*lines, self._say(lang, "anything_else"))
         lines = (*lines, self._question(st, lang, tools)) if ask else lines
         if ask:
             st["asked_en"] = lines[-1][1]
@@ -349,35 +459,50 @@ class CallFlow:
         lang = st.get("voice_language") or f.lang
         errors: list[str] = []
         if keypad:
-            slots, via = {"intent": "confirm_yes" if text == "yes" else "confirm_no"}, "keypad"
+            slots, via = {"intents": ["confirm_yes" if text == "yes" else "confirm_no"]}, "keypad"
         elif not text.strip():
-            slots, via = {"intent": "unclear"}, "script"
+            slots, via = {"intents": ["unclear"]}, "script"
         elif asked := language_request(text, lang):  # spoken language names are matched in code, any script
-            slots, via = {"intent": "change_language", "lang": asked}, "language"
+            slots, via = {"intents": ["change_language"], "lang": asked}, "language"
         elif weight_objection(text):
-            slots, via = {"intent": "grams_wrong"}, "objection"
+            slots, via = {"intents": ["grams_wrong"]}, "objection"
+        elif labour_objection(text):
+            slots, via = {"intents": ["labour_wrong"]}, "objection"
         else:
             slots, via, errors = self.classify(st, f, lang, text)
+            slots["intents"] = correct_reads(slots["intents"], text)
+        intents = "+".join(slots["intents"])
         st["turn_info"] = {"via": via, "ms": int((time.monotonic() - started) * 1000), "errors": errors,
-                           "intent": slots["intent"]}
-        log.warning("call %s intent=%s via=%s", tools.call_id, slots["intent"], via)
+                           "intent": intents}
+        log.warning("call %s intent=%s via=%s", tools.call_id, intents, via)
         return self.act(st, f, lang, slots, text, tools)
 
     # ---- acting: fixed order, values from the record
     def act(self, st: dict, f: Facts, lang: str, slots: dict, text: str, tools: ToolBox) -> Reply:
+        """Every question he asked is answered, in order; then the one thing he said (if any) is acted on."""
+        asks = [i for i in slots["intents"] if i.startswith("read_") or i == "repeat"]
+        said = [i for i in slots["intents"] if i not in asks]
+        answers = [self._read_job(st, lang, tools) if i == "repeat" else self._read(st, lang, i, tools) for i in asks]
+        heard = "Asked: " + ", ".join(i.removeprefix("read_").replace("_", " ") for i in asks) + "." if asks else None
+        if not said:
+            st["misses"] = st["sorry_run"] = 0
+            return self._reply(st, lang, tools, *answers, understood=heard, answered=True)
+        reply = self._act(st, f, lang, {**slots, "intent": said[0]}, text, tools)
+        if answers:
+            reply.lines[:0] = [a[0] for a in answers]
+            reply.english[:0] = [a[1] for a in answers]
+            reply.understood = " ".join(x for x in (heard, reply.understood) if x)
+        return reply
+
+    def _act(self, st: dict, f: Facts, lang: str, slots: dict, text: str, tools: ToolBox) -> Reply:
         intent, step, job_no = slots["intent"], st["step"], st["demo_job"]
         if intent != "unclear":
-            st["misses"] = 0
+            st["misses"] = st["sorry_run"] = 0
         if intent == "change_language":
             new = slots["lang"]
             st["voice_language"] = new
             return self._reply(st, new, tools, self._say(new, "lang_changed"),
                                understood=f"Asked to speak {LANG_NAMES[new]}.", switch=new)
-        if intent == "repeat":
-            return self._reply(st, lang, tools, self._read_job(st, lang, tools), understood="Asked to repeat.")
-        if intent.startswith("read_"):
-            return self._reply(st, lang, tools, self._read(st, lang, intent, tools),
-                               understood=f"Asked: {intent.removeprefix('read_').replace('_', ' ')}.")
         if intent == "grams_wrong":
             tools.report_problem(job_no=job_no, kind="other", text=f"Karigar says the weight is wrong: {text}"[:300])
             return self._reply(st, lang, tools, self._say(lang, "grams_noted"), understood="Says the grams are wrong.")
@@ -421,6 +546,16 @@ class CallFlow:
             return self._say(lang, "read_due", due=self._date(job["due_date"], lang))
         if intent == "read_labour":
             return self._say(lang, "read_labour", amount=format_paise(job["labour_paise"]))
+        if intent == "read_purity":
+            return self._say(lang, "read_purity", karat=str(job["karat"]), fineness=str(job["fineness"]))
+        pct = f"{job['wastage_bp'] / 100:g}"
+        if intent == "read_wastage":
+            return self._say(lang, "read_wastage", pct=pct, grams=_grams(job["wastage_mg"]))
+        if intent == "read_making_details":
+            return self._say(lang, "read_making_details",
+                             item=(self._item(job["item"], lang), self._item(job["item"], "en")),
+                             karat=str(job["karat"]), weight=_grams(job["issued_mg"]), pct=pct,
+                             amount=format_paise(job["labour_paise"]))
         if intent == "read_gold_held":
             return self._say(lang, "read_gold_held", weight=_grams(job["gold_held_mg"]))
         if job["owed_paise"] is None:
@@ -453,7 +588,8 @@ class CallFlow:
 
     def _unclear(self, st: dict, lang: str, tools: ToolBox) -> Reply:
         st["misses"] = st.get("misses", 0) + 1
-        lines = [self._say(lang, "sorry")]
+        st["sorry_run"] = st.get("sorry_run", 0) + 1
+        lines = [self._say(lang, "sorry_alt" if st["sorry_run"] % 3 == 0 else "sorry")]
         reply = self._reply(st, lang, tools, *lines)
         if st["misses"] >= 2 and not st.get("keypad_offered"):  # said once; the keys keep working afterwards
             st["keypad_offered"] = st["demo_keypad"] = True
