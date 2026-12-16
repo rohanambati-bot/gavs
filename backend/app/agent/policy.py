@@ -43,6 +43,7 @@ class Reply:
     english: list[str] = field(default_factory=list)
     understood: str | None = None
     question: bool = False
+    lang: str | None = None  # the caller asked for another language: speak and listen in this one from now on
 
 
 @dataclass
@@ -289,6 +290,28 @@ GOALS = {
                  "not, agree a new date to propose.",
     "unconfirmed": "the karigar has not confirmed today's parchi; check he received the gold and ask him to confirm "
                    "on WhatsApp. You cannot confirm on his behalf.",
+    "outbound_demo": "a practice call from the shop. You read his open jobs and asked if the first job will be "
+                     "ready by its due date. Go through, one question at a time: (1) ready by the due date? A yes: "
+                     "`log_note` that it is on track. He needs N more days: read back the new date (the due date "
+                     "plus N days) and after his yes ask for `propose_due_date` (the owner approves; the date does "
+                     "not change yet), e.g. {\"say\": \"\", \"tool\": \"propose_due_date\", \"args\": {\"date\": "
+                     "\"2026-12-21\", \"reason\": \"needs two more days\"}}; always fill args.date and args.reason. "
+                     "(2) Ask if the agreed labour charge in DATA.open_jobs is correct. A yes: "
+                     "`log_note` that he confirmed it. It is wrong or too high: `report_problem` with kind other and "
+                     "his words, in that same turn, without asking him to confirm first, e.g. K: labour is too high -> "
+                     "{\"say\": \"I have told the owner.\", \"tool\": \"report_problem\", \"args\": {\"kind\": "
+                     "\"other\", \"text\": \"labour is too high\"}}. (3) Read his gold held and "
+                     "the money owed from DATA.open_jobs, say goodbye and end "
+                     "with the outcome. At any time answer his questions (grams, purity, due date, labour, gold "
+                     "held, money owed, repeat the order) from DATA.open_jobs in one short sentence, then ask the "
+                     "open question again. He says the grams, weight or labour are wrong or too high, at "
+                     "any point: `report_problem` with kind other and his words in that same turn, without asking "
+                     "him to confirm first, then continue. He asks for another language: `change_language`. "
+                     "In this call you may fill `say` together with a write tool (log_note, propose_due_date, "
+                     "report_problem): it is spoken only if the tool succeeds. Say every amount and weight in "
+                     "digits (12,000; 10.000 grams), never in words. Besides `say`, return `english` "
+                     "(your `say` in English), `heard` (what he said or wants, in under 10 English words) and "
+                     "`unclear` (true only when you could not understand him at all; then ask again more simply).",
     "inbound": "the karigar called in; answer questions about his open jobs, gold he holds, dues and next date "
                "using the tools, and note any message for the owner.",
 }

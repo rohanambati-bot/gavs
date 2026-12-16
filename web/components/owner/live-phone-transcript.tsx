@@ -10,7 +10,7 @@ import { useJob } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import type { Lang } from "@/lib/format";
 
-type LiveCall = {
+export type LiveCall = {
   status: string;
   summary: string | null;
   lang: Lang;
@@ -21,7 +21,9 @@ type LiveCall = {
 
 const FEED = { question: "Question asked", understood: "Answer understood", action: "Action taken" };
 
-export function LivePhoneTranscript({ callId, showJobLink = true }: { callId: string; showJobLink?: boolean }) {
+export function LivePhoneTranscript({ callId, showJobLink = true, showFacts = true }: {
+  callId: string; showJobLink?: boolean; showFacts?: boolean;
+}) {
   const { lang } = useT();
   const { data: call } = useSWR<LiveCall>(`/api/calls/${callId}`, fetcher, {
     refreshInterval: (value) => value?.status === "in_progress" ? 4000 : 0,
@@ -43,7 +45,7 @@ export function LivePhoneTranscript({ callId, showJobLink = true }: { callId: st
         Open job #{job.job_no}
       </Link>}
     </div>
-    {job && <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+    {job && showFacts && <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
       <div><dt>Gold held</dt><dd><Weight mg={job.gold_held_mg} size="sm" /></dd></div>
       <div><dt>Agreed labour</dt><dd><Money paise={job.labour_paise} /></dd></div>
       <div><dt>Money owed</dt><dd>{job.owed_paise === null ? "Pending settlement" : <Money paise={job.owed_paise} />}</dd></div>
