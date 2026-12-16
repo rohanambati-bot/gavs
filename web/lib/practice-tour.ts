@@ -73,3 +73,9 @@ export function localPracticePath(url: string, root: string) {
     return pathname.startsWith(root) && /^[\w-]+$/.test(token) ? pathname : null;
   } catch { return null; }
 }
+
+/** The tour's call step: "Call me" was accepted now (the 45 s answer timer starts here). */
+export function markDialed() {
+  updatePracticeTour(current => current.stage === 3 && current.mode === "active"
+    ? { ...current, dialedAt: Date.now(), callIssue: undefined } : current);
+}

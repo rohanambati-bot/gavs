@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/primitives";
 import { ApiError, api, fetcher } from "@/lib/api";
 import { displayIndianMobile, normalizeIndianMobile } from "@/lib/indian-mobile";
 import { ensureReady } from "@/lib/server-readiness";
-import { updatePracticeTour, usePracticeTour } from "@/lib/practice-tour";
+import { markDialed, updatePracticeTour, usePracticeTour } from "@/lib/practice-tour";
 
 type CallStatus = "idle" | "ringing" | "connected" | "ended" | "failed";
 type Line = { pin?: string; reason: string | null; simulator: string; status: CallStatus; call_id?: string | null;
@@ -50,7 +50,7 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
   const tour = usePracticeTour();
   const touring = tour?.mode === "active" && tour.stage === 3;
   // The guided tour follows this call: it learns when "Call me" was accepted, or why the line cannot be used.
-  const tell = (change: { dialedAt?: number; callIssue?: string }) =>
+  const tell = (change: { callIssue?: string }) =>
     updatePracticeTour(current => current.stage === 3 && current.mode === "active" ? { ...current, ...change } : current);
   const attempt = useRef<string | null>(null);
   const submitting = useRef(false);
@@ -83,7 +83,8 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
         body: { phone: number, consent, attempt: attempt.current },
       });
       await mutate(previous => previous && { ...previous, status: result.status }, { revalidate: false });
-      tell(result.status === "failed" ? { callIssue: "failed" } : { dialedAt: Date.now(), callIssue: undefined });
+      if (result.status === "failed") tell({ callIssue: "failed" });
+      else markDialed();
       // The call is watched on the job it talks about: its fields change in place while he speaks.
       if (result.status !== "failed" && line?.job_id) router.push(`/jobs/${line.job_id}`);
       void mutate();

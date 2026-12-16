@@ -7,14 +7,14 @@ import { SUBMISSION_COPY } from "@/lib/submission-copy";
 import { INTRO_MEDIA } from "@/lib/intro-media";
 
 const { push, mutate } = vi.hoisted(() => ({ push: vi.fn(), mutate: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, prefetch: vi.fn() }) }));
 vi.mock("swr", () => ({ useSWRConfig: () => ({ mutate }) }));
 
 beforeEach(() => { vi.stubEnv("NEXT_PUBLIC_API_ORIGIN", ""); localStorage.clear(); sessionStorage.clear(); vi.clearAllMocks(); vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ok: true }))); });
 afterEach(async () => { cleanup(); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
 
 describe("public submission introduction", () => {
-  it("renders the introduction without creating a demo or asking for login", () => {
+  it("renders the introduction without switching the session or asking for login", () => {
     const fetch = vi.fn<(url: string) => Promise<Response>>(async () => Response.json({ ok: true })); vi.stubGlobal("fetch", fetch);
     const { container } = render(<LangProvider><WelcomeScreen /></LangProvider>);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Digitizing Gold, Preserving Trust");
@@ -49,16 +49,19 @@ describe("public submission introduction", () => {
     expect(screen.getByRole("status").textContent).toContain("Read the transcript");
   });
 
-  it("creates an isolated demo only after clicking and preserves its session before navigating", async () => {
+  // The welcome page reserves a workspace in the background (no session); the click redeems it.
+  const reply = (url: string, practice: object) =>
+    url === "/api/ready" ? { ok: true } : url === "/api/demo/jury/reserve" ? { reservation: "held", language: "en" } : practice;
+
+  it("switches the session only after clicking, redeeming the reserved workspace, before navigating", async () => {
     const practice = { shop_id: "jury_test", job_id: "job_test", phone_url: "/phone/demo" };
-    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async url => Response.json(url === "/api/ready" ? { ok: true } : practice));
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async url => Response.json(reply(url, practice)));
     vi.stubGlobal("fetch", fetch);
     render(<LangProvider><WelcomeScreen /></LangProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Start guided experience" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/"));
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(fetch.mock.calls[1][0]).toBe("/api/demo/jury/enter");
-    expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toEqual({ language: "en" });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/ready", "/api/demo/jury/reserve", "/api/demo/jury/enter"]);
+    expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toEqual({ language: "en", reservation: "held" });
     expect(JSON.parse(sessionStorage.getItem("hgh-jury-session")!)).toEqual(practice);
     expect(JSON.parse(sessionStorage.getItem("hgh-immersive-practice")!)).toMatchObject({ practice, mode: "active", stage: 0 });
     expect(localStorage.getItem("hgh-welcome-seen")).toBe("1");
@@ -66,13 +69,14 @@ describe("public submission introduction", () => {
     expect(mutate).toHaveBeenCalledWith("/api/auth/me");
   });
 
-  it("waits for a cold backend before creating exactly one shop on the web origin", async () => {
+  it("waits for a cold backend before reserving one shop and redeeming it on the web origin", async () => {
     vi.stubEnv("NEXT_PUBLIC_API_ORIGIN", "https://api.example.org");
     vi.useFakeTimers();
     const fetch = vi.fn()
       .mockResolvedValueOnce(new Response("", { status: 503 }))
       .mockResolvedValueOnce(new Response("", { status: 504 }))
       .mockResolvedValueOnce(Response.json({ ok: true }))
+      .mockResolvedValueOnce(Response.json({ reservation: "held", language: "en" }))
       .mockResolvedValueOnce(Response.json({ shop_id: "shop", job_id: "job" }));
     vi.stubGlobal("fetch", fetch);
     render(<LangProvider><WelcomeScreen /></LangProvider>);
@@ -80,8 +84,9 @@ describe("public submission introduction", () => {
     await act(() => vi.advanceTimersByTimeAsync(3100));
     expect(screen.getByRole("status").textContent).toContain("Waking up the server");
     await act(() => vi.advanceTimersByTimeAsync(2000));
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/ready", "/api/ready", "/api/ready", "/api/demo/jury/enter"]);
-    expect(fetch.mock.calls[3][1]).toMatchObject({ method: "POST", credentials: "same-origin" });
+    expect(fetch.mock.calls.map(([url]) => url))
+      .toEqual(["/api/ready", "/api/ready", "/api/ready", "/api/demo/jury/reserve", "/api/demo/jury/enter"]);
+    expect(fetch.mock.calls[4][1]).toMatchObject({ method: "POST", credentials: "same-origin" });
     expect(push).toHaveBeenCalledExactlyOnceWith("/");
   });
 
@@ -99,15 +104,14 @@ describe("public submission introduction", () => {
 
   it("opens a fresh practice shop at the dashboard when the visitor chooses free exploration", async () => {
     const practice = { shop_id: "jury_explore", job_id: "job_test", phone_url: "/phone/demo" };
-    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async url => Response.json(url === "/api/ready" ? { ok: true } : practice));
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async url => Response.json(reply(url, practice)));
     vi.stubGlobal("fetch", fetch);
     localStorage.setItem("hgh-tour-pending", "1");
     render(<LangProvider><WelcomeScreen /></LangProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Explore the demo shop" }));
 
     await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/"));
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(fetch.mock.calls[1][0]).toBe("/api/demo/jury/enter");
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/ready", "/api/demo/jury/reserve", "/api/demo/jury/enter"]);
     expect(JSON.parse(sessionStorage.getItem("hgh-jury-session")!)).toEqual(practice);
     expect(localStorage.getItem("hgh-tour-pending")).toBe("");
   });

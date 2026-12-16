@@ -243,3 +243,46 @@ def test_jury_never_queues_live_messages_or_places_live_calls(owner, app_ctx):
     with app_ctx.engine.connect() as conn:
         providers = conn.execute(select(messages.c.provider).where(messages.c.shop_id == jury["shop_id"])).scalars().all()
     assert providers and set(providers) == {"simulator"}
+
+
+def test_reservation_switches_no_session_and_is_redeemed_once(anon, app_ctx, demo_job):
+    from fastapi.testclient import TestClient as Client
+
+    assert anon.get("/api/auth/me").status_code == 401
+    reserved = anon.post("/api/demo/jury/reserve", json={"language": "en"})
+    assert reserved.status_code == 201
+    assert "hgh_session" not in anon.cookies and anon.get("/api/auth/me").status_code == 401  # nothing switched yet
+    token = reserved.json()["reservation"]
+    entry = anon.post("/api/demo/jury/enter", json={"language": "en", "reservation": token}).json()
+    assert anon.get("/api/auth/me").json()["shop_id"] == entry["shop_id"]
+    boot = entry["bootstrap"]
+    assert boot["me"]["shop_id"] == entry["shop_id"] and boot["today"] == anon.get("/api/today").json()
+    # A second tab with the same token gets its own workspace, never the first visitor's.
+    with Client(anon.app, base_url=str(anon.base_url)) as other:
+        again = other.post("/api/demo/jury/enter", json={"language": "en", "reservation": token}).json()
+    assert again["shop_id"] != entry["shop_id"]
+    # A token for another language, or a forged one, is ignored the same way.
+    forged = token[:-2] + ("AA" if not token.endswith("AA") else "BB")
+    for body in ({"language": "te", "reservation": token}, {"language": "en", "reservation": forged}):
+        assert anon.post("/api/demo/jury/enter", json=body).json()["shop_id"] not in (entry["shop_id"],)
+
+
+def test_pool_hands_out_prebuilt_workspaces_once_and_drops_stale_ones(app_ctx, monkeypatch):
+    from app.services import jury_pool
+
+    app_ctx.settings.jury_pool_size = 2
+    assert jury_pool.refill(app_ctx) == 5  # 2 English + 1 each for hi, kn, te
+    assert jury_pool.refill(app_ctx) == 0
+    first, second = jury_pool.take(app_ctx, "en"), jury_pool.take(app_ctx, "en")
+    assert first and second and first["shop_id"] != second["shop_id"]
+    assert jury_pool.take(app_ctx, "en") is None
+    assert jury_pool.take(app_ctx, "te")["language"] == "te"
+    real = jury_pool.time.time
+    monkeypatch.setattr(jury_pool.time, "time", lambda: real() + jury_pool.MAX_AGE_S + 1)
+    assert jury_pool.take(app_ctx, "hi") is None  # too old: dropped, never handed out
+
+
+def test_large_json_responses_are_gzipped(anon):
+    entry = anon.post("/api/demo/jury/enter", json={"language": "en"})
+    job = anon.get(f"/api/jobs/{entry.json()['job_id']}", headers={"Accept-Encoding": "gzip"})
+    assert job.headers.get("content-encoding") == "gzip"

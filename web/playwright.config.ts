@@ -44,6 +44,7 @@ export default defineConfig({
         DEMO_MODE: "true",
         DEMO_LANGUAGE: "hi", // the original demo-story assertions use this fixture language
         DATABASE_URL: `sqlite:///${DB}`,
+        JURY_POOL_SIZE: "0", // no background SQLite writes during the browser suite
         SECRET_KEY: "e2e-secret-key-that-is-long-enough-1234567890",
         PUBLIC_WEB_URL: WEB,
         PUBLIC_API_URL: "http://127.0.0.1:8100", // live updates connect here directly with a ticket
