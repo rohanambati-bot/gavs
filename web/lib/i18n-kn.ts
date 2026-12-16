@@ -93,6 +93,7 @@ export const KN: Record<string, string> = {
   "job.new.readback": "ಓದಿ ಹೇಳಿ",
   "job.new.issue": "ಕೊಡಿ ಮತ್ತು ಪರ್ಚಿ ಕಳುಹಿಸಿ",
   "job.new.issuing": "ಕಳುಹಿಸುತ್ತಿದೆ…",
+  "job.new.issue_waking": "ಸರ್ವರ್ ಎಚ್ಚರಗೊಳ್ಳುತ್ತಿದೆ…",
   "job.new.fine": "ಶುದ್ಧ ಚಿನ್ನ",
   "job.new.allowance": "ವೇಸ್ಟೇಜ್ ರಿಯಾಯಿತಿ",
   "job.new.missing": "ಇನ್ನೂ ಬೇಕಾಗಿದೆ",

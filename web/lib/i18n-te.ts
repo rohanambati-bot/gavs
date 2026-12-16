@@ -93,6 +93,7 @@ export const TE: Record<string, string> = {
   "job.new.readback": "చదివి వినిపించండి",
   "job.new.issue": "ఇచ్చి పర్చీ పంపండి",
   "job.new.issuing": "పంపుతోంది…",
+  "job.new.issue_waking": "సర్వర్ ప్రారంభమవుతోంది…",
   "job.new.fine": "స్వచ్ఛమైన బంగారం",
   "job.new.allowance": "వేస్టేజ్ మినహాయింపు",
   "job.new.missing": "ఇంకా కావాలి",
