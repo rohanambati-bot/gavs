@@ -64,6 +64,7 @@ def test_practice_call_is_a_gemini_conversation_with_language_switch_and_tools(c
 
     reply = calls.say(app_ctx, call, "Can you speak in Telugu?")  # handled by code: no model request
     assert reply.lang == "te" and "తెలుగులో" in reply.lines[0]
+    assert "speak Telugu" in reply.english[0]  # the owner's caption names the new language
     assert calls._load(app_ctx, call)["state"]["voice_language"] == "te"
 
     gemini.answers.append(say(f"నెక్లెస్ బరువు {record['issued']}.", english=f"The necklace weighs {record['issued']}.",

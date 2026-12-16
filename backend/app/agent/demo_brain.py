@@ -89,7 +89,8 @@ def switch_reply(st: dict, lang: str) -> Reply:
     spoken = S.line(lang, "lang_changed")
     st.setdefault("history", []).append({"who": "agent", "text": spoken})
     st["turn_info"] = {"via": "language", "ms": 0, "errors": []}
-    return Reply([spoken], english=[S.line("en", "lang_changed")], understood=f"Asked to speak {LANG_NAMES[lang]}.",
+    english = f"Alright, from now on I will speak {LANG_NAMES[lang]}. Please say your answer again."
+    return Reply([spoken], english=[english], understood=f"Asked to speak {LANG_NAMES[lang]}.",
                  question=True, lang=lang)
 
 
