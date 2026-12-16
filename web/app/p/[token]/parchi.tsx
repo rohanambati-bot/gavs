@@ -29,6 +29,7 @@ const W = {
     returns: "वापसी", settlement: "हिसाब", approve: "मंज़ूर है", disagree: "सहमत नहीं", settled: "हिसाब पक्का हुआ",
     waitingOwner: "दुकान की मंज़ूरी का इंतज़ार", youGet: "आपको मिलेगा", owed: "आपका कुल बाकी", payments: "भुगतान",
     notReceived: "नहीं मिला", disputedPay: "आपत्ति दर्ज", print: "प्रिंट", decision: { absorb: "फ़र्क दुकान उठाएगी", gold_back: "आप सोना वापस देंगे", adjust_pay: "मज़दूरी में से कटेगा" },
+    settlementPin: "कारीगर का चार अंकों का पिन", practicePin: "अभ्यास पिन",
     piece: "गहना", scrap: "बचा सोना", dust: "धूल", stones: "नग", stale: "यह पर्ची बदल गई है — नई देखें।",
   },
   en: {
@@ -39,6 +40,7 @@ const W = {
     returns: "Returns", settlement: "Settlement", approve: "Approve", disagree: "Disagree", settled: "Settlement agreed",
     waitingOwner: "Waiting for the shop", youGet: "You will be paid", owed: "Owed to you in total", payments: "Payments",
     notReceived: "Not received", disputedPay: "Disputed", print: "Print", decision: { absorb: "The shop absorbs the difference", gold_back: "You return the gold", adjust_pay: "Adjusted against your labour" },
+    settlementPin: "Karigar’s four-digit PIN", practicePin: "Practice PIN",
     piece: "Piece", scrap: "Scrap", dust: "Dust", stones: "Stones", stale: "This parchi changed — see the latest.",
   },
   kn: {
@@ -49,6 +51,7 @@ const W = {
     returns: "ವಾಪಸಿ", settlement: "ಲೆಕ್ಕ ಇತ್ಯರ್ಥ", approve: "ಒಪ್ಪುತ್ತೇನೆ", disagree: "ಒಪ್ಪುವುದಿಲ್ಲ", settled: "ಲೆಕ್ಕ ಇತ್ಯರ್ಥವಾಯಿತು",
     waitingOwner: "ಅಂಗಡಿಯ ಒಪ್ಪಿಗೆಗೆ ಕಾಯುತ್ತಿದೆ", youGet: "ನಿಮಗೆ ಸಿಗುವುದು", owed: "ನಿಮಗೆ ಬರಬೇಕಾದ ಒಟ್ಟು ಬಾಕಿ", payments: "ಪಾವತಿಗಳು",
     notReceived: "ಸಿಕ್ಕಿಲ್ಲ", disputedPay: "ಆಕ್ಷೇಪ", print: "ಪ್ರಿಂಟ್", decision: { absorb: "ವ್ಯತ್ಯಾಸವನ್ನು ಅಂಗಡಿ ಭರಿಸುತ್ತದೆ", gold_back: "ನೀವು ಚಿನ್ನ ಹಿಂತಿರುಗಿಸುತ್ತೀರಿ", adjust_pay: "ನಿಮ್ಮ ಕೂಲಿಯಲ್ಲಿ ಹೊಂದಿಸಲಾಗುತ್ತದೆ" },
+    settlementPin: "ಕಾರಿಗರ್‌ನ ನಾಲ್ಕು ಅಂಕೆಗಳ ಪಿನ್", practicePin: "ಅಭ್ಯಾಸದ ಪಿನ್",
     piece: "ಆಭರಣ", scrap: "ಉಳಿದ ಚಿನ್ನ", dust: "ಧೂಳು", stones: "ಹರಳುಗಳು", stale: "ಈ ಪರ್ಚಿ ಬದಲಾಗಿದೆ — ಹೊಸದನ್ನು ನೋಡಿ.",
   },
   te: {
@@ -59,6 +62,7 @@ const W = {
     returns: "తిరిగి ఇవ్వడం", settlement: "లెక్క తేల్చడం", approve: "అంగీకారం", disagree: "అంగీకరించను", settled: "లెక్క తేలింది",
     waitingOwner: "దుకాణం అంగీకారం కోసం ఎదురుచూస్తోంది", youGet: "మీకు రావలసినది", owed: "మీకు రావలసిన మొత్తం బాకీ", payments: "చెల్లింపులు",
     notReceived: "అందలేదు", disputedPay: "అభ్యంతరం", print: "ప్రింట్", decision: { absorb: "తేడాను దుకాణం భరిస్తుంది", gold_back: "మీరు బంగారం తిరిగి ఇస్తారు", adjust_pay: "మీ కూలీలో సర్దుబాటు చేస్తారు" },
+    settlementPin: "కారీగర్ నాలుగు అంకెల పిన్", practicePin: "అభ్యాస పిన్",
     piece: "నగ", scrap: "మిగిలిన బంగారం", dust: "ధూళి", stones: "రాళ్లు", stale: "ఈ పర్చీ మారింది — కొత్తది చూడండి.",
   },
 };
@@ -80,6 +84,8 @@ export function ParchiScreen() {
   const [flash, setFlash] = useState<string | null>(null);
   const [dispute, setDispute] = useState<{ kind: "parchi" | "settlement"; seq: number } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [settlementPin, setSettlementPin] = useState("");
+  const pinReady = /^[0-9]{4}$/.test(settlementPin);
 
   if (error && !data) {
     return (
@@ -177,11 +183,24 @@ export function ParchiScreen() {
               <span className="text-muted">{w.youGet}</span><Money paise={s.owed_after_paise} className="text-2xl" />
             </div>
             {data.can_settle ? (
-              <div className="grid grid-cols-2 gap-2 no-print">
-                <Button size="lg" variant="ok" loading={busy === "settle"} onClick={() => act("settle", `/api/p/${token}/settlement`, { approve: true, proposal_seq: s.seq }, w.settled)}>
+              <div className="space-y-2 no-print">
+                <label className="block text-sm font-semibold">
+                  {w.settlementPin}
+                  <input type="password" inputMode="numeric" autoComplete="off" maxLength={4}
+                    className="mt-1 block w-full max-w-48 rounded-xl border border-line-strong bg-paper px-3 py-2"
+                    value={settlementPin} onChange={event => setSettlementPin(event.target.value.replace(/[^0-9]/g, ""))} />
+                </label>
+                {guided && tour.practice.parchi_url.endsWith(`/p/${token}`) &&
+                  <p className="text-sm text-muted">{w.practicePin} {tour.practice.pin_hint}</p>}
+                <div className="grid grid-cols-2 gap-2">
+                <Button size="lg" variant="ok" disabled={!pinReady} loading={busy === "settle"} onClick={async () => {
+                  await act("settle", `/api/p/${token}/settlement`, { approve: true, proposal_seq: s.seq, pin: settlementPin }, w.settled);
+                  setSettlementPin("");
+                }}>
                   {w.approve}
                 </Button>
-                <Button size="lg" variant="secondary" onClick={() => setDispute({ kind: "settlement", seq: s.seq })}>{w.disagree}</Button>
+                <Button size="lg" variant="secondary" disabled={!pinReady} onClick={() => setDispute({ kind: "settlement", seq: s.seq })}>{w.disagree}</Button>
+                </div>
               </div>
             ) : s.karigar_approved && s.owner_approved ? (
               <p className="flex items-center gap-2 font-semibold text-ok"><CheckCircle2 className="size-5" aria-hidden /> {w.settled}</p>
@@ -248,9 +267,12 @@ export function ParchiScreen() {
         token={token} lang={lang} onClose={() => setDispute(null)}
         onSend={async (text, audioId) => {
           const r = dispute.kind === "settlement"
-            ? await act("dispute", `/api/p/${token}/settlement`, { approve: false, proposal_seq: dispute.seq, text, audio_id: audioId })
+            ? await act("dispute", `/api/p/${token}/settlement`, { approve: false, proposal_seq: dispute.seq, text, audio_id: audioId, pin: settlementPin })
             : await act("dispute", `/api/p/${token}/dispute`, { version_seq: dispute.seq, text, audio_id: audioId });
-          if (r === "disputed") setDispute(null);
+          if (dispute.kind === "settlement") {
+            setSettlementPin("");
+            setDispute(null);
+          } else if (r === "disputed") setDispute(null);
         }} busy={busy === "dispute"} />}
     </div>
   );

@@ -49,6 +49,7 @@ test("a voice-only settlement objection plays in the owner's job history", async
     });
     await publicPage.goto(`/login`);
     await publicPage.goto(path);
+    await publicPage.getByLabel("Karigar’s four-digit PIN").fill("2468");
     await publicPage.getByRole("button", { name: "Disagree", exact: true }).click();
     await publicPage.getByRole("button", { name: "Say it", exact: true }).click();
     await publicPage.getByRole("button", { name: "Stop", exact: true }).click();

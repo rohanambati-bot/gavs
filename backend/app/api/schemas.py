@@ -258,6 +258,7 @@ class ConfirmIn(Strict):
 
 class SettleDecisionIn(Strict):
     approve: bool
+    pin: str | None = Field(default=None, min_length=4, max_length=4, pattern=r"^[0-9]{4}$")
     proposal_seq: int | None = None
     text: str = Field(default="", max_length=500)
     audio_id: str | None = Field(default=None, max_length=40)

@@ -71,6 +71,7 @@ test("guided dispute uses real worker decision, backend payment refusal, replace
   await page.goto("/jury?guided=1");
   const story = page.getByTestId("jury-story");
   const worker = () => story.frameLocator("iframe");
+  await worker().getByLabel("Karigar’s four-digit PIN").fill("2468");
   await worker().getByRole("button", { name: "Disagree", exact: true }).click();
   await worker().getByRole("textbox", { name: "What is wrong?" }).fill("Please check the dust recovery before reducing my pay");
   await worker().getByRole("button", { name: "Send", exact: true }).click();
@@ -85,6 +86,7 @@ test("guided dispute uses real worker decision, backend payment refusal, replace
   await page.getByRole("button", { name: "Offer revised terms: shop absorbs", exact: true }).click();
   await story.getByRole("button", { name: "Reload live screen" }).click();
   await expect(story.getByRole("button", { name: "Next stage" })).toBeDisabled();
+  await worker().getByLabel("Karigar’s four-digit PIN").fill("2468");
   await worker().getByRole("button", { name: "Approve", exact: true }).click();
   await expect(story.getByRole("button", { name: "Next stage" })).toBeEnabled();
   const settled = await detail();

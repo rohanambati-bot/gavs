@@ -34,7 +34,7 @@ from app.core.security import new_id
 from app.db import calls, jobs, uploads, write_begin
 from app.integrations.sarvam import SpeechUnavailable
 from app.integrations.storage import UploadRejected
-from app.services import directory, ledger, records, views
+from app.services import directory, ledger, pin, records, views
 from app.services import jobs as cmd
 
 router = APIRouter(prefix="/api")
@@ -103,6 +103,15 @@ async def parchi_voice_note(token: str, audio: UploadFile = File(...), language:
 @router.post("/p/{token}/settlement", dependencies=PUBLIC_LIMIT)
 def parchi_settlement(token: str, body: SettleDecisionIn, ctx: AppContext = Depends(get_ctx)):
     job = _job(ctx, token)
+    if not body.pin:
+        raise ApiError(401, "karigar_pin_required", "Enter the karigar’s PIN to decide this settlement")
+    if not ctx.settings.pin_pepper:
+        raise ApiError(503, "karigar_pin_unavailable", "PIN verification is unavailable")
+    result = pin.check_pin(ctx, job["karigar_id"], body.pin, call_ref="settlement:" + job["id"])
+    if result == "locked":
+        raise ApiError(429, "karigar_pin_locked", "PIN is temporarily locked. Try again later")
+    if result != "ok":
+        raise ApiError(401, "invalid_karigar_pin", "That PIN did not match")
     out = cmd.karigar_settlement(ctx, job_id=job["id"], approve=body.approve, proposal_seq=body.proposal_seq,
                                  channel="parchi_link", text=body.text, audio_id=body.audio_id)
     return {"result": out.result, "parchi": _parchi(ctx, job["id"])}

@@ -31,6 +31,7 @@ test("jury: objection blocks deduction and payment; replacement needs worker app
     let detail = await (await page.request.get(`/api/jobs/${jobId}`)).json();
     const rejectedSequence = detail.state.settlement.seq;
     await phone.reload();
+    await phone.getByLabel("Karigar’s four-digit PIN").fill("2468");
     await phone.getByRole("button", { name: "Disagree", exact: true }).click();
     const reason = "Check dust recovery before reducing my pay";
     await phone.getByRole("textbox", { name: "What is wrong?" }).fill(reason);
@@ -44,7 +45,7 @@ test("jury: objection blocks deduction and payment; replacement needs worker app
     expect(detail.status).toBe("loss_checked");
     expect(detail.owed_paise).toBeNull();
     const stale = await phone.request.post(`/api${parchi}/settlement`, { data: {
-      approve: true, proposal_seq: rejectedSequence,
+      approve: true, proposal_seq: rejectedSequence, pin: "2468",
     } });
     expect((await stale.json()).result).toBe("disputed");
     const today = (await (await page.request.get("/api/today")).json()).today;
@@ -59,6 +60,7 @@ test("jury: objection blocks deduction and payment; replacement needs worker app
     expect(detail.state.settlement.seq).not.toBe(rejectedSequence);
     expect(detail.status).toBe("loss_checked");
     await phone.reload();
+    await phone.getByLabel("Karigar’s four-digit PIN").fill("2468");
     await phone.getByRole("button", { name: "Approve", exact: true }).click();
     await expect(page.getByText("Both sides approved", { exact: true })).toBeVisible();
     detail = await (await page.request.get(`/api/jobs/${jobId}`)).json();
