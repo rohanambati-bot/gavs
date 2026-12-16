@@ -1,10 +1,10 @@
 name: Infrastructure health
-run-name: ${{ github.event.schedule == '*/10 * * * *' && 'Judging readiness' || inputs.hosted_tour && 'Hosted production tour' || 'Infrastructure health' }}
+run-name: ${{ github.event.schedule == '2-52/10 * * * *' && 'Judging readiness' || inputs.hosted_tour && 'Hosted production tour' || 'Infrastructure health' }}
 
 on:
   schedule:
     - cron: '17 * * * *'
-    - cron: '*/10 * * * *'
+    - cron: '2-52/10 * * * *'
   workflow_dispatch:
     inputs:
       hosted_tour:
@@ -22,7 +22,7 @@ permissions:
 
 jobs:
   validate:
-    if: (github.event_name != 'workflow_dispatch' || !inputs.hosted_tour) && github.event.schedule != '*/10 * * * *'
+    if: (github.event_name != 'workflow_dispatch' || !inputs.hosted_tour) && github.event.schedule != '2-52/10 * * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -86,7 +86,7 @@ jobs:
     if: >-
       github.repository == 'rohanambati-bot/gavs' &&
       github.ref == 'refs/heads/main' &&
-      github.event.schedule == '*/10 * * * *' &&
+      github.event.schedule == '2-52/10 * * * *' &&
       vars.VOBIZ_JUDGING_HEALTH_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 2
