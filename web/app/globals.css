@@ -227,3 +227,11 @@
   body:has(.tour-layer) [data-tour-owner-nav] { visibility: hidden; }
   body:has(.tour-layer) :is(button, input, textarea, select) { scroll-margin-block: 70px; }
 }
+
+/* A job field the live practice call just changed: a gold ring, no layout shift. */
+.live-glow {
+  box-shadow: 0 0 0 2px var(--color-gold), 0 0 16px 2px color-mix(in srgb, var(--color-gold) 35%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .live-glow { animation: rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+}

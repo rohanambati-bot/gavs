@@ -102,8 +102,9 @@ const ACTOR = {
   system: { icon: Settings2, cls: "bg-ink/5 text-muted" },
 };
 
-export function Timeline({ events, karigar, lang, hideDisputeHeading }: {
+export function Timeline({ events, karigar, lang, hideDisputeHeading, glow }: {
   events: TimelineEvent[]; karigar: string; lang: Lang; hideDisputeHeading?: boolean;
+  glow?: (event: TimelineEvent) => boolean; // events written during the live call
 }) {
   return (
     <ol className="relative space-y-0">
@@ -115,7 +116,8 @@ export function Timeline({ events, karigar, lang, hideDisputeHeading }: {
         const showHeading = !hideDisputeHeading || e.type !== "settlement_disputed";
         const ChannelIcon = e.channel === "whatsapp" ? MessageCircle : e.channel === "phone" ? Phone : null;
         return (
-          <li key={e.seq} className="relative flex gap-3 pb-5">
+          <li key={e.seq} data-glow={glow?.(e) ? "true" : undefined}
+            className={`relative flex gap-3 pb-5 ${glow?.(e) ? "live-glow rounded-xl" : ""}`}>
             {i < arr.length - 1 && <span className="absolute left-[17px] top-9 h-[calc(100%-1.75rem)] w-px bg-line" aria-hidden />}
             <span role="img" className={`relative z-10 flex size-9 shrink-0 items-center justify-center rounded-full ${a.cls}`} aria-label={e.actor}>
               <a.icon className="size-4" aria-hidden />

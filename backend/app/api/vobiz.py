@@ -70,7 +70,16 @@ def card(response: Response, shop: str = Depends(owner_shop), ctx: AppContext = 
     reason = (store.cap_reason(ctx, box, last.get("number")) or store.budget_reason(ctx)) if status not in (
         "ringing", "connected",
     ) else None
+    from app.agent.demo_brain import demo_policy
+
+    carrier = ctx.carrier_ctx
+    brain = demo_policy(carrier, carrier.settings.call_brain) if carrier.settings.call_brain != "script" else None
+    from app.agent.tools import ToolBox
+
+    jobs = ToolBox(ctx, karigar_id=worker, call_id="", job_id=None).list_open_jobs()["open_jobs"]
+    job_id = ToolBox(ctx, karigar_id=worker, call_id="", job_id=None).get_job(jobs[0]["job_no"])["id"] if jobs else None
     return {"reason": reason, "simulator": simulator, "status": status, "call_id": last.get("agent_call"),
+            "brain": brain.name if brain else "script", "job_id": job_id,  # the job the call talks about (its first)
             **({"pin": store.workspace_pin(ctx, shop)} if reason is None else {})}
 
 

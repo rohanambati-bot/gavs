@@ -412,3 +412,11 @@ def test_vobiz_switch_off_keeps_browser_only_and_blocks_all_carrier_traffic(clie
         token = urlsplit(entry.json()["portal_url"]).path.rsplit("/", 1)[-1]
         assert client.get(f"/api/k/{token}/helpline/callers").status_code == 200
         assert calls == []
+
+
+def test_card_names_the_practice_job_and_the_call_brain(client, app_ctx, carrier):
+    practice(client)
+    card = client.get(CARD).json()
+    job = client.get(f"/api/jobs/{card['job_id']}").json()
+    assert job["state"]["closed_seq"] is None  # an open job of the practice karigar: the one the call reads first
+    assert card["brain"] in ("lyzr", "gemini", "script")

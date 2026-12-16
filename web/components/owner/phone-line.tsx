@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import useSWR from "swr";
-import { LiveCallScreen } from "@/components/owner/live-call-screen";
-import { LivePhoneTranscript } from "@/components/owner/live-phone-transcript";
 import { ServerWaking } from "@/components/public/server-waking";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/primitives";
@@ -14,7 +13,8 @@ import { displayIndianMobile, normalizeIndianMobile } from "@/lib/indian-mobile"
 import { ensureReady } from "@/lib/server-readiness";
 
 type CallStatus = "idle" | "ringing" | "connected" | "ended" | "failed";
-type Line = { pin?: string; reason: string | null; simulator: string; status: CallStatus; call_id?: string | null };
+type Line = { pin?: string; reason: string | null; simulator: string; status: CallStatus; call_id?: string | null;
+  job_id?: string | null };
 
 const PATH = "/api/demo/phone-line";
 const REASONS: Record<string, string> = {
@@ -49,7 +49,7 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
-  const [screen, setScreen] = useState(false);
+  const router = useRouter();
   const attempt = useRef<string | null>(null);
   const submitting = useRef(false);
   const { data: line, error, mutate } = useSWR<Line>(ready ? [PATH, shopId] as const : null, ([path]) => fetcher<Line>(path), {
@@ -81,7 +81,8 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
         body: { phone: number, language, consent, attempt: attempt.current },
       });
       await mutate(previous => previous && { ...previous, status: result.status }, { revalidate: false });
-      if (result.status !== "failed") setScreen(true);
+      // The call is watched on the job it talks about: its fields change in place while he speaks.
+      if (result.status !== "failed" && line?.job_id) router.push(`/jobs/${line.job_id}`);
       void mutate();
     } catch (failure) {
       const code = failure instanceof ApiError ? failure.code : "";
@@ -137,11 +138,9 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
       className={formVisible ? "inline-block text-sm text-bahi underline" : "inline-block rounded-xl border border-line-strong px-4 py-2 font-semibold text-bahi"}>
       {formVisible ? "Can't take a call right now? Try it in the browser" : "Try it in the browser"}
     </Link>}
-    {line?.call_id && !screen && <>
-      <Button type="button" onClick={() => setScreen(true)}>Open the live call screen</Button>
-      <LivePhoneTranscript key={line.call_id} callId={line.call_id} />
-    </>}
-    {screen && line && <LiveCallScreen status={line.status} callId={line.call_id} pin={line.pin}
-      onClose={() => setScreen(false)} />}
+    {line?.call_id && line.job_id && <Link href={`/jobs/${line.job_id}`}
+      className="inline-flex min-h-11 items-center rounded-xl px-1 text-sm font-semibold text-bahi underline">
+      Open the job the call is about
+    </Link>}
   </Card>;
 }

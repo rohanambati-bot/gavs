@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy import and_, func, insert, select, update
 
 from app.agent.brain import BrainPolicy
-from app.agent.demo_brain import demo_policy
+from app.agent.demo_brain import demo_policy, language_request, switch_reply
 from app.agent.outbound_demo import OutboundDemoPolicy
 from app.agent.policy import LANG_NAMES, Facts, LyzrPolicy, Reply, ScriptedPolicy
 from app.agent.script import line, spoken_weight
@@ -293,7 +293,8 @@ def _run(ctx: AppContext, call_id: str, said: str | None, *, keypad: bool = Fals
         tools.heard = said
         tools.agent_said = [x["text"] for x in transcript if x["role"] == "agent"]
         if outbound_demo:
-            reply = policy.respond(st, f, said, tools, keypad=keypad)
+            asked = None if keypad else language_request(said, st.get("voice_language") or f.lang)
+            reply = switch_reply(st, asked) if asked else policy.respond(st, f, said, tools, keypad=keypad)
             if said:
                 text = ("1" if said == "yes" else "2") if keypad else _mask_demo_numbers(said)
                 caption = reply.understood or (text if f.lang == "en" else None)

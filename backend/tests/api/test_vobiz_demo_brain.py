@@ -2,6 +2,8 @@
 
 from datetime import date, timedelta
 
+import pytest
+
 from app.agent import calls
 from app.agent.demo_brain import DemoBrainPolicy
 from app.agent.tools import ToolBox
@@ -60,11 +62,7 @@ def test_practice_call_is_a_gemini_conversation_with_language_switch_and_tools(c
     new = (max(date.fromisoformat(record["due_date"]), app_ctx.clock.today()) + timedelta(days=2))
     labour = format_paise(record["labour_paise"])
 
-    gemini.answers += [tool("change_language", lang="te"),
-                       say("సరే, తెలుగులో మాట్లాడతాను. నెక్లెస్ సమయానికి సిద్ధమవుతుందా?",
-                           english="Sure, I will speak Telugu. Will the necklace be ready on time?",
-                           heard="Asked to speak Telugu")]
-    reply = calls.say(app_ctx, call, "Can you speak in Telugu?")
+    reply = calls.say(app_ctx, call, "Can you speak in Telugu?")  # handled by code: no model request
     assert reply.lang == "te" and "తెలుగులో" in reply.lines[0]
     assert calls._load(app_ctx, call)["state"]["voice_language"] == "te"
 
@@ -162,3 +160,87 @@ def test_call_brain_orders_the_chain_and_a_failed_first_brain_hands_the_turn_to_
     assert reply.lines == ["The necklace is due soon. Will it be ready?"]
     assert calls._load(app_ctx, call)["trace"][-1]["via"] == "lyzr"
     assert "RULES:" in lyzr.messages[0] and "change_language" in lyzr.messages[0]  # same master prompt and tools
+
+
+@pytest.mark.parametrize(("said", "current", "wanted"), [
+    ("Can you speak with me in English?", "te", "en"), ("English please", "hi", "en"),
+    ("Hindi mein bolo", "en", "hi"), ("Telugu lo matladu", "en", "te"), ("ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ", "en", "kn"),
+    ("I don't understand English, speak Telugu", "en", "te"), ("हिंदी में बात करो", "te", "hi"),
+    ("English please", "en", None), ("yes", "en", None), ("the necklace is English style", "hi", None),
+])
+def test_spoken_language_requests(said, current, wanted):
+    from app.agent.demo_brain import language_request
+
+    assert language_request(said, current) == wanted
+
+
+def test_a_spoken_language_switch_works_even_on_the_script(client, app_ctx, carrier):  # noqa: F811
+    app_ctx.settings.call_brain = "script"
+    _, call = connected_call(client, app_ctx, carrier, language="te")
+    reply = calls.say(app_ctx, call, "Can you speak with me in English?")
+    assert reply.lang == "en" and "English" in reply.lines[0]
+    assert calls._load(app_ctx, call)["state"]["voice_language"] == "en"
+    assert "labour" in calls.say(app_ctx, call, "yes").lines[-1]  # the script now speaks English
+    panel = client.get(f"/api/calls/{call}").json()
+    assert [line["role"] for line in panel["transcript"]].count("karigar") == 2  # caller lines are on the record
+
+
+GOOD = {"en": "Yes, the order is good", "hi": "हाँ, काम समय पर हो जाएगा", "te": "అవును, ఆర్డర్ బాగుంది",
+        "kn": "ಹೌದು, ಕೆಲಸ ಸಮಯಕ್ಕೆ ಆಗುತ್ತದೆ"}
+SWITCH = {"en": ("Hindi mein bolo", "hi"), "hi": ("English please", "en"), "te": ("English please", "en"),
+          "kn": ("Telugu lo matladu", "te")}
+
+
+@pytest.mark.parametrize("lang", ["en", "hi", "te", "kn"])
+def test_caller_audio_reaches_the_brain_and_changes_the_job_live(client, app_ctx, carrier, monkeypatch, lang):  # noqa: F811
+    """Phone audio → STT (in the call's current language) → brain → tool → owner event → the job record."""
+    import time
+    from types import SimpleNamespace
+
+    from app.core.realtime import shop_topic
+    from app.telephony.bridge import Bridge, EndOfUtterance
+    from tests.api.test_vobiz_line import heard, send_start, stream_path
+
+    gemini = app_ctx.gemini = Gemini()
+    room = practice(client)
+    pin = client.get("/api/demo/phone-line").json()["pin"]
+    assert submission(client, language=lang).status_code == 200
+    ident = call_id(carrier)
+    response = webhook(client, app_ctx, "answer", caller=LINE, callee=CALLER, callback=ident)
+    sent, stt = [], []
+    monkeypatch.setattr(app_ctx.hub, "publish", lambda topic, msg: sent.append((topic, msg)))
+    monkeypatch.setattr(EndOfUtterance, "feed", lambda *_: b"\x00\x00" * 80)
+    switch, after = SWITCH[lang]
+    spoken = iter((GOOD[lang], switch, "ok"))
+    monkeypatch.setattr(app_ctx.sarvam, "transcribe",
+                        lambda *a, language: (stt.append(language), SimpleNamespace(text=next(spoken)))[1])
+
+    async def speak(bridge, lines):
+        await bridge.ws.send_json({"event": "mockSpeech", "lines": lines})
+
+    monkeypatch.setattr(Bridge, "speak", speak)
+    gemini.answers.append({**tool("log_note", text="On track, said on the call"), "say": "OK. Labour?"})
+    with client.websocket_connect(stream_path(response)) as socket:
+        send_start(socket)
+        assert heard(socket) == "enter_pin"
+        time.sleep(1.2)
+        for digit in pin + "#":
+            socket.send_json({"event": "dtmf", "dtmf": {"digit": digit}})
+        socket.receive_json()  # the opening
+        socket.send_json({"event": "media", "media": {"payload": "/w=="}})
+        assert "OK. Labour?" in socket.receive_json()["lines"]
+        socket.send_json({"event": "media", "media": {"payload": "/w=="}})
+        socket.receive_json()  # "OK, from now on I will speak …"
+        gemini.answers.append(say("Labour?"))
+        socket.send_json({"event": "media", "media": {"payload": "/w=="}})
+        socket.receive_json()
+        agent_call = client.get("/api/demo/phone-line").json()["call_id"]
+    assert stt == [lang, lang, after]  # the next turn is heard in the new language
+    state = calls._load(app_ctx, agent_call)["state"]
+    assert state["voice_language"] == after and len(gemini.requests) == 2  # the switch needs no model
+    panel = client.get(f"/api/calls/{agent_call}").json()
+    assert [line["text"] for line in panel["transcript"] if line["role"] == "karigar"] == [GOOD[lang], switch, "ok"]
+    job = client.get(f"/api/jobs/{room['job_id']}").json()
+    note = next(e for e in job["timeline"] if e["payload"].get("call_id") == agent_call)
+    assert note["payload"]["text"] == "On track, said on the call"
+    assert any(topic == shop_topic(room["shop_id"]) and msg.get("kind") == "call" for topic, msg in sent)
