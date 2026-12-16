@@ -379,7 +379,10 @@ test("a slow issue shows the waking state and retries the same committed parchi 
     releaseFirst();
     releaseSecond();
   }
-  await expect(page).toHaveURL(new RegExp(`/jobs/${id}\\?new=1`));
+  await expect(page.getByTestId("product-tour")).toHaveAttribute("data-stage", "3");
+  const issued = await page.request.get(`/api/jobs/${id}`);
+  expect(issued.ok()).toBeTruthy();
+  expect((await issued.json()).id).toBe(id);
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBeTruthy();
   expect(keys[1]).toBe(keys[0]);
