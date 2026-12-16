@@ -406,6 +406,7 @@ class LyzrPolicy:
     fallback: ScriptedPolicy = field(default_factory=ScriptedPolicy)
     name: str = "lyzr"
     max_tool_rounds: int = 4
+    next_model: Any = None
 
     def _message(self, st: dict, f: Facts, tool_results: list[dict]) -> str:
         rules = SYSTEM_TEMPLATE.format(shop=f.shop, name=f.name, language=LANG_NAMES.get(f.lang, "Hindi"),
@@ -441,6 +442,8 @@ class LyzrPolicy:
         def info(via: str, errors: list[str] | None = None) -> None:  # what answered this turn, for the call trace
             st["turn_info"] = {"via": via, "ms": int((monotonic() - started) * 1000), "errors": errors or []}
 
+        if self.next_model and st.get("lyzr_fallback"):
+            return self.next_model.respond(st, f, text, tools)
         if st.get("degraded"):  # Lyzr already failed on this call: the script carries on
             info("script")
             return self.fallback.respond(st, f, text, tools)
@@ -491,6 +494,11 @@ class LyzrPolicy:
             raise LLMUnavailable("too many tool rounds")
         except LLMUnavailable as exc:
             log.warning("call %s: lyzr turn failed (%s)", tools.call_id, exc)
+            if self.next_model and not results:
+                # A second model can take over only before the failed attempt has used any tools.
+                st["lyzr_fallback"] = True
+                history.pop()
+                return self.next_model.respond(st, f, text, tools)
             st["degraded"] = str(exc)
             earlier = sum(1 for h in history[:-1] if h["who"] == "karigar")
             if earlier:

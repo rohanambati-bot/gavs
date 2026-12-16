@@ -57,6 +57,10 @@ export function useRequireLogin() {
 export function useOwnerLive(enabled: boolean) {
   const { mutate } = useSWRConfig();
   return useLive(enabled ? "/api/stream" : null, (m) => {
+    if (m.kind === "phone_line") {
+      void mutate("/api/demo/phone-line");
+      return;
+    }
     mutate((key) => typeof key === "string" && (
       key === "/api/today" || key.startsWith("/api/agent/desk") || key.startsWith("/api/jobs") || key.startsWith("/api/karigars") ||
       key === "/api/sim/owner" || (m.job_id ? key.includes(m.job_id) : false) ||

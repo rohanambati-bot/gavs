@@ -59,6 +59,10 @@ PROMPTS: dict[str, dict[str, str]] = {
         "goodbye": "कोई जवाब नहीं मिला। धन्यवाद, नमस्ते।",
     },
     "en": {
+        "carrier_code": "Enter the four digit call code from the practice page, then press hash.",
+        "carrier_code_accepted": "Call code accepted. Wait for the separate PIN instructions.",
+        "carrier_code_denied": "The call code could not be verified. Goodbye.",
+        "carrier_callback": "This is your requested practice callback. Wait for the PIN instructions.",
         "unknown_caller": "Sorry, this number is not in our records. Goodbye.",
         "locked": "There have been too many wrong tries. The helpline is closed for fifteen minutes. The shop can help you. Goodbye.",
         "setup_code": "Hello. Please press the six digit setup code the owner gave you, then the hash key.",
@@ -105,6 +109,25 @@ PROMPTS["te"], PROMPTS["kn"] = TE, KN
 for _lang, _lines in LANGUAGE_LINES.items():
     PROMPTS[_lang].update(_lines)
     PROMPTS[_lang].update(ACTION_LINES[_lang])
+
+PROMPTS["hi"].update({
+    "carrier_code": "अभ्यास पेज का चार अंकों का कॉल कोड डालें, फिर हैश दबाएँ।",
+    "carrier_code_accepted": "कॉल कोड स्वीकार हुआ। अलग पिन के निर्देश का इंतज़ार करें।",
+    "carrier_code_denied": "कॉल कोड की पुष्टि नहीं हुई। नमस्ते।",
+    "carrier_callback": "यह आपके अनुरोध पर अभ्यास कॉल है। पिन के निर्देश का इंतज़ार करें।",
+})
+PROMPTS["kn"].update({
+    "carrier_code": "ಅಭ್ಯಾಸ ಪುಟದಲ್ಲಿರುವ ನಾಲ್ಕು ಅಂಕಿಯ ಕರೆ ಕೋಡ್ ನಮೂದಿಸಿ, ನಂತರ ಹ್ಯಾಶ್ ಒತ್ತಿ।",
+    "carrier_code_accepted": "ಕರೆ ಕೋಡ್ ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ಪ್ರತ್ಯೇಕ ಪಿನ್ ಸೂಚನೆಗಾಗಿ ಕಾಯಿರಿ।",
+    "carrier_code_denied": "ಕರೆ ಕೋಡ್ ಪರಿಶೀಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ನಮಸ್ಕಾರ।",
+    "carrier_callback": "ಇದು ನೀವು ಕೋರಿದ ಅಭ್ಯಾಸ ಕರೆ. ಪಿನ್ ಸೂಚನೆಗಾಗಿ ಕಾಯಿರಿ।",
+})
+PROMPTS["te"].update({
+    "carrier_code": "సాధన పేజీలోని నాలుగు అంకెల కాల్ కోడ్ నమోదు చేసి హ్యాష్ నొక్కండి.",
+    "carrier_code_accepted": "కాల్ కోడ్ స్వీకరించాం. వేరుగా ఇచ్చే పిన్ సూచన కోసం వేచి ఉండండి.",
+    "carrier_code_denied": "కాల్ కోడ్ ధృవీకరించలేకపోయాం. నమస్కారం.",
+    "carrier_callback": "ఇది మీరు కోరిన సాధన కాల్. పిన్ సూచన కోసం వేచి ఉండండి.",
+})
 
 
 def norm_lang(lang: str | None) -> str:

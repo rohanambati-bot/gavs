@@ -205,6 +205,9 @@ class BrainPolicy:
         started = time.monotonic()
         if st.get("degraded"):  # the fallback already gave up on its model: stay on the script
             return self.fallback.respond(st, f, text, tools)
+        if "brain_context" not in st:  # an earlier policy may have handled the opening
+            st["brain_context"] = build_context(tools.ctx, tools.karigar_id, f)
+            st["corpus"] = st.get("corpus", "") + " " + json.dumps(st["brain_context"], ensure_ascii=False)
         history: list[dict] = st.setdefault("history", [])
         mark = len(history)
         history.append({"who": "karigar", "text": text})

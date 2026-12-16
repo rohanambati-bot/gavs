@@ -8,6 +8,7 @@ import { AskCard } from "@/components/owner/ask-card";
 import { DateChangeCard } from "@/components/owner/date-change";
 import { JuryEntry } from "@/components/owner/jury-entry";
 import { JobRow } from "@/components/owner/job-row";
+import { PhoneLine } from "@/components/owner/phone-line";
 import { Button } from "@/components/ui/button";
 import { Card, Empty, Money, SectionTitle, Skeleton, Weight } from "@/components/ui/primitives";
 import { fmtDate, formatRate } from "@/lib/format";
@@ -86,6 +87,7 @@ export function TodayScreen() {
         </section>
       )}
 
+      {me?.shop_id.startsWith("shop_jury_") && <PhoneLine key={me.shop_id} />}
       <AgentDeskCard />
       <AskCard />
 

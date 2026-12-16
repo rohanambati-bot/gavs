@@ -121,6 +121,22 @@ class Settings(BaseSettings):
     plivo_auth_id: str | None = None
     plivo_auth_token: str | None = None
     plivo_number: str | None = None
+
+    # Live jury carrier is separate from the default browser simulator.
+    vobiz_live_enabled: bool = False
+    vobiz_auth_id: str | None = None
+    vobiz_auth_token: str | None = None
+    vobiz_number: str | None = None
+    vobiz_webhook_token: str | None = None
+    vobiz_inbound_allowlist: str = ""
+    vobiz_dial_allowlist: str = ""
+    vobiz_calls_per_number_per_day: int = Field(default=3, ge=1, le=100)
+    vobiz_calls_per_day: int = Field(default=15, ge=1, le=1000)
+    vobiz_min_balance_rupees: float = Field(default=10, ge=10, allow_inf_nan=False)
+    vobiz_sarvam_api_key: str | None = None
+    vobiz_lyzr_api_key: str | None = None
+    vobiz_lyzr_agent_call: str | None = None
+    vobiz_gemini_api_key: str | None = None
     # Which model runs the agent's conversation on a call. Greeting, language, name check, PIN and lockout are always
     # code. "lyzr" (the default) falls back to Gemini when it is set up, then to the script; "gemini" falls back to
     # Lyzr, then the script, on a timeout, an error or an unusable answer.
@@ -213,6 +229,23 @@ class Settings(BaseSettings):
             if (database.scheme not in {"postgres", "postgresql", "postgresql+psycopg"}
                     or not database.hostname or parse_qs(database.query).get("sslmode") != ["verify-full"]):
                 raise ValueError("Hosted jury mode requires certificate-verified PostgreSQL")
+        if self.vobiz_live_enabled:
+            import re
+
+            if (not self.demo_mode or self.whatsapp_provider != "simulator"
+                    or self.telephony_provider != "browser" or self.scheduler_enabled or self.demo_nightly_reset):
+                raise ValueError("Vobiz requires isolated demo workspaces, simulator WhatsApp and paused schedulers")
+            if (not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", self.vobiz_auth_id or "")
+                    or not self.vobiz_auth_token or not re.fullmatch(r"\+[1-9][0-9]{6,14}", self.vobiz_number or "")
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", self.vobiz_webhook_token or "")
+                    or not self.vobiz_sarvam_api_key or not self.pin_pepper):
+                raise ValueError("Vobiz needs account credentials, an E.164 number, a webhook token, speech and PIN")
+            if self.call_max_seconds is not None and not 1 <= self.call_max_seconds <= 180:
+                raise ValueError("Vobiz CALL_MAX_SECONDS must be between 1 and 180")
+            from app.telephony.vobiz import allowed_numbers
+
+            allowed_numbers(self.vobiz_inbound_allowlist)
+            allowed_numbers(self.vobiz_dial_allowlist)
         if self.whatsapp_provider == "meta":
             missing = [k for k in ("meta_wa_token", "meta_wa_phone_number_id", "meta_wa_app_secret",
                                    "meta_wa_verify_token") if not getattr(self, k)]
