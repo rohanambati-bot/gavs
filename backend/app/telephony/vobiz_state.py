@@ -75,9 +75,9 @@ def budget_reason(ctx) -> str | None:
 def cap_reason(ctx, box, key: str | None) -> str | None:
     day = datetime.fromtimestamp(now(), ctx.clock.tz).date().isoformat()
     today = [row for row in box.get("calls", {}).values() if row.get("day") == day]
-    if len(today) >= ctx.settings.vobiz_calls_per_day:
+    if len(today) >= min(ctx.settings.vobiz_calls_per_day, 15):
         return "daily_cap"
-    if key and sum(row.get("number") == key for row in today) >= ctx.settings.vobiz_calls_per_number_per_day:
+    if key and sum(row.get("number") == key for row in today) >= min(ctx.settings.vobiz_calls_per_number_per_day, 1):
         return "number_cap"
     return None
 
@@ -162,6 +162,16 @@ def take_stream(ctx, ident: str) -> dict | None:
         row["status"] = "streaming"
     announce(ctx, row["shop"], "connected")
     return dict(row)
+
+
+def link_agent_call(ctx, ident: str, call_id: str) -> bool:
+    with state(ctx) as box:
+        row = box["calls"].get(ident)
+        if not row or row["status"] != "streaming" or row.get("agent_call"):
+            return False
+        row["agent_call"] = call_id
+    announce(ctx, row["shop"], "connected")
+    return True
 
 
 def finish(ctx, ident: str, *, provider_ref: str | None = None, failed: bool = False) -> bool:

@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useSWRConfig } from "swr";
 import { AgentDeskCard } from "@/components/owner/agent-desk";
 import { CallTranscript } from "@/components/owner/call-transcript";
+import { LivePhoneTranscript } from "@/components/owner/live-phone-transcript";
 import { DateChangeCard } from "@/components/owner/date-change";
 import { CorrectionSheet, PaymentsPanel, SettlementPanel, TopUpSheet } from "@/components/owner/job-panels";
 import { RefinerPanel } from "@/components/owner/refiner-panel";
@@ -124,10 +125,13 @@ export function JobScreen() {
 
       <TermChanges changes={s.term_changes} endpoint={`/api/jobs/${job.id}/term-change`} onChanged={() => mutate()} />
 
-      {pending && <DateChangeCard jobId={job.id} jobNo={job.job_no} karigar={job.karigar.name} proposal={pending} />}
+      {pending && !(me?.live_phone && job.calls.some((call) => call.transport === "vobiz" && call.id === pending.call_id)) &&
+        <DateChangeCard jobId={job.id} jobNo={job.job_no} karigar={job.karigar.name} proposal={pending} />}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="space-y-6">
+          {me?.live_phone && job.calls.filter(call => call.transport === "vobiz").slice(-1)
+            .map(call => <LivePhoneTranscript key={call.id} callId={call.id} showJobLink={false} />)}
           <ParchiSlip lang={lang} d={{
             shopName: me?.name ?? "", karigarName: job.karigar.name, jobNo: job.job_no,
             receiptId: `HGH-${String(job.job_no).padStart(4, "0")}-${s.version_seq}`, item: job.item, karat: job.karat,

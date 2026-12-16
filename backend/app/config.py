@@ -129,8 +129,8 @@ class Settings(BaseSettings):
     vobiz_number: str | None = None
     vobiz_webhook_token: str | None = None
     vobiz_dial_allowlist: str = ""
-    vobiz_calls_per_number_per_day: int = Field(default=1, ge=1, le=1)
-    vobiz_calls_per_day: int = Field(default=15, ge=1, le=15)
+    vobiz_calls_per_number_per_day: int = Field(default=1, ge=1, le=100)
+    vobiz_calls_per_day: int = Field(default=15, ge=1, le=1000)
     vobiz_min_balance_rupees: float = Field(default=10, ge=10, allow_inf_nan=False)
     vobiz_sarvam_api_key: str | None = None
     vobiz_lyzr_api_key: str | None = None

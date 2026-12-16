@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import useSWR from "swr";
+import { LivePhoneTranscript } from "@/components/owner/live-phone-transcript";
 import { ServerWaking } from "@/components/public/server-waking";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/primitives";
@@ -12,7 +13,7 @@ import { displayIndianMobile, normalizeIndianMobile } from "@/lib/indian-mobile"
 import { ensureReady } from "@/lib/server-readiness";
 
 type CallStatus = "idle" | "ringing" | "connected" | "ended" | "failed";
-type Line = { pin?: string; reason: string | null; simulator: string; status: CallStatus };
+type Line = { pin?: string; reason: string | null; simulator: string; status: CallStatus; call_id?: string | null };
 
 const PATH = "/api/demo/phone-line";
 const REASONS: Record<string, string> = {
@@ -37,7 +38,7 @@ function active(status?: CallStatus) {
   return status === "ringing" || status === "connected";
 }
 
-export function PhoneLine({ live }: { live: boolean }) {
+export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
   const { lang } = useT();
   const [ready, setReady] = useState(!live);
   const [readyError, setReadyError] = useState(false);
@@ -49,7 +50,7 @@ export function PhoneLine({ live }: { live: boolean }) {
   const [blocked, setBlocked] = useState<string | null>(null);
   const attempt = useRef<string | null>(null);
   const submitting = useRef(false);
-  const { data: line, error, mutate } = useSWR<Line>(ready ? PATH : null, fetcher, {
+  const { data: line, error, mutate } = useSWR<Line>(ready ? [PATH, shopId] as const : null, ([path]) => fetcher<Line>(path), {
     refreshInterval: (latest) => active(latest?.status) ? 4000 : 0,
   });
 
@@ -131,5 +132,6 @@ export function PhoneLine({ live }: { live: boolean }) {
       className={formVisible ? "inline-block text-sm text-bahi underline" : "inline-block rounded-xl border border-line-strong px-4 py-2 font-semibold text-bahi"}>
       {formVisible ? "Can't take a call right now? Try it in the browser" : "Try it in the browser"}
     </Link>}
+    {line?.call_id && <LivePhoneTranscript key={line.call_id} callId={line.call_id} />}
   </Card>;
 }

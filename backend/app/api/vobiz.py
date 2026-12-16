@@ -65,11 +65,12 @@ def card(response: Response, shop: str = Depends(owner_shop), ctx: AppContext = 
     if not ctx.settings.vobiz_live_enabled or ctx.vobiz is None or ctx.carrier_ctx is None:
         return {"reason": "line_off", "simulator": simulator, "status": "idle"}
     box = store.read(ctx)
-    status = store.status(store.latest(box, shop))
-    reason = (store.cap_reason(ctx, box, None) or store.budget_reason(ctx)) if status not in (
+    last = store.latest(box, shop)
+    status = store.status(last)
+    reason = (store.cap_reason(ctx, box, last.get("number")) or store.budget_reason(ctx)) if status not in (
         "ringing", "connected",
     ) else None
-    return {"reason": reason, "simulator": simulator, "status": status,
+    return {"reason": reason, "simulator": simulator, "status": status, "call_id": last.get("agent_call"),
             **({"pin": store.workspace_pin(ctx, shop)} if reason is None else {})}
 
 
@@ -177,12 +178,11 @@ async def stream(ws: WebSocket, ident: str, sig: str = ""):
         return
     ref = row["ref"]
     carrier = ctx.carrier_ctx
-    gate = CarrierGate(carrier, row)
+    gate = CarrierGate(carrier, ident, row)
     bridge = Bridge(
         carrier, ws, ctx.vobiz, session=gate, expected_call_ref=ref,
         prompt_audio=lambda key, values, lang: service.prompt_audio(carrier, key, values, lang),
         prompt_text=lambda key, values, lang: service.prompt_text(carrier, key, values, lang),
-        lang_backend=service.language_backend(carrier),
     )
 
     async def watch_terminal():

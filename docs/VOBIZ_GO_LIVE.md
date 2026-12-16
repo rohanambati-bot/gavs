@@ -1,58 +1,39 @@
-# Vobiz go-live
+# Outbound Vobiz demo
 
-The browser phone and WhatsApp simulator remain available. The single live-carrier switch is `VOBIZ_LIVE_ENABLED`. An unset or false switch hides the phone-line card and disables its endpoints. When switched on, live calls are limited to isolated practice workspaces. The application does not dial from ordinary job pages or from the scheduler.
+On the practice dashboard, **Let our AI call you** calls one consenting Indian mobile number. The call starts in the selected language and asks for the PIN shown in that workspace. During the call, the dashboard shows the conversation and job updates. A deadline request stays pending until the owner approves it. The guided tour uses the browser phone simulator.
 
-## Before enabling
+## Configure Render
 
-1. Wait for approval to merge and deploy. Live testing requires a separate “go”.
-2. In the Vobiz dashboard, confirm that the assigned number can receive and originate calls, the account has INR balance, and the application can receive POST callbacks for Answer and Hangup. Vobiz documents automatic callback signing. Verify both callback types on the approved handset check. A trial number does not support inbound calls. [Vobiz FAQ](https://www.vobiz.ai/faqs/)
-3. Keep the Render service pointed at the existing jury database and keep the existing HTTPS origins and secure cookie settings. Validate the new application with the carrier disabled before enabling it.
-
-## Render environment
-
-Set secret values in Render's environment settings. Use the existing public API origin in the callback URLs.
+Keep the existing database, HTTPS origins, and production secrets. Enter carrier credentials in Render's environment settings.
 
 | Variable | Value or purpose |
 |---|---|
 | `APP_ENV` | `jury` |
 | `DEMO_MODE` | `true` |
 | `WHATSAPP_PROVIDER` | `simulator` |
-| `TELEPHONY_PROVIDER` | `browser`. This keeps ordinary calls and the simulation on their existing provider. |
+| `TELEPHONY_PROVIDER` | `browser` |
 | `SCHEDULER_ENABLED`, `DEMO_NIGHTLY_RESET` | `false` |
-| `VOBIZ_LIVE_ENABLED` | Leave `false` until the carrier test is approved. Set `true` to enable it. |
-| `VOBIZ_AUTH_ID`, `VOBIZ_AUTH_TOKEN` | Vobiz account credentials with voice and balance access |
-| `VOBIZ_NUMBER` | Assigned number in E.164 format |
-| `VOBIZ_WEBHOOK_TOKEN` | Random URL-safe secret, 32–128 letters, digits, underscores or hyphens |
+| `VOBIZ_AUTH_ID`, `VOBIZ_AUTH_TOKEN` | Account credentials with outbound voice and INR balance access |
+| `VOBIZ_NUMBER` | Assigned outbound caller ID in E.164 format |
+| `VOBIZ_WEBHOOK_TOKEN` | Random URL-safe secret of 32–128 characters |
+| `VOBIZ_SARVAM_API_KEY` | Carrier-only speech recognition and synthesis |
 | `PUBLIC_API_URL` | `https://har-gram-hisab-api.onrender.com` |
-| `PUBLIC_WEB_URL`, `CORS_ORIGINS`, `PIN_PEPPER`, `SECRET_KEY` | Keep the existing production jury values |
-| `VOBIZ_SARVAM_API_KEY` | Speech for the carrier stream only. Keep the regular public demo speech key unset. |
-| `CALL_BRAIN` | `lyzr` for Lyzr → Gemini → script |
-| `VOBIZ_LYZR_API_KEY`, `VOBIZ_LYZR_AGENT_CALL` | Optional carrier-only Lyzr credentials and call agent |
-| `VOBIZ_GEMINI_API_KEY` | Optional carrier-only Gemini fallback |
-| `CALL_MAX_SECONDS` | `180` by default for the carrier. A lower value is allowed. |
-| `VOBIZ_CALLS_PER_NUMBER_PER_DAY` | `3` |
-| `VOBIZ_CALLS_PER_DAY` | `15` |
-| `VOBIZ_MIN_BALANCE_RUPEES` | `10`. Can be raised. An unreadable INR balance closes admission. |
-| `VOBIZ_INBOUND_ALLOWLIST` | Comma-separated numbers approved for inbound test calls |
-| `VOBIZ_DIAL_ALLOWLIST` | Comma-separated numbers approved for test callbacks |
+| `PUBLIC_WEB_URL`, `CORS_ORIGINS`, `PIN_PEPPER`, `SECRET_KEY` | Retain the existing production values |
+| `VOBIZ_DIAL_ALLOWLIST` | Comma-separated approved test handsets. Leave set until public dialing is approved. |
+| `VOBIZ_CALLS_PER_NUMBER_PER_DAY` | `1` |
+| `VOBIZ_CALLS_PER_DAY` | `15`, or lower |
+| `VOBIZ_MIN_BALANCE_RUPEES` | `10`, or higher. An unreadable INR balance blocks dialing. |
+| `CALL_MAX_SECONDS` | `180`, or lower |
+| `VOBIZ_LIVE_ENABLED` | Keep `false` through deployment. Switch to `true` only after separate approval. Set `false` to restore browser-only access. |
 
-Keep normal jury credentials for speech and AI unset. Carrier AI and speech use separate environment settings. For **test mode**, set both allowlists to the approved handset numbers, with country codes. Setting just one restricts only that direction. For **public mode**, clear both lists after approval. Codes and caps still apply. To disable live service, set `VOBIZ_LIVE_ENABLED=false` and detach the Voice XML application from the DID if you also want the provider to stop routing calls there.
+Keep the standard public speech and model API keys unset. The carrier demo uses a deterministic conversation for job status, deadline proposals and labour feedback, and carrier-only speech. English captions are generated from the scripted lines and recognized responses.
 
-## Voice XML application
+## Callbacks and first approved test
 
-In Vobiz, create or edit the Voice XML application attached to the number. Set both methods to **POST** and associate the application with that number.
-
-- **Answer URL** `https://har-gram-hisab-api.onrender.com/api/telephony/vobiz/answer?k=<VOBIZ_WEBHOOK_TOKEN>`
-- **Hangup URL** `https://har-gram-hisab-api.onrender.com/api/telephony/vobiz/hangup?k=<VOBIZ_WEBHOOK_TOKEN>`
-
-Replace the placeholder directly in the console. The application requires V3 and its nonce to authenticate origin, plus V1 (`X-Vobiz-Signature`) to authenticate form fields such as caller ID. The query token is a separate application check. [Vobiz signature validation](https://www.vobiz.ai/docs/concepts/validating-callbacks) Callback calls provide their signed-route URLs automatically. The carrier receives a short-lived, single-use stream URL in the Answer XML. No websocket URL needs to be pasted into the console. [Vobiz Stream XML](https://www.vobiz.ai/docs/xml/stream) · [Vobiz callback lifecycle](https://staging.vobiz.ai/resources/guides/outbound-ai-calling-campaign/)
-
-## First approved handset check
-
-1. Open a fresh practice workspace from the public site, then open **Try the phone line** on its dashboard. A successful health and balance check reveals the number.
-2. Enter the approved handset's number and generate a four-digit code. Call from that handset and enter the code followed by `#`. Wait for the separate PIN flow. Try a confirmed action and observe the dashboard update.
-3. End the call. Use **Call me back** with the same handset number and verify language recall and the PIN flow. A network timeout on dialing consumes the callback reservation because the provider may already have accepted it.
-4. Check provider call records against the configured limits. A carrier connection can incur charges, including when a remote caller reaches the provider but is rejected by the app. Application limits are admission controls and do not replace carrier-level budget settings. [Vobiz balance API](https://www.vobiz.ai/docs/account/balance)
+1. Check that the Vobiz account can place an outbound call and read the INR balance. Each outbound REST request sets an Answer URL at `/api/telephony/vobiz/answer` and a Hangup URL at `/api/telephony/vobiz/hangup` on the public API origin. The app attaches the webhook token, call ID and binding signature to both URLs. The trial caller ID needs no inbound Voice XML application. [Vobiz outbound call API](https://www.vobiz.ai/docs/call/make-call)
+2. Check that the carrier supplies both V3 and form signatures to callbacks. The server verifies both signatures and the per-call token before returning the short-lived media stream URL. [Vobiz callback validation](https://www.vobiz.ai/docs/concepts/validating-callbacks)
+3. With the switch off, confirm that a fresh practice workspace offers the browser phone simulator. After separate call approval, set the allowlist and switch on. Place one approved test call, answer, and enter the workspace PIN followed by `#`. Ask for two more days and confirm the readback. Verify that the original date stays in effect until the owner acts, and check the live panel and call summary.
+4. Compare the test with the Vobiz account's call and balance records. Failed and ambiguous requests consume the daily reservation so a retry cannot dial the same number again. Check provider-level charging before authorizing public calls. [Vobiz balance API](https://www.vobiz.ai/docs/account/balance)
 
 ## Optional judging-window readiness monitor
 

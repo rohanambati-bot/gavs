@@ -12,8 +12,8 @@ import { useT } from "@/lib/i18n";
 import type { DueProposal } from "@/lib/types";
 
 /** The agent proposed a new date; the owner approves with one tap. */
-export function DateChangeCard({ jobId, jobNo, karigar, proposal }: {
-  jobId: string; jobNo: number; karigar: string; proposal: DueProposal;
+export function DateChangeCard({ jobId, jobNo, karigar, proposal, approveLabel }: {
+  jobId: string; jobNo: number; karigar: string; proposal: DueProposal; approveLabel?: string;
 }) {
   const { t, lang } = useT();
   const { mutate } = useSWRConfig();
@@ -62,7 +62,7 @@ export function DateChangeCard({ jobId, jobNo, karigar, proposal }: {
           )}
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" variant="ok" loading={busy === "yes"} disabled={busy !== null} onClick={() => decide(true)}>
-              {t("job.detail.approve")}
+              {approveLabel ?? t("job.detail.approve")}
             </Button>
             <Button size="sm" variant="secondary" loading={busy === "no"} disabled={busy !== null} onClick={() => decide(false)}>
               {t("job.detail.reject")}

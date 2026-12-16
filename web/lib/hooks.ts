@@ -58,7 +58,7 @@ export function useOwnerLive(enabled: boolean) {
   const { mutate } = useSWRConfig();
   return useLive(enabled ? "/api/stream" : null, (m) => {
     if (m.kind === "phone_line") {
-      void mutate("/api/demo/phone-line");
+      void mutate(key => Array.isArray(key) && key[0] === "/api/demo/phone-line");
       return;
     }
     mutate((key) => typeof key === "string" && (

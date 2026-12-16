@@ -13,6 +13,7 @@ Guardrails enforced here, not just promised:
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from time import monotonic
@@ -21,7 +22,8 @@ from typing import Any
 from sqlalchemy import and_, func, insert, select, update
 
 from app.agent.brain import BrainPolicy
-from app.agent.policy import Facts, LyzrPolicy, OutboundDemoPolicy, Reply, ScriptedPolicy
+from app.agent.outbound_demo import OutboundDemoPolicy
+from app.agent.policy import Facts, LyzrPolicy, Reply, ScriptedPolicy
 from app.agent.script import line, spoken_weight
 from app.agent.tools import OUTCOMES, ToolBox
 from app.agent.trace import append as append_trace
@@ -268,13 +270,15 @@ def require_open_turn(call: dict) -> None:
         raise CallRefused("pin_required", PIN_REQUIRED)
 
 
-def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
+def _run(ctx: AppContext, call_id: str, said: str | None, *, keypad: bool = False) -> Reply:
     call = _load(ctx, call_id)
     require_open_turn(call)
     st = dict(call["state"] or {})
     f = _facts(ctx, call)
     tools = ToolBox(ctx, karigar_id=call["karigar_id"], call_id=call_id, job_id=call["job_id"])
     policy = _policy(ctx, st)
+    outbound_demo = st.get("outbound_demo")
+    job_id = call["job_id"]
     transcript = list(call["transcript"] or [])
     now = ctx.clock.now_iso()
     started = monotonic()
@@ -285,19 +289,41 @@ def _run(ctx: AppContext, call_id: str, said: str | None) -> Reply:
         said = said.strip()[:500]
         tools.heard = said
         tools.agent_said = [x["text"] for x in transcript if x["role"] == "agent"]
-        transcript.append({"role": "karigar", "text": said, "at": now})
-        reply = policy.respond(st, f, said, tools)
-    transcript += [{"role": "agent", "text": ln, "at": ctx.clock.now_iso()} for ln in reply.lines]
+        if outbound_demo:
+            reply = policy.respond(st, f, said, tools, keypad=keypad)
+            if said:
+                text = ("1" if said == "yes" else "2") if keypad else _mask_demo_numbers(said)
+                caption = reply.understood or (text if f.lang == "en" else None)
+                transcript.append({"role": "karigar", "text": text, "at": now, "english": caption})
+        else:
+            transcript.append({"role": "karigar", "text": said, "at": now})
+            reply = policy.respond(st, f, said, tools)
+    for index, spoken_line in enumerate(reply.lines):
+        entry = {"role": "agent", "text": spoken_line, "at": ctx.clock.now_iso()}
+        if outbound_demo:
+            entry["english"] = reply.english[index]
+        transcript.append(entry)
+    if outbound_demo:
+        if not job_id and st.get("demo_job"):
+            job_id = tools.get_job(st["demo_job"])["id"]
+        feed = st.setdefault("live_feed", [])
+        if reply.understood:
+            feed.append({"kind": "understood", "text": reply.understood})
+        for action in tools.actions:
+            feed.append({"kind": "action", "tool": action["tool"],
+                         "text": action.get("text") or "Deadline proposal sent to the owner."})
+        if reply.question:
+            feed.append({"kind": "question", "text": reply.english[-2 if st.get("demo_keypad") else -1]})
     st["actions"] = st.get("actions", []) + tools.actions
     info = st.pop("turn_info", None) or {"via": "lyzr" if st.get("policy") == "lyzr" else "script",
                                           "ms": int((monotonic() - started) * 1000), "errors": []}
     steps = [x for x in (make_step(ctx.clock.now_iso(), "brain", **info),) if x]
     with write_begin(ctx.engine) as conn:
-        conn.execute(update(calls).where(calls.c.id == call_id).values(transcript=transcript, state=st))
+        conn.execute(update(calls).where(calls.c.id == call_id).values(transcript=transcript, state=st, job_id=job_id))
         append_trace(conn, call_id, steps)
     ctx.hub.publish(call_topic(call_id), {"kind": "turn", "call_id": call_id})
     ctx.hub.publish(shop_topic(call["shop_id"]), {"kind": "call", "call_id": call_id, "status": "in_progress",
-                                                  "job_id": call["job_id"]})
+                                                  "job_id": job_id})
     if reply.end:
         _finish(ctx, call_id, "completed", reply.end[0], reply.end[1])
     return reply
@@ -349,6 +375,25 @@ def say(ctx: AppContext, call_id: str, text: str) -> Reply:
     if not (text or "").strip():
         raise CallRefused("empty", "say something")
     return _run(ctx, call_id, text)
+
+
+
+def _mask_demo_numbers(text: str) -> str:
+    return re.sub(r"(?<![0-9])(?:[0-9][ .()\-]*){6,}([0-9]{4})(?![0-9])", r"…\1", text)
+
+
+def demo_keypad_reply(ctx: AppContext, call_id: str, digit: str) -> Reply | None:
+    state = _load(ctx, call_id)["state"] or {}
+    if state.get("outbound_demo") and state.get("demo_keypad") and digit in ("1", "2"):
+        return _run(ctx, call_id, "yes" if digit == "1" else "no", keypad=True)
+    return None
+
+
+def demo_unclear_audio(ctx: AppContext, call_id: str) -> Reply | None:
+    state = _load(ctx, call_id)["state"] or {}
+    if state.get("outbound_demo") and not state.get("demo_keypad"):
+        return _run(ctx, call_id, "")
+    return None
 
 
 def hang_up(ctx: AppContext, call_id: str, *, by: str = "karigar") -> None:
@@ -405,7 +450,9 @@ def call_view(ctx: AppContext, call: dict[str, Any]) -> dict[str, Any]:
                 "trace": call.get("trace") or []}  # steps name no job, weight, date or digit
     return {"id": call["id"], "status": call["status"], "direction": call["direction"], "purpose": call["purpose"],
             "transcript": call["transcript"], "summary": call["summary"], "outcome": call["outcome"],
-            "lang": f.lang, "shop": f.shop, "karigar": f.name, "job": f.job, "trace": call.get("trace") or []}
+            "lang": f.lang, "shop": f.shop, "karigar": f.name, "job": f.job, "trace": call.get("trace") or [],
+            **({"live_feed": call["state"].get("live_feed", []), "job_id": call["job_id"]}
+               if (call["state"] or {}).get("outbound_demo") else {})}
 
 
 __all__ = ["CallRefused", "Turn", "answer", "call_by_token", "call_view", "date", "datetime", "expire_unanswered",

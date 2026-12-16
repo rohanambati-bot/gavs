@@ -141,6 +141,7 @@ class Bridge:
         self.lang = agent_calls._facts(self.ctx, call).lang
         if handed_off:  # the opening line was written when the call row was created
             lines = [t["text"] for t in call["transcript"] or [] if t["role"] == "agent"]
+            self.done = call.get("status") == "completed"
         else:  # verified: the PIN was right, so the agent may now speak the job details
             fn = agent_calls.open_verified if verified else agent_calls.answer
             reply = await asyncio.to_thread(fn, self.ctx, self.call_id)
@@ -167,8 +168,12 @@ class Bridge:
                 heard = await asyncio.to_thread(self.ctx.sarvam.transcribe, wav, "audio/wav",
                                                 language=None if self.picker else self.lang)
             except SpeechUnavailable:
-                return
-            if not heard.text:
+                heard = None
+            if not heard or not heard.text:
+                if self.call_id and self.expected_call_ref and not self.picker:
+                    reply = await asyncio.to_thread(agent_calls.demo_unclear_audio, self.ctx, self.call_id)
+                    if reply:
+                        await self.speak(reply.lines)
                 return
             if self.picker:
                 await self._ai_picked(self.picker.on_speech(heard.text))
@@ -208,6 +213,13 @@ class Bridge:
         if self.picker:
             await self._barge_in()
             await self._ai_picked(self.picker.on_digit(digit))
+        elif self.expected_call_ref and self.call_id and digit in ("1", "2") and not self.done:
+            reply = await asyncio.to_thread(agent_calls.demo_keypad_reply, self.ctx, self.call_id, digit)
+            if reply:
+                await self._barge_in()
+                await self.speak(reply.lines)
+                self.done = reply.end is not None
+                await self._end_if_done()
         elif digit == "9" and self.lang_backend and not self.done:  # change language, mid-call
             await self._barge_in()
             self.picker, self.switching = LanguagePicker(self.ctx.clock.local_now, default=self.lang), True

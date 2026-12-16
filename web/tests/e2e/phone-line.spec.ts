@@ -75,3 +75,87 @@ test("with live calling off the practice dashboard puts the browser simulator fi
   await expect(card.getByLabel("Your mobile number")).toHaveCount(0);
   expect(requests).toEqual([]);
 });
+
+test("phone status and bilingual activity update from owner events, and only the owner can approve", async ({ page }) => {
+  await skipWelcome(page);
+  await page.addInitScript(() => {
+    class PhoneTestEvents extends EventTarget {
+      constructor() {
+        super();
+        window.addEventListener("phone-fixture", this.update);
+      }
+      update = (event: Event) => this.dispatchEvent(new MessageEvent("update", {
+        data: JSON.stringify((event as CustomEvent).detail),
+      }));
+      close() { window.removeEventListener("phone-fixture", this.update); }
+    }
+    Object.defineProperty(window, "EventSource", { value: PhoneTestEvents });
+  });
+  await page.route("**/api/auth/me", async route => {
+    const response = await route.fetch();
+    await route.fulfill(response.ok() ? { response, json: { ...await response.json(), live_phone: true } } : { response });
+  });
+  let phase = "idle";
+  let approved = false;
+  const callId = "call_phone_fixture";
+  await page.route("**/api/demo/phone-line", route => {
+    if (route.request().method() === "POST") phase = "ringing";
+    return route.fulfill({ json: {
+      status: phase, simulator: "/phone/fixture", pin: "4412", reason: null,
+      call_id: ["connected", "ended"].includes(phase) ? callId : null,
+    } });
+  });
+  await page.goto("/welcome");
+  const practice = page.waitForResponse(r => r.url().endsWith("/api/demo/jury/enter") && r.ok());
+  await page.getByRole("button", { name: "Explore the demo shop" }).click();
+  const { job_id: job } = await (await practice).json();
+  await page.route(`**/api/calls/${callId}`, route => route.fulfill({ json: {
+    status: phase === "ended" ? "completed" : "in_progress", lang: "te", job_id: job,
+    transcript: [
+      { role: "agent", text: "మీ పని సిద్ధమవుతుందా?", english: "Will the job be ready?" },
+      ...(phase === "ended" ? [{ role: "karigar", text: "ఇంకా రెండు రోజులు కావాలి.", english: "Requested two more days." }] : []),
+    ],
+    live_feed: [
+      { kind: "question", text: "Will the job be ready?" },
+      ...(phase === "ended" ? [
+        { kind: "understood", text: "Requested two more days." },
+        { kind: "action", tool: "propose_due_date", text: "Deadline proposal sent to the owner." },
+      ] : []),
+    ],
+  } }));
+  await page.route(`**/api/jobs/${job}`, async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.state.due_proposals = phase === "ended" ? [{
+      seq: 4, proposal_id: "proposal-fixture", call_id: callId, old_date: body.due_date, new_date: "2027-01-03",
+      status: approved ? "approved" : "pending", reason: "Two more days", by: "agent", risk: null,
+    }] : [];
+    await route.fulfill({ response, json: body });
+  });
+  await page.route(`**/api/jobs/${job}/due-date/decision`, route => {
+    expect(route.request().postDataJSON()).toEqual({ proposal_id: "proposal-fixture", approve: true });
+    approved = true;
+    return route.fulfill({ json: { ok: true } });
+  });
+  const emit = async (kind: string) => page.evaluate(({ kind, callId, job }) => {
+    window.dispatchEvent(new CustomEvent("phone-fixture", { detail: { kind, call_id: callId, job_id: job } }));
+  }, { kind, callId, job });
+  const card = page.getByRole("region", { name: "Let our AI call you", exact: true });
+  await card.getByLabel("Your mobile number").fill("98765 43210");
+  await card.getByRole("checkbox").check();
+  await card.getByRole("button", { name: "Call me" }).click();
+  await expect(card.getByText("Calling you now…")).toBeVisible();
+  phase = "connected";
+  await emit("phone_line");
+  const panel = page.getByRole("region", { name: "Live call panel" });
+  await expect(panel.getByRole("log", { name: "Call transcript" })).toContainText("మీ పని సిద్ధమవుతుందా?");
+  await expect(panel.getByRole("log", { name: "Call transcript" })).toContainText("Will the job be ready?");
+  phase = "ended";
+  await emit("phone_line");
+  await emit("call");
+  const feed = panel.getByRole("log", { name: "Call activity" });
+  await expect(feed.locator("li strong")).toHaveText(["Question asked", "Answer understood", "Action taken"]);
+  await expect(panel.getByText("Changed during your call")).toBeVisible();
+  await panel.getByRole("button", { name: "Approve as owner" }).click();
+  await expect(panel.getByText("Proposal approved")).toBeVisible();
+});

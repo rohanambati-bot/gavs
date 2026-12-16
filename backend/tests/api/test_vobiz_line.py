@@ -178,6 +178,17 @@ def test_caps_apply_across_workspaces_and_equivalent_numbers(client, anon, app_c
     assert len(carrier["outbound"]) == 1
 
 
+def test_call_submissions_are_limited_by_workspace_and_source_ip(client, carrier):
+    practice(client)
+    for _ in range(3):
+        assert submission(client, consent=False).status_code == 400
+    assert submission(client).status_code == 429
+    practice(client)
+    assert submission(client, consent=False).status_code == 400
+    assert submission(client).status_code == 429
+    assert carrier["outbound"] == []
+
+
 def test_dial_allowlist_accepts_equivalent_input_and_blocks_other_numbers(client, app_ctx, carrier):
     practice(client)
     app_ctx.settings.vobiz_dial_allowlist = "(+91) 90000.00011"
@@ -213,64 +224,115 @@ def test_signed_outbound_only_callbacks_and_out_of_order_hangup(client, app_ctx,
     assert client.get(CARD).json()["status"] == "ended"
 
 
-def test_outbound_pin_opens_only_its_workspace_and_extension_remains_pending(
+def test_outbound_telugu_call_posts_extension_and_labour_objection_in_order(
     client, anon, app_ctx, carrier, monkeypatch,
 ):
+    import time
     from datetime import date, timedelta
+    from types import SimpleNamespace
 
-    from sqlalchemy import select
-
-    from app.agent import calls as conversation
     from app.core.realtime import shop_topic
-    from app.db import calls
+    from app.telephony.bridge import Bridge, EndOfUtterance
 
     room = practice(client)
     other = practice(anon)
     pin = client.get(CARD).json()["pin"]
     assert len(pin) == 4
     sent = []
-    monkeypatch.setattr(app_ctx.hub, "publish", lambda topic, msg: sent.append((topic, msg["kind"])))
+    monkeypatch.setattr(app_ctx.hub, "publish", lambda topic, msg: sent.append((topic, msg)))
     assert submission(client).json()["status"] == "ringing"
     assert anon.get(CARD).json()["status"] == "idle"
-    assert submission(anon, attempt=str(uuid4())).status_code == 409
+    assert submission(anon).status_code == 409
     ident = call_id(carrier)
     valid = dict(caller=LINE, callee=CALLER, callback=ident, nonce="same-signed-nonce")
     response = webhook(client, app_ctx, "answer", **valid)
     assert response.text == webhook(client, app_ctx, "answer", **valid).text
     path = stream_path(response)
+    spoken = iter(("కాదు", "నాకు ఇంకా రెండు రోజులు కావాలి", "అవును", "అర్థం కాలేదు", "మళ్ళీ చెప్పండి"))
+    monkeypatch.setattr(EndOfUtterance, "feed", lambda *_: b"\x00\x00" * 80)
+
+    def transcribe(*args, language):
+        assert language == "te"
+        return SimpleNamespace(text=next(spoken))
+
+    monkeypatch.setattr(app_ctx.sarvam, "transcribe", transcribe)
+
+    async def speak(bridge, lines):
+        await bridge.ws.send_json({"event": "mockSpeech", "lines": lines})
+
+    monkeypatch.setattr(Bridge, "speak", speak)
+
+    job_url = f"/api/jobs/{room['job_id']}"
+    original = client.get(job_url).json()["due_date"]
     with client.websocket_connect(path) as socket:
         send_start(socket)
         assert heard(socket) == "enter_pin"
         with pytest.raises(WebSocketDisconnect), client.websocket_connect(path):
             pass
-        assert (shop_topic(room["shop_id"]), "phone_line") in sent
-        assert all(topic != shop_topic(other["shop_id"]) for topic, _ in sent)
+        time.sleep(1.2)
+        for digit in pin + "#":
+            socket.send_json({"event": "dtmf", "dtmf": {"digit": digit}})
+        opening = socket.receive_json()
+        assert opening["event"] == "mockSpeech" and "సిద్ధమవుతుందా" in opening["lines"][-1]
+        active = client.get(CARD).json()
+        assert active["status"] == "connected"
+        agent_call = active["call_id"]
+        assert anon.get(CARD).json()["status"] == "idle"
+        assert anon.get(f"/api/calls/{agent_call}").status_code == 404
 
-    gate = CarrierGate(app_ctx, store.read(app_ctx)["calls"][ident])
-    assert gate.lang == "te"
+        for expected in ("ఎన్ని రోజులు", "కొత్త తేదీ", "కూలి", "కూలి", "నొక్కండి"):
+            socket.send_json({"event": "media", "media": {"payload": "/w=="}})
+            assert any(expected in line for line in socket.receive_json()["lines"])
+        job = client.get(job_url).json()
+        assert job["due_date"] == original
+        pending = job["state"]["due_proposals"][-1]
+        assert pending["new_date"] == (date.fromisoformat(original) + timedelta(days=2)).isoformat()
+        assert pending["call_id"] == agent_call and pending["status"] == "pending"
+
+        socket.send_json({"event": "dtmf", "dtmf": {"digit": "2"}})
+        assert any("బంగారం" in line for line in socket.receive_json()["lines"])
+
+    panel = client.get(f"/api/calls/{agent_call}").json()
+    assert panel["status"] == "completed" and panel["lang"] == "te" and panel["job_id"] == room["job_id"]
+    assert "No (keypad)." in [line["english"] for line in panel["transcript"]]
+    assert [entry["tool"] for entry in panel["live_feed"] if entry["kind"] == "action"] == [
+        "propose_due_date", "report_problem",
+    ]
+    assert client.get(job_url).json()["state"]["problems"][-1]["text"].startswith("Karigar objects")
+    owner_events = [event["type"] for topic, event in sent
+                    if topic == shop_topic(room["shop_id"]) and event["kind"] == "event"]
+    assert owner_events.index("due_date_proposed") < owner_events.index("problem_reported")
+    assert all(topic != shop_topic(other["shop_id"]) for topic, _ in sent)
+    approved = client.post(job_url + "/due-date/decision", json={"proposal_id": pending["proposal_id"], "approve": True})
+    assert approved.json()["due_date"] == pending["new_date"]
+
+
+def test_outbound_yes_records_on_track_and_labour_confirmation_without_proposal(client, app_ctx, carrier):
+    from app.agent import calls
+
+    room = practice(client)
+    assert submission(client, language="en").status_code == 200
+    ident = call_id(carrier)
+    assert webhook(client, app_ctx, "answer", caller=LINE, callee=CALLER, callback=ident).status_code == 200
+    row = store.take_stream(app_ctx, ident)
+    gate = CarrierGate(app_ctx, ident, row)
     gate.prompt_done()
-    for digit in pin:
+    for digit in store.workspace_pin(app_ctx, room["shop_id"]):
         gate.on_digit(digit)
-    opened, = gate.on_digit("#")
-    with app_ctx.engine.connect() as conn:
-        call = conn.execute(select(calls).where(calls.c.id == opened.call_id)).mappings().one()
-    assert call["shop_id"] == room["shop_id"] and call["karigar_id"] == room["karigar_id"]
-    assert call["state"]["voice_language"] == "te" and call["transcript"]
-    original = client.get(f"/api/jobs/{room['job_id']}").json()["due_date"]
-    spoken = conversation.say(app_ctx, opened.call_id, "నాకు ఇంకా రెండు రోజులు కావాలి")
-    assert spoken.end is None
-    assert conversation.say(app_ctx, opened.call_id, "అవును").end[0] == "new_date_proposed"
-    job = client.get(f"/api/jobs/{room['job_id']}").json()
-    assert job["due_date"] == original
-    assert job["due_proposal"]["new_date"] == (date.fromisoformat(original) + timedelta(days=2)).isoformat()
-    assert anon.get(f"/api/jobs/{room['job_id']}").status_code == 404
-    assert (shop_topic(room["shop_id"]), "event") in sent
+    handoff, = gate.on_digit("#")
+    calls.say(app_ctx, handoff.call_id, "yes")
+    assert calls.say(app_ctx, handoff.call_id, "yes").end
+    job = client.get(f"/api/jobs/{room['job_id']}").json()["state"]
+    assert not job["due_proposals"] and not job["problems"]
+    assert "on track" in job["notes"][-2]["text"]
+    assert "confirmed the labour" in job["notes"][-1]["text"]
 
 
 def test_wrong_workspace_pin_ends_call_after_three_tries(client, app_ctx, carrier):
     room = practice(client)
     assert submission(client).status_code == 200
-    gate = CarrierGate(app_ctx, store.read(app_ctx)["calls"][call_id(carrier)])
+    ident = call_id(carrier)
+    gate = CarrierGate(app_ctx, ident, store.read(app_ctx)["calls"][ident])
     wrong = str((int(store.workspace_pin(app_ctx, room["shop_id"])) + 1) % 10000).zfill(4)
     for _ in range(3):
         gate.prompt_done()
