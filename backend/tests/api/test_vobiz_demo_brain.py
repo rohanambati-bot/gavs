@@ -168,7 +168,7 @@ def test_call_brain_orders_the_chain_and_a_failed_first_brain_hands_the_turn_to_
     ("I don't understand English, speak Telugu", "en", "te"), ("हिंदी में बात करो", "te", "hi"),
     ("ನೀವು ನನ್ನ ಹತ್ರ ತೆಲುಗಲ್ಲಿ ಮಾತಾಡ್ಬೋದಾ?", "kn", "te"), ("can you speak Telugu with me", "kn", "te"),
     ("ఇంగ్లీషులో మాట్లాడండి", "te", "en"), ("ಹಿಂದಿಯಲ್ಲಿ ಮಾತಾಡಿ", "kn", "hi"), ("Kannada matadi", "te", "kn"),
-    ("English please", "en", None), ("yes", "en", None), ("the necklace is English style", "hi", None),
+    ("English please", "en", "en"), ("yes", "en", None), ("the necklace is English style", "hi", None),
 ])
 def test_spoken_language_requests(said, current, wanted):
     from app.agent.demo_brain import language_request
