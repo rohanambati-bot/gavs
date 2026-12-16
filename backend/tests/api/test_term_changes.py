@@ -139,7 +139,7 @@ def test_return_correction_preserves_loss_and_blocks_settlement_until_approved(o
     assert current["status"] == "loss_checked"
 
 
-def test_proposal_is_scoped_and_settled_obligation_cannot_be_changed(owner, anon, demo_job):
+def test_proposal_is_scoped_and_settled_obligation_cannot_be_changed(owner, anon, demo_job, settlement_pin):
     jid, path = agreed(owner, anon, demo_job)
     response = owner.put(f"/api/jobs/{jid}/due-date", json={"due_date": demo_job["due_date"]})
     seq = proposal(response)
@@ -148,7 +148,7 @@ def test_proposal_is_scoped_and_settled_obligation_cannot_be_changed(owner, anon
     assert decide(anon, path, seq).is_success
     ret = owner.post(f"/api/jobs/{jid}/returns", json={"piece_g": "60", "final": True}).json()
     st = owner.post(f"/api/jobs/{jid}/settlement", json={"option": "absorb"}).json()["state"]["settlement"]["seq"]
-    assert anon.post(f"{path}/settlement", json={"proposal_seq": st, "approve": True}).is_success
+    assert anon.post(f"{path}/settlement", json={"pin": settlement_pin, "proposal_seq": st, "approve": True}).is_success
     assert owner.post(f"/api/jobs/{jid}/corrections", json={"target_seq": ret["state"]["issues"][0]["seq"],
         "labour_rupees": "1", "reason": "Cannot reduce agreed pay"}).status_code == 409
 

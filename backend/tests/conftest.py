@@ -131,3 +131,12 @@ def demo_job(owner, app_ctx, ramesh):
 @pytest.fixture
 def ramesh_portal(app_ctx, ramesh):
     return portal_token(app_ctx.settings, ramesh)
+
+
+@pytest.fixture
+def settlement_pin(app_ctx, ramesh, monkeypatch):
+    from app.services import pin
+
+    monkeypatch.setattr(app_ctx.settings, "pin_pepper", "settlement-test-only-pepper")
+    pin.set_pin(app_ctx, ramesh, "2468", call_ref="test")
+    return "2468"

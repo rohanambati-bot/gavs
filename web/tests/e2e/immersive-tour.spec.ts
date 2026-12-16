@@ -202,6 +202,7 @@ for (const { width, stall, lag } of [
       await recovery.click();
     }
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.getByLabel("Karigar’s four-digit PIN").fill("2468");
     await page.getByRole("button", { name: "Disagree", exact: true }).click();
     await page.getByRole("textbox", { name: "What is wrong?" }).fill("Please check the dust before reducing my pay.");
     await page.getByRole("button", { name: "Send", exact: true }).click();

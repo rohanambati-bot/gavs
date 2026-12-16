@@ -14,7 +14,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { api, errorText, fetcher } from "@/lib/api";
 import { displayPhone, fmtDateTime } from "@/lib/format";
-import { useToday } from "@/lib/hooks";
+import { useMe, useToday } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
 import type { KarigarDetail as Detail } from "@/lib/types";
 
@@ -23,6 +23,8 @@ export function KarigarScreen() {
   const { t, lang } = useT();
   const { data: k, error, mutate } = useSWR<Detail>(`/api/karigars/${id}`, fetcher);
   const { data: today } = useToday();
+  const { data: me } = useMe();
+  const canEditUpi = Boolean(me && !me.staff_name);
   const { mutate: m } = useSWRConfig();
   const [erasing, setErasing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -118,8 +120,8 @@ export function KarigarScreen() {
               <Field label={t("karigar.upi")} htmlFor="upi" hint={upiError ? undefined : t("karigar.upi_hint")} error={upiError ?? undefined}>
                 <div className="flex gap-2">
                   <Input id="upi" value={upi ?? k.upi_id ?? ""} maxLength={80} autoComplete="off" spellCheck={false} placeholder="name@bank"
-                    onChange={(e) => setUpi(e.target.value)} invalid={Boolean(upiError)} />
-                  <Button variant="secondary" disabled={upi === null || upi === (k.upi_id ?? "")} onClick={saveUpi}>{t("common.save")}</Button>
+                    onChange={(e) => setUpi(e.target.value)} invalid={Boolean(upiError)} readOnly={!canEditUpi} />
+                  {canEditUpi && <Button variant="secondary" disabled={upi === null || upi === (k.upi_id ?? "")} onClick={saveUpi}>{t("common.save")}</Button>}
                 </div>
               </Field>
             </Card>

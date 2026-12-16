@@ -80,6 +80,8 @@ test("issue → judge confirms → agent call → return → loss → two approv
   await owner.getByRole("button", { name: "Approve and send to karigar" }).click();
   await expect(owner.getByText("Waiting for the karigar's approval")).toBeVisible();
   await judge.goto(parchiUrl!.replace(/^https?:\/\/[^/]+/, ""));
+  await expect(judge.getByRole("button", { name: "मंज़ूर है" })).toBeDisabled();
+  await judge.getByLabel("कारीगर का चार अंकों का पिन").fill("2468");
   await judge.getByRole("button", { name: "मंज़ूर है" }).click();
   await expect(judge.getByText("हिसाब पक्का हुआ").first()).toBeVisible();
   await expect(owner.getByText("Both sides approved")).toBeVisible();
