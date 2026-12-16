@@ -220,7 +220,7 @@ class BrainPolicy:
         try:
             reply = self._turn(st, f, tools, history, text)
             paths = getattr(self.client, "paths", lambda: [])()
-            self._info(st, "fallback_model" if "fallback_model" in paths else "gemini", started)
+            self._info(st, "fallback_model" if "fallback_model" in paths else self.name, started)
             return reply
         except LLMUnavailable as exc:
             log.warning("call %s: gemini turn failed (%s); next in the chain", tools.call_id, exc)
@@ -236,8 +236,9 @@ class BrainPolicy:
                 self._info(st, "owner", started, [st["brain_errors"][-1]])
                 return Reply([S.line(f.lang, "callback")], ("callback_requested", note))
             reply = self.fallback.respond(st, f, text, tools)
-            self._info(st, "lyzr" if isinstance(self.fallback, LyzrPolicy) else "script", started,
-                       [st["brain_errors"][-1]])
+            if "turn_info" not in st:  # a fallback brain records what answered; keep that
+                self._info(st, "lyzr" if isinstance(self.fallback, LyzrPolicy) else "script", started,
+                           [st["brain_errors"][-1]])
             return reply
 
     def _turn(self, st: dict, f: Facts, tools: ToolBox, history: list[dict], heard: str) -> Reply:

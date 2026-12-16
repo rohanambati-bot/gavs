@@ -89,6 +89,37 @@ def _caption(text: Any, corpus: str) -> str | None:
     return text.strip() if grounded(text, corpus) else None
 
 
+class LyzrJson:
+    """Lyzr behind the Gemini client's interface: the same master prompt, tools, JSON shape and checks apply.
+    The Lyzr agent (VOBIZ_LYZR_AGENT_CALL, spec LIVE_CALL in lyzr_agents.py) holds no rules of its own."""
+
+    def __init__(self, lyzr):
+        self.lyzr = lyzr
+
+    @property
+    def enabled(self) -> bool:
+        return self.lyzr.ready("call")
+
+    def generate_json(self, prompt: str, schema: dict, *, system: str | None = None, model: str | None = None,
+                      images=None) -> dict:
+        keys = ", ".join(schema["properties"])
+        return self.lyzr.chat_json("call", f"RULES:\n{system}\n\nINPUT:\n{prompt}\n\n"
+                                           f"Reply with ONLY one JSON object with the keys {keys}.")
+
+
+def demo_policy(ctx, order: str):
+    """The practice call's chain: the brain named by CALL_BRAIN, then the other one, then DemoFallback."""
+    brains = {"gemini": ctx.gemini if ctx.gemini.enabled else None, "lyzr": LyzrJson(ctx.lyzr)}
+    if not brains["lyzr"].enabled:
+        brains["lyzr"] = None
+    names = ["lyzr", "gemini"] if order == "lyzr" else ["gemini", "lyzr"]
+    policy: Any = DemoFallback()
+    for name in reversed(names):
+        if brains[name]:
+            policy = DemoBrainPolicy(brains[name], fallback=policy, model=ctx.settings.gemini_fast_model, name=name)
+    return policy if isinstance(policy, DemoBrainPolicy) else None
+
+
 class DemoFallback:
     """A failed model turn. On the first answer the scripted demo carries on; later it cannot see what was agreed
     so far (a date just read back) and would misread a bare "yes", so the caller is asked to say it again."""
@@ -166,7 +197,7 @@ class DemoBrainPolicy(BrainPolicy):
             return self._offer_keypad(st, lang, Reply([spoken], english=[english], question=True))
         self.last = None
         reply = super().respond(st, f, text, tools)
-        if (st.get("turn_info") or {}).get("via") not in ("gemini", "fallback_model") or self.last is None:
+        if (st.get("turn_info") or {}).get("via") not in (self.name, "fallback_model") or self.last is None:
             return reply  # the scripted demo answered this turn: its reply already carries captions
         extra = self.last.extra or {}
         lang = st.get("voice_language") or f.lang

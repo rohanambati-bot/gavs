@@ -1,6 +1,7 @@
 """Live check of the practice-call brain (DemoBrainPolicy) against Gemini: the utterances of the 16 Dec test call
 plus variants, in en/hi/te/kn, one fresh karigar and job per case on a throwaway copy of the demo shop.
-`uv run python -m app.cli demo-eval [lang]`. Prints the pass rate per language; writes nothing outside a temp dir."""
+`uv run python -m app.cli demo-eval [lang] [--brain gemini|lyzr]`. Prints the pass rate and the model time per turn
+(p50/p95, pacing excluded) per language; writes nothing outside a temp dir."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from app.agent.demo_brain import DemoBrainPolicy, DemoFallback
+from app.agent.demo_brain import DemoBrainPolicy, DemoFallback, LyzrJson
 from app.agent.policy import Facts
 from app.agent.tools import ToolBox
 from app.context import AppContext
@@ -61,7 +62,7 @@ def _numbers(text: str) -> set[float]:
 
 
 def run_case(ctx: AppContext, policy: DemoBrainPolicy, shop: str, lang: str, n: int, kind: str, turns: list[str],
-             arg: Any) -> dict[str, Any]:
+             arg: Any, timings: list[float]) -> dict[str, Any]:
     today = ctx.clock.today()
     due = today + timedelta(days=3)
     with write_begin(ctx.engine) as conn:
@@ -77,9 +78,9 @@ def run_case(ctx: AppContext, policy: DemoBrainPolicy, shop: str, lang: str, n: 
     replies, latencies, ended = [], [], None
     for text in turns:
         tools.heard, tools.agent_said = text, list(spoken)
-        t0 = time.monotonic()
+        before = len(timings)
         reply = policy.respond(st, f, text, tools)
-        latencies.append(time.monotonic() - t0)
+        latencies.append(sum(timings[before:]))  # model time this turn (all requests, no pacing)
         spoken += reply.lines
         replies.append(reply)
         ended = ended or (reply.end and reply.end[0])
@@ -87,7 +88,7 @@ def run_case(ctx: AppContext, policy: DemoBrainPolicy, shop: str, lang: str, n: 
     first = replies[0]
     said = " ".join(first.lines)
     via = (st.get("turn_info") or {}).get("via")
-    brain = via in ("gemini", "fallback_model") and not st.get("brain_fallbacks")
+    brain = via in (policy.name, "fallback_model") and not st.get("brain_fallbacks")
     if kind == "switch":
         ok = st.get("voice_language") == arg and first.lang == arg and not used
     elif kind == "repeat":
@@ -107,13 +108,15 @@ def run_case(ctx: AppContext, policy: DemoBrainPolicy, shop: str, lang: str, n: 
             "errors": st.get("brain_errors", []), "rejects": st.get("brain_rejects", [])}
 
 
-def run(base: AppContext, only: str | None = None, *, pace_s: float = 4.0) -> int:
+def run(base: AppContext, only: str | None = None, *, brain: str = "gemini", pace_s: float | None = None) -> int:
     from app.context import build_context
     from app.seed import DEMO_SHOP_ID, seed_demo
 
-    if not base.gemini.enabled:
-        print("GEMINI_API_KEY is not set: nothing to evaluate")
+    client: Any = base.gemini if brain == "gemini" else LyzrJson(base.lyzr)
+    if not client.enabled:
+        print(f"{brain} is not set up (key, and for Lyzr LYZR_AGENT_CALL): nothing to evaluate")
         return 1
+    pace_s = (4.0 if brain == "gemini" else 0.5) if pace_s is None else pace_s
     with tempfile.TemporaryDirectory(prefix="hgh-demo-eval-") as tmp:
         s = base.settings.model_copy(update={
             "database_url": f"sqlite:///{Path(tmp) / 'eval.db'}", "storage_dir": Path(tmp) / "uploads",
@@ -121,20 +124,24 @@ def run(base: AppContext, only: str | None = None, *, pace_s: float = 4.0) -> in
             "scheduler_enabled": False, "gemini_api_key": None, "lyzr_api_key": None})
         ctx = build_context(s)
         seed_demo(ctx)
-        ctx.gemini = base.gemini
-        original = ctx.gemini.generate_json
+        original = client.generate_json
+        timings: list[float] = []
 
         def paced(*a, **kw):
-            time.sleep(pace_s)  # free-tier requests per minute
-            return original(*a, **kw)
+            time.sleep(pace_s)  # free-tier requests per minute; not counted
+            t0 = time.monotonic()
+            try:
+                return original(*a, **kw)
+            finally:
+                timings.append(time.monotonic() - t0)
 
-        ctx.gemini.generate_json = paced
-        policy = DemoBrainPolicy(ctx.gemini, fallback=DemoFallback(), model=ctx.settings.gemini_fast_model)
+        client.generate_json = paced
+        policy = DemoBrainPolicy(client, fallback=DemoFallback(), model=ctx.settings.gemini_fast_model, name=brain)
         rows, n = [], 0
         for lang in ([only] if only in CASES else list(CASES)):
             for kind, turns, arg in CASES[lang]:
                 n += 1
-                row = run_case(ctx, policy, DEMO_SHOP_ID, lang, n, kind, turns, arg)
+                row = run_case(ctx, policy, DEMO_SHOP_ID, lang, n, kind, turns, arg, timings)
                 rows.append(row)
                 mark = "PASS" if row["ok"] else "FAIL"
                 print(f"{mark} {lang} {kind:11} ms={row['ms']} tools={row['used']} said={row['said']}"
@@ -143,6 +150,6 @@ def run(base: AppContext, only: str | None = None, *, pace_s: float = 4.0) -> in
         for lang in dict.fromkeys(r["lang"] for r in rows):
             mine = [r for r in rows if r["lang"] == lang]
             ms = sorted(x for r in mine for x in r["ms"])
-            print(f"{lang}: {sum(r['ok'] for r in mine)}/{len(mine)} passed; turn p50 {ms[len(ms) // 2]} ms "
-                  f"(includes {pace_s:.0f} s pacing per request)")
+            print(f"{brain} {lang}: {sum(r['ok'] for r in mine)}/{len(mine)} passed; model time per turn "
+                  f"p50 {ms[len(ms) // 2]} ms, p95 {ms[min(len(ms) - 1, round(0.95 * (len(ms) - 1)))]} ms")
         return 0 if all(r["ok"] for r in rows) else 2

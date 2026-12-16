@@ -22,7 +22,7 @@ from typing import Any
 from sqlalchemy import and_, func, insert, select, update
 
 from app.agent.brain import BrainPolicy
-from app.agent.demo_brain import DemoBrainPolicy, DemoFallback
+from app.agent.demo_brain import demo_policy
 from app.agent.outbound_demo import OutboundDemoPolicy
 from app.agent.policy import LANG_NAMES, Facts, LyzrPolicy, Reply, ScriptedPolicy
 from app.agent.script import line, spoken_weight
@@ -241,9 +241,9 @@ def _policy(ctx: AppContext, st: dict[str, Any]):
     not set up; =gemini: Gemini, whose failed turns go to Lyzr, then to the script; =script: the script.
     Language, identity and PIN are never up to the model."""
     if st.get("outbound_demo"):
-        if ctx.gemini.enabled:  # the carrier context's own key (VOBIZ_GEMINI_API_KEY)
-            return DemoBrainPolicy(ctx.gemini, fallback=DemoFallback(), model=ctx.settings.gemini_fast_model)
-        return OutboundDemoPolicy()
+        # The carrier context's own keys (VOBIZ_GEMINI_API_KEY, VOBIZ_LYZR_API_KEY + VOBIZ_LYZR_AGENT_CALL).
+        brain = None if ctx.settings.call_brain == "script" else demo_policy(ctx, ctx.settings.call_brain)
+        return brain or OutboundDemoPolicy()
     if not st.get("policy"):
         mode = ctx.settings.call_brain
         lyzr_ok, gemini_ok = ctx.lyzr.ready("call"), ctx.gemini.enabled

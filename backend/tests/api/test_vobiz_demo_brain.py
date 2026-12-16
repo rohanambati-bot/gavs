@@ -133,3 +133,32 @@ def test_amounts_in_words_are_retried_and_a_missing_date_comes_from_the_read_bac
     assert calls.say(app_ctx, call, "yes").lines == ["I have told the owner."]  # one request: say with the tool
     proposal = client.get(f"/api/jobs/{room['job_id']}").json()["state"]["due_proposals"][-1]
     assert proposal["new_date"] == new.isoformat() and len(gemini.requests) == 3
+
+
+def test_call_brain_orders_the_chain_and_a_failed_first_brain_hands_the_turn_to_the_other(client, app_ctx, carrier):  # noqa: F811
+    from app.agent.demo_brain import DemoBrainPolicy, demo_policy
+
+    class Lyzr:
+        def __init__(self):
+            self.messages = []
+
+        @staticmethod
+        def ready(task):
+            return task == "call"
+
+        def chat_json(self, task, message):
+            self.messages.append(message)
+            return say("The necklace is due soon. Will it be ready?", heard="Asked about the order")
+
+    gemini = app_ctx.gemini = Gemini()
+    lyzr = app_ctx.lyzr = Lyzr()
+    app_ctx.settings.call_brain = "gemini"
+    chain = demo_policy(app_ctx, "gemini")
+    assert (chain.name, chain.fallback.name) == ("gemini", "lyzr") and isinstance(chain.fallback, DemoBrainPolicy)
+    assert demo_policy(app_ctx, "lyzr").name == "lyzr"
+    _, call = connected_call(client, app_ctx, carrier)
+    gemini.answers.append(LLMUnavailable("overloaded_503"))
+    reply = calls.say(app_ctx, call, "repeat the order")
+    assert reply.lines == ["The necklace is due soon. Will it be ready?"]
+    assert calls._load(app_ctx, call)["trace"][-1]["via"] == "lyzr"
+    assert "RULES:" in lyzr.messages[0] and "change_language" in lyzr.messages[0]  # same master prompt and tools

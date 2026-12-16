@@ -111,20 +111,22 @@ class GeminiClient:
         if not self.enabled:
             raise LLMUnavailable("Gemini is not configured")
         other = self.s.gemini_fallback_model or self.s.gemini_model
-        attempts = [model, model] + ([other] if other != model else [])
+        attempts = [("primary", model), ("retry", model)] + ([("fallback_model", other)] if other != model else [])
         code = "error"
-        for n, m in enumerate(attempts):
-            if n == 1:
+        for n, (path, m) in enumerate(attempts):
+            if path == "retry":
                 time.sleep(self.s.gemini_retry_delay_s)
             try:
                 out = self._post_once(m, body)
-                getattr(self._tl, "paths", []).append(("primary", "retry", "fallback_model")[n])
-                if n:
-                    log.info("gemini turn recovered: after=%s via=%s", code, "retry" if n == 1 else "fallback_model")
+                getattr(self._tl, "paths", []).append(path)
+                if n:  # WARNING: the app has no log handler, so INFO never reaches the server log
+                    log.warning("gemini turn recovered: after=%s via=%s model=%s", code, path, m)
                 return out
             except GeminiRetryable as exc:
+                if n:
+                    log.warning("gemini %s failed: reason=%s model=%s", path, exc.code, m)
                 code = exc.code
-        log.info("gemini turn failed: reason=%s", code)
+        log.warning("gemini turn failed: reason=%s", code)
         raise LLMUnavailable(f"Gemini unavailable ({code})")
 
     def _post_once(self, model: str, body: dict) -> dict:
