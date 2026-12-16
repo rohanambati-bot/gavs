@@ -22,8 +22,9 @@ from typing import Any
 from sqlalchemy import and_, func, insert, select, update
 
 from app.agent.brain import BrainPolicy
+from app.agent.demo_brain import DemoBrainPolicy, DemoFallback
 from app.agent.outbound_demo import OutboundDemoPolicy
-from app.agent.policy import Facts, LyzrPolicy, Reply, ScriptedPolicy
+from app.agent.policy import LANG_NAMES, Facts, LyzrPolicy, Reply, ScriptedPolicy
 from app.agent.script import line, spoken_weight
 from app.agent.tools import OUTCOMES, ToolBox
 from app.agent.trace import append as append_trace
@@ -240,6 +241,8 @@ def _policy(ctx: AppContext, st: dict[str, Any]):
     not set up; =gemini: Gemini, whose failed turns go to Lyzr, then to the script; =script: the script.
     Language, identity and PIN are never up to the model."""
     if st.get("outbound_demo"):
+        if ctx.gemini.enabled:  # the carrier context's own key (VOBIZ_GEMINI_API_KEY)
+            return DemoBrainPolicy(ctx.gemini, fallback=DemoFallback(), model=ctx.settings.gemini_fast_model)
         return OutboundDemoPolicy()
     if not st.get("policy"):
         mode = ctx.settings.call_brain
@@ -313,10 +316,15 @@ def _run(ctx: AppContext, call_id: str, said: str | None, *, keypad: bool = Fals
             feed.append({"kind": "action", "tool": action["tool"],
                          "text": action.get("text") or "Deadline proposal sent to the owner."})
         if reply.question:
-            feed.append({"kind": "question", "text": reply.english[-2 if st.get("demo_keypad") else -1]})
+            index = -2 if st.get("demo_keypad") and len(reply.lines) > 1 else -1
+            feed.append({"kind": "question", "text": reply.english[index] or reply.lines[index]})
     st["actions"] = st.get("actions", []) + tools.actions
     info = st.pop("turn_info", None) or {"via": "lyzr" if st.get("policy") == "lyzr" else "script",
                                           "ms": int((monotonic() - started) * 1000), "errors": []}
+    # WARNING level: the app configures no log handler, so INFO would never reach the Render log. No digits.
+    log.warning("call %s turn via=%s ms=%s tools=%s lang=%s heard=%r", call_id, info["via"], info["ms"],
+                [a["tool"] for a in tools.actions], st.get("voice_language") or f.lang,
+                re.sub(r"[0-9०-९౦-౯೦-೯]", "#", said or "")[:160])
     steps = [x for x in (make_step(ctx.clock.now_iso(), "brain", **info),) if x]
     with write_begin(ctx.engine) as conn:
         conn.execute(update(calls).where(calls.c.id == call_id).values(transcript=transcript, state=st, job_id=job_id))
@@ -387,6 +395,18 @@ def demo_keypad_reply(ctx: AppContext, call_id: str, digit: str) -> Reply | None
     if state.get("outbound_demo") and state.get("demo_keypad") and digit in ("1", "2"):
         return _run(ctx, call_id, "yes" if digit == "1" else "no", keypad=True)
     return None
+
+
+def set_call_language(ctx: AppContext, call_id: str, lang: str) -> None:
+    """Key 9 on a practice call: later turns are spoken, heard and answered in `lang`."""
+    if lang not in ("en", "hi", "te", "kn"):
+        return
+    with write_begin(ctx.engine) as conn:
+        st = dict(conn.execute(select(calls.c.state).where(calls.c.id == call_id)).scalar_one() or {})
+        st["voice_language"] = lang
+        if isinstance(st.get("brain_context"), dict):
+            st["brain_context"] = {**st["brain_context"], "language": lang, "language_name": LANG_NAMES[lang]}
+        conn.execute(update(calls).where(calls.c.id == call_id).values(state=st))
 
 
 def demo_unclear_audio(ctx: AppContext, call_id: str) -> Reply | None:

@@ -181,6 +181,8 @@ class Bridge:
             await self._barge_in()  # he spoke: whatever was still playing is cut off
             self.ai_last, self.ai_idle_n = None, 0
             reply = await asyncio.to_thread(agent_calls.say, self.ctx, self.call_id, heard.text)
+            # he asked for another language: speak and listen in it from this reply on
+            self.lang = getattr(reply, "lang", None) or self.lang
             await self.speak(reply.lines)
             self.done = reply.end is not None
             await self._end_if_done()
@@ -199,9 +201,12 @@ class Bridge:
             return
         lang, timed_out, switching = self.picker.chosen, self.picker.timed_out, self.switching
         self.picker, self.switching, self.fresh_prompt = None, False, False
-        who = await asyncio.to_thread(self.lang_backend.karigar_of_call, self.call_id)
-        if not timed_out and who:
-            await asyncio.to_thread(self.lang_backend.set_language, who.id, lang)
+        if self.lang_backend:
+            who = await asyncio.to_thread(self.lang_backend.karigar_of_call, self.call_id)
+            if not timed_out and who:
+                await asyncio.to_thread(self.lang_backend.set_language, who.id, lang)
+        elif self.call_id:  # practice call: only this call changes language, the worker's profile does not
+            await asyncio.to_thread(agent_calls.set_call_language, self.ctx, self.call_id, lang)
         self.lang = lang
         if switching:  # the open question is asked again in the new language
             await self.speak([script_line(lang, "lang_changed")])
@@ -220,7 +225,7 @@ class Bridge:
                 await self.speak(reply.lines)
                 self.done = reply.end is not None
                 await self._end_if_done()
-        elif digit == "9" and self.lang_backend and not self.done:  # change language, mid-call
+        elif digit == "9" and (self.lang_backend or self.expected_call_ref) and self.call_id and not self.done:
             await self._barge_in()
             self.picker, self.switching = LanguagePicker(self.ctx.clock.local_now, default=self.lang), True
             await self._run_outs(self.picker.reopen())

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import useSWR from "swr";
+import { LiveCallScreen } from "@/components/owner/live-call-screen";
 import { LivePhoneTranscript } from "@/components/owner/live-phone-transcript";
 import { ServerWaking } from "@/components/public/server-waking";
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,7 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
+  const [screen, setScreen] = useState(false);
   const attempt = useRef<string | null>(null);
   const submitting = useRef(false);
   const { data: line, error, mutate } = useSWR<Line>(ready ? [PATH, shopId] as const : null, ([path]) => fetcher<Line>(path), {
@@ -79,6 +81,7 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
         body: { phone: number, language, consent, attempt: attempt.current },
       });
       await mutate(previous => previous && { ...previous, status: result.status }, { revalidate: false });
+      if (result.status !== "failed") setScreen(true);
       void mutate();
     } catch (failure) {
       const code = failure instanceof ApiError ? failure.code : "";
@@ -134,6 +137,11 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
       className={formVisible ? "inline-block text-sm text-bahi underline" : "inline-block rounded-xl border border-line-strong px-4 py-2 font-semibold text-bahi"}>
       {formVisible ? "Can't take a call right now? Try it in the browser" : "Try it in the browser"}
     </Link>}
-    {line?.call_id && <LivePhoneTranscript key={line.call_id} callId={line.call_id} />}
+    {line?.call_id && !screen && <>
+      <Button type="button" onClick={() => setScreen(true)}>Open the live call screen</Button>
+      <LivePhoneTranscript key={line.call_id} callId={line.call_id} />
+    </>}
+    {screen && line && <LiveCallScreen status={line.status} callId={line.call_id} pin={line.pin}
+      onClose={() => setScreen(false)} />}
   </Card>;
 }

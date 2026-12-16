@@ -150,7 +150,10 @@ test("phone status and bilingual activity update from owner events, and only the
   await card.getByLabel("Your mobile number").fill("98765 43210");
   await card.getByRole("checkbox").check();
   await card.getByRole("button", { name: "Call me" }).click();
-  await expect(card.getByText("Calling you now…")).toBeVisible();
+  await expect(card.getByText("Calling you now…", { exact: true })).toBeVisible();
+  const screen = page.getByRole("dialog", { name: "Live call" });
+  await expect(screen).toBeVisible();
+  await expect(screen.getByText("4412")).toBeVisible();
   phase = "connected";
   await emit("phone_line");
   const panel = page.getByRole("region", { name: "Live call panel" });
@@ -162,6 +165,14 @@ test("phone status and bilingual activity update from owner events, and only the
   const feed = panel.getByRole("log", { name: "Call activity" });
   await expect(feed.locator("li strong")).toHaveText(["Question asked", "Answer understood", "Action taken"]);
   await expect(panel.getByText("Changed during your call")).toBeVisible();
+  const jobCard = screen.getByRole("region", { name: "Job on the call" });
+  await expect(jobCard.locator('[data-changed="true"]')).toContainText("waiting for owner");
+  await expect(jobCard.getByRole("list", { name: "What just happened" }))
+    .toContainText("the due date changes only when the owner approves");
   await panel.getByRole("button", { name: "Approve as owner" }).click();
   await expect(panel.getByText("Proposal approved")).toBeVisible();
+  await expect(jobCard.locator('[data-changed="true"]')).toContainText("proposal approved");
+  await screen.getByRole("button", { name: "Back to dashboard" }).click();
+  await expect(screen).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Open the live call screen" })).toBeVisible();
 });

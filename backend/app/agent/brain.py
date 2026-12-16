@@ -31,8 +31,9 @@ log = logging.getLogger(__name__)
 PROMPT_FILE = Path(__file__).parent / "prompts" / "call_agent.md"
 LANG_NAMES = {"en": "English", "hi": "Hindi", "te": "Telugu", "kn": "Kannada"}
 TOOLS = [d for d in DECLARATIONS if d["name"] != "end_call"]
-REQUIRED_ARGS = {"propose_due_date": ("date", "reason"), "report_problem": ("kind", "text"), "log_note": ("text",)}
-ARG_TYPES: dict[str, type] = {"job_no": int, "date": str, "reason": str, "text": str, "kind": str}
+REQUIRED_ARGS = {"propose_due_date": ("date", "reason"), "report_problem": ("kind", "text"), "log_note": ("text",),
+                 "change_language": ("lang",)}
+ARG_TYPES: dict[str, type] = {"job_no": int, "date": str, "reason": str, "text": str, "kind": str, "lang": str}
 MAX_SAY = 400
 
 # The shape Gemini must answer in (its structured-output schema); code validates it again below.
@@ -105,11 +106,11 @@ def build_context(ctx, karigar_id: str, f: Facts) -> dict[str, Any]:
             "karigar_history": karigar_history(ctx, karigar_id)}
 
 
-def render_system(context: dict[str, Any], purpose: str) -> str:
+def render_system(context: dict[str, Any], purpose: str, decls: list[dict] = TOOLS) -> str:
     def args_of(t: dict) -> str:
         return ", ".join(t.get("parameters", {}).get("properties", {})) or "no arguments"
 
-    tools = "\n".join(f"- `{t['name']}` ({args_of(t)}): {t['description']}" for t in TOOLS)
+    tools = "\n".join(f"- `{t['name']}` ({args_of(t)}): {t['description']}" for t in decls)
     return (master_prompt()[1].replace("<<TOOLS>>", tools)
             .replace("<<DATA>>", json.dumps(context, ensure_ascii=False, indent=1))
             .replace("<<GOAL>>", GOALS[purpose]))
@@ -134,9 +135,10 @@ class BrainOut:
     tool: str | None
     args: dict[str, Any]
     end_outcome: str | None
+    extra: dict[str, Any] | None = None  # subclass fields (e.g. the demo's captions), checked by that subclass
 
 
-def validate(raw: Any, *, lang: str, corpus: str) -> BrainOut:
+def validate(raw: Any, *, lang: str, corpus: str, decls: list[dict] = TOOLS) -> BrainOut:
     """The shape, the tool and its arguments, the outcome, the language and script, and the grounding rule."""
     if not isinstance(raw, dict) or not isinstance(raw.get("say"), str):
         raise BadOutput("not an object with a `say` string")
@@ -149,7 +151,7 @@ def validate(raw: Any, *, lang: str, corpus: str) -> BrainOut:
         raise BadOutput("args must be an object")
     tool = raw.get("tool") or None
     end = raw.get("end_outcome") or None
-    if tool is not None and tool not in {t["name"] for t in TOOLS}:
+    if tool is not None and tool not in {t["name"] for t in decls}:
         raise BadOutput(f"unknown tool {str(tool)[:30]!r}")
     if end is not None and end not in OUTCOMES:
         raise BadOutput(f"unknown outcome {str(end)[:30]!r}")
@@ -172,7 +174,7 @@ def validate(raw: Any, *, lang: str, corpus: str) -> BrainOut:
         raise BadOutput("wrong script or digits")
     if say and not grounded(say, corpus):
         raise BadOutput("a number that is not in the data")
-    return BrainOut(say, tool, args, end)
+    return BrainOut(say, tool, args, end, {k: v for k, v in raw.items() if k not in OUT_SCHEMA["properties"]})
 
 
 # ------------------------------------------------------------------ the policy
@@ -187,6 +189,9 @@ class BrainPolicy:
     model: str | None = None
     name: str = "gemini"
     max_tool_rounds: int = 4
+    schema = OUT_SCHEMA
+    decls = TOOLS
+    last: BrainOut | None = None  # the answer that produced the reply this turn (for subclasses)
 
     def opening(self, st: dict, f: Facts, tools: ToolBox) -> Reply:
         # The opening line is fixed text (and can be pre-generated as audio): no model round trip before "hello".
@@ -242,15 +247,21 @@ class BrainPolicy:
             out = self._ask(st, f, history, results, corpus)
             if out.tool:
                 try:
-                    result = tools.call(out.tool, out.args)
+                    result = self._tool(st, tools, out)
                 except ToolError as exc:
                     result = {"error": str(exc)}
                 except (TypeError, ValueError) as exc:
                     result = {"error": f"bad arguments: {exc}"}
                 corpus += " " + json.dumps(result, ensure_ascii=False)
                 results.append({"tool": out.tool, "args": out.args, "result": result})
+                if self._speak_with_tool(out, result):  # one request instead of two
+                    self.last = out
+                    history.append({"who": "agent", "text": out.say})
+                    st["corpus"] = corpus
+                    return Reply([out.say])
                 continue
             line = out.say
+            self.last = out
             if out.end_outcome:
                 line = line or S.line(f.lang, "bye")
                 history.append({"who": "agent", "text": line})
@@ -262,15 +273,30 @@ class BrainPolicy:
             return Reply([line])
         raise LLMUnavailable("too many tool rounds")
 
+    def _tool(self, st: dict, tools: ToolBox, out: BrainOut) -> dict:
+        return tools.call(out.tool, out.args)
+
+    def _speak_with_tool(self, out: BrainOut, result: dict) -> bool:
+        return False
+
+    def _repair(self, raw: Any, st: dict, f: Facts) -> Any:
+        return raw
+
+    def _check(self, out: BrainOut) -> None:
+        """Extra rules of a subclass; raise BadOutput to have the answer retried."""
+
     def _ask(self, st: dict, f: Facts, history: list[dict], results: list[dict], corpus: str) -> BrainOut:
         """One request; one retry if the answer is unusable. A timeout, an error or the cap is not retried."""
-        system = render_system(st["brain_context"], st.get("purpose", f.purpose))
+        system = render_system(st["brain_context"], st.get("purpose", f.purpose), self.decls)
+        lang = st.get("voice_language") or f.lang  # a mid-call language switch applies to the very next answer
         prompt = json.dumps({"conversation": history, "tool_results": results}, ensure_ascii=False)
         last = "no answer"
         for _attempt in range(2):
-            raw = self.client.generate_json(prompt, OUT_SCHEMA, system=system, model=self.model)
+            raw = self._repair(self.client.generate_json(prompt, self.schema, system=system, model=self.model), st, f)
             try:
-                return validate(raw, lang=f.lang, corpus=corpus)
+                out = validate(raw, lang=lang, corpus=corpus, decls=self.decls)
+                self._check(out)
+                return out
             except BadOutput as exc:
                 last = str(exc)
                 st.setdefault("brain_rejects", []).append(last)  # for the evaluation report
