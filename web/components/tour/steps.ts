@@ -3,7 +3,33 @@ import { localPracticePath, type PracticeTour } from "@/lib/practice-tour";
 
 export const TOUR_STEPS = 6;
 
-export function describeStep(tour: PracticeTour, job: JobDetail | undefined, pathname: string) {
+/** The demo phone line as the tour sees it (GET /api/demo/phone-line). */
+export type TourLine = {
+  status: "idle" | "ringing" | "connected" | "ended" | "failed"; reason: string | null; pin?: string;
+  call_id?: string | null; job_id?: string | null; phase?: "language" | "pin" | null; calls_left?: number;
+};
+/** Stage 3: the real AI call. dial -> ringing -> live -> approve; fallback when the live line cannot be used. */
+export type CallPhase = "dial" | "ringing" | "live" | "approve" | "approved" | "nothing" | "fallback";
+// A retry can work after these; the others last the day (cap, balance) or need the owner (line off, test mode).
+export const RETRY_ISSUES = new Set(["failed", "not_answered", "rate_limited", "balance_unavailable"]);
+
+export function callStep(tour: PracticeTour, line: TourLine | undefined, callJob: JobDetail | undefined) {
+  const live = line?.status === "ringing" || line?.status === "connected";
+  const issue = tour.callIssue ?? (line?.status === "failed" && tour.dialedAt ? "failed" : undefined)
+    ?? (!live && !tour.dialedAt ? line?.reason ?? undefined : undefined);
+  const home = { path: "/", anchor: "phone-line" };
+  if (issue) return { ...home, ready: false, phase: "fallback" as CallPhase, issue };
+  if (!tour.dialedAt || !line?.call_id || !line.job_id) return { ...home, ready: false, phase: "dial" as CallPhase };
+  const path = `/jobs/${line.job_id}`;
+  if (live) return { path, anchor: "call-live", ready: false, phase: (line.status === "ringing" ? "ringing" : "live") as CallPhase };
+  const proposal = callJob?.id === line.job_id ? callJob.state.due_proposals.findLast(p => p.call_id === line.call_id) : undefined;
+  if (proposal?.status === "pending") return { path, anchor: "call-approve", ready: false, phase: "approve" as CallPhase };
+  if (proposal?.status === "approved") return { path, anchor: "call-live", ready: true, auto: true, phase: "approved" as CallPhase };
+  return { path, anchor: "call-live", ready: Boolean(callJob), phase: "nothing" as CallPhase };
+}
+
+export function describeStep(tour: PracticeTour, job: JobDetail | undefined, pathname: string,
+  line?: TourLine, callJob?: JobDetail) {
   const phone = localPracticePath(tour.practice.phone_url, "/phone/") ?? "/";
   const id = tour.job && /^[\w-]+$/.test(tour.job) ? tour.job : null;
   const record = id ? `/jobs/${id}` : "/";
@@ -19,7 +45,7 @@ export function describeStep(tour: PracticeTour, job: JobDetail | undefined, pat
     case 0: return { path: "/", anchor: "gold-book", ready: true };
     case 1: return { path: pathname === "/jobs/new" ? pathname : "/", anchor: pathname === "/jobs/new" ? "practice-draft" : "create-parchi", ready: validJob, auto: true };
     case 2: return { path: phone, anchor: "phone-chat", ready: Boolean(confirmed), auto: true };
-    case 3: return { path: phone, anchor: "keypad", ready: Boolean(tour.firstCall && tour.returningCall), auto: true };
+    case 3: return callStep(tour, line, callJob);
     case 4: {
       if (!state?.closed_seq) {
         const returnPath = `${record}/return`;

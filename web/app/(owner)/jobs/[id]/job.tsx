@@ -133,7 +133,8 @@ export function JobScreen() {
 
       {line && <JobCallBar line={line} call={call} />}
 
-      {pending && <div data-glow={callProposal ? "true" : undefined} className={callProposal ? "live-glow rounded-2xl" : ""}>
+      {pending && <div data-glow={callProposal ? "true" : undefined} data-tour={callProposal ? "call-approve" : undefined}
+        className={callProposal ? "live-glow rounded-2xl" : ""}>
         {callProposal && <p className="px-4 pt-3 text-sm font-semibold text-gold">Asked on the call · waiting for owner</p>}
         <DateChangeCard jobId={job.id} jobNo={job.job_no} karigar={job.karigar.name} proposal={pending}
           approveLabel={callProposal ? "Approve as owner" : undefined} />

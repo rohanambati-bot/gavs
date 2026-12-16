@@ -35,7 +35,7 @@ export function JobCallBar({ line, call }: { line: Line; call?: LiveCall }) {
   useEffect(() => { log.current?.lastElementChild?.scrollIntoView({ block: "nearest" }); }, [transcript.length, open]);
   if (line.status === "idle" && !call) return null;
   const ended = call ? call.status !== "in_progress" : line.status === "ended";
-  return <section aria-label="Live call" className="no-print rounded-xl border border-gold/40 bg-paper">
+  return <section aria-label="Live call" data-tour="call-bar" className="no-print rounded-xl border border-gold/40 bg-paper">
     <div className="flex flex-wrap items-center gap-3 px-4 py-2">
       <PhoneCall className={`size-4 text-gold ${ended ? "" : "motion-safe:animate-pulse"}`} aria-hidden />
       <p role="status" aria-live="polite" className="font-semibold">{ended ? "Call ended" : STATUS[line.status]}</p>

@@ -81,6 +81,7 @@ def card(response: Response, shop: str = Depends(owner_shop), ctx: AppContext = 
     return {"reason": reason, "simulator": simulator, "status": status, "call_id": last.get("agent_call"),
             "brain": brain.name, "job_id": job_id,  # the job the call talks about (its first)
             "phase": last.get("phase"), "call_language": last.get("call_language"),
+            "calls_left": store.calls_left(ctx, box),
             **({"pin": store.workspace_pin(ctx, shop)} if reason is None else {})}
 
 
