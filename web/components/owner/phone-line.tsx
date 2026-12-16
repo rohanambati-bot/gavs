@@ -1,125 +1,137 @@
 "use client";
 
-import { Phone } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import useSWR, { useSWRConfig } from "swr";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import useSWR from "swr";
+import { LivePhoneTranscript } from "@/components/owner/live-phone-transcript";
 import { ServerWaking } from "@/components/public/server-waking";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/primitives";
 import { ApiError, api, fetcher } from "@/lib/api";
+import { useT } from "@/lib/i18n";
+import { displayIndianMobile, normalizeIndianMobile } from "@/lib/indian-mobile";
 import { ensureReady } from "@/lib/server-readiness";
 
-type Line = {
-  number: string | null;
-  reason: string | null;
-  callback_ready: boolean;
-  simulator: string;
-};
+type CallStatus = "idle" | "ringing" | "connected" | "ended" | "failed";
+type Line = { pin?: string; reason: string | null; simulator: string; status: CallStatus; call_id?: string | null };
 
 const PATH = "/api/demo/phone-line";
 const REASONS: Record<string, string> = {
-  line_off: "Live carrier calls are off. You can still try the browser simulation.",
-  low_balance: "The carrier balance is below the safety limit.",
-  balance_unavailable: "The carrier balance could not be checked safely.",
-  daily_cap: "The live line has reached its daily call limit.",
-  number_cap: "This number has reached its daily call limit.",
-  number_unverified: "Call the line and verify your call code before requesting a callback.",
-  callback_used: "A callback has already been requested for this number.",
-  callback_unconfirmed: "The provider did not confirm the callback. To avoid a second call, use the simulator.",
+  line_off: "Live calls are paused; try it in the browser.",
+  low_balance: "Live calls are paused because the carrier balance is below the safety limit.",
+  balance_unavailable: "Live calls are paused because the carrier balance could not be checked.",
+  daily_cap: "The demo has reached its daily live call limit.",
+  number_cap: "This number has already been called today.",
   test_number: "This number is outside the carrier test allowlist.",
-  bad_number: "Enter a telephone number with its country code.",
-  line_busy: "A call code could not be reserved. Try again or use the browser simulation.",
-  rate_limited: "Too many requests. Try after a minute.",
+  rate_limited: "Too many requests. You can try the browser simulation now.",
 };
+const STATUS: Record<CallStatus, string> = {
+  idle: "Line ready",
+  ringing: "Calling you now…",
+  connected: "Call connected",
+  ended: "Call ended",
+  failed: "The carrier did not confirm the call. Try it in the browser.",
+};
+const LANGUAGES = { en: "English", hi: "हिन्दी", kn: "ಕನ್ನಡ", te: "తెలుగు" } as const;
 
-export function PhoneLine() {
-  const { mutate: resetCache } = useSWRConfig();
-  const [open, setOpen] = useState(false);
-  const [ready, setReady] = useState(false);
-  const [checking, setChecking] = useState(false);
+function active(status?: CallStatus) {
+  return status === "ringing" || status === "connected";
+}
+
+export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
+  const { lang } = useT();
+  const [ready, setReady] = useState(!live);
+  const [readyError, setReadyError] = useState(false);
   const [phone, setPhone] = useState("");
-  const [code, setCode] = useState<string | null>(null);
-  const [callback, setCallback] = useState(false);
+  const [language, setLanguage] = useState(lang);
+  const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [suspendDial, setSuspendDial] = useState(false);
-  const { data: line, mutate } = useSWR<Line>(open && ready ? PATH : null, fetcher, {
-    shouldRetryOnError: false,
-    onError: () => setProblem("The line could not be checked. Try again or use the browser simulation."),
+  const [blocked, setBlocked] = useState<string | null>(null);
+  const attempt = useRef<string | null>(null);
+  const submitting = useRef(false);
+  const { data: line, error, mutate } = useSWR<Line>(ready ? [PATH, shopId] as const : null, ([path]) => fetcher<Line>(path), {
+    refreshInterval: (latest) => active(latest?.status) ? 4000 : 0,
   });
 
-  async function openLine() {
-    setOpen(true);
-    setReady(false);
-    setChecking(true);
-    setProblem(null);
-    try {
-      await ensureReady(true);
-      await resetCache(PATH, undefined, { revalidate: false });
-      setSuspendDial(false);
-      setReady(true);
-    } catch {
-      setProblem("The server could not be reached. Try again to check the line.");
-    } finally {
-      setChecking(false);
-    }
-  }
+  useEffect(() => {
+    if (!live) return;
+    let mounted = true;
+    void ensureReady(true).then(() => { if (mounted) setReady(true); },
+      () => { if (mounted) setReadyError(true); });
+    return () => { mounted = false; };
+  }, [live]);
 
-  async function action(kind: "code" | "callback") {
+  const number = normalizeIndianMobile(phone);
+  const callActive = active(line?.status);
+  const reason = blocked || line?.reason;
+  const formVisible = live && ready && line?.pin && !reason && !error && line.status !== "failed";
+
+  async function dial(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!formVisible || !number || !consent || submitting.current || callActive) return;
+    submitting.current = true;
     setBusy(true);
     setProblem(null);
+    attempt.current ??= crypto.randomUUID();
     try {
-      if (kind === "code") {
-        const response = await api<{ code: string }>(PATH + "/code", { body: { phone } });
-        setCode(response.code);
-      } else {
-        await api(PATH + "/callback", { body: { phone } });
-        setCallback(true);
-      }
+      const result = await api<{ status: CallStatus }>(PATH, {
+        body: { phone: number, language, consent, attempt: attempt.current },
+      });
+      await mutate(previous => previous && { ...previous, status: result.status }, { revalidate: false });
       void mutate();
-    } catch (error) {
-      if (error instanceof ApiError && ["daily_cap", "number_cap", "low_balance", "balance_unavailable",
-        "callback_unconfirmed", "test_number"].includes(error.code)) setSuspendDial(true);
-      setProblem(error instanceof ApiError ? REASONS[error.code] ?? "The phone request could not be completed."
-                                          : "The phone request could not be completed.");
-      void mutate();
+    } catch (failure) {
+      const code = failure instanceof ApiError ? failure.code : "";
+      if (Object.hasOwn(REASONS, code)) setBlocked(code);
+      else setProblem("The call could not be confirmed. Retry to check the same request.");
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
 
-  const fallback = line?.simulator;
-  const blocked = line?.reason ? REASONS[line.reason] : null;
-  return <Card className="space-y-3 p-4" aria-label="Try the phone line">
-    <Button type="button" variant="secondary" icon={<Phone className="size-4" />} onClick={() => {
-      if (open) setOpen(false);
-      else void openLine();
-    }} aria-expanded={open}>Try the phone line</Button>
-    {open && <div className="space-y-3">
-      {checking && <p role="status" className="text-sm text-muted">Checking the line…</p>}
-      <ServerWaking />
-      {!checking && ready && !line && !problem && <p role="status" className="text-sm text-muted">Checking carrier availability…</p>}
-      {blocked && <p role="status" className="text-sm text-ink-soft">{blocked}</p>}
-      {line?.number && ready && !checking && !suspendDial && <div className="space-y-3">
-        <p role="status" className="text-sm font-semibold text-ok">Line ready</p>
-        <a href={`tel:${line.number}`} className="font-semibold text-bahi underline">{line.number}</a>
-        <p className="text-sm text-muted">Use the number you’ll call from. Your call code works once and expires in 30 minutes.</p>
-        <label className="block text-sm font-semibold" htmlFor="carrier-caller">Your telephone number</label>
-        <input id="carrier-caller" type="tel" autoComplete="tel" maxLength={32}
-          value={phone} onChange={(event) => { setPhone(event.target.value); setCode(null); setCallback(false); }}
-          className="w-full max-w-xs rounded-xl border border-line-strong bg-paper px-3 py-2" />
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={!phone || busy} onClick={() => action("code")}>Get call code</Button>
-          {line.callback_ready && <Button type="button" variant="secondary" disabled={!phone || busy}
-            onClick={() => action("callback")}>Call me back</Button>}
-        </div>
-        {code && <p role="status" className="text-sm">Enter <strong className="font-mono text-xl tracking-widest">{code}</strong> and press #. Wait for the separate PIN prompt.</p>}
-        {callback && <p role="status" className="text-sm">Callback requested. Follow the keypad PIN instructions when you answer.</p>}
-      </div>}
-      {problem && <p role="alert" className="text-sm text-bad">{problem}</p>}
-      {fallback && <Link href={fallback} className="inline-block text-sm font-semibold text-bahi underline">Open browser phone simulation</Link>}
-      {!checking && problem && (!line || suspendDial) && <Button type="button" variant="secondary" onClick={openLine}>Retry</Button>}
-    </div>}
+  return <Card className="space-y-3 p-4 sm:p-5" aria-label="Let our AI call you">
+    <h2 className="text-xl font-semibold">Let our AI call you</h2>
+    {live && !ready && !readyError && <p role="status" className="text-sm text-muted">Checking the line…</p>}
+    {live && <ServerWaking />}
+    {(readyError || error) && <p role="status" className="text-sm">The line could not be checked. Try it in the browser.</p>}
+    {reason && <p role="status" className="text-sm text-ink-soft">{REASONS[reason] || REASONS.line_off}</p>}
+    {line && (line.status !== "idle" || formVisible) &&
+      <p role="status" className="text-sm font-semibold text-ink-soft">{STATUS[line.status]}</p>}
+    {formVisible && <form onSubmit={dial} className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block space-y-1 text-sm font-semibold">
+          Your mobile number
+          <input type="tel" autoComplete="tel" placeholder="98765 43210" required maxLength={40}
+            value={phone} disabled={busy || callActive} onChange={(event) => {
+              setPhone(event.target.value);
+              setConsent(false);
+              attempt.current = null;
+            }} className="block w-full rounded-xl border border-line-strong bg-paper px-3 py-2" />
+        </label>
+        <label className="block space-y-1 text-sm font-semibold">
+          Call language
+          <select value={language} disabled={busy || callActive}
+            onChange={(event) => { setLanguage(event.target.value as typeof lang); attempt.current = null; }}
+            className="block w-full rounded-xl border border-line-strong bg-paper px-3 py-2">
+            {Object.entries(LANGUAGES).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          </select>
+        </label>
+      </div>
+      {number && <p className="text-sm">We&apos;ll call {displayIndianMobile(number)}</p>}
+      <p className="text-sm">Your practice PIN is <strong className="font-mono text-lg tracking-widest">{line.pin}</strong>. Enter it when the call asks for it.</p>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={consent} required disabled={busy || callActive}
+          onChange={(event) => setConsent(event.target.checked)} />
+        I own this number and agree to one demo call.
+      </label>
+      <Button type="submit" disabled={!number || !consent || callActive || busy}>{busy ? "Requesting call…" : "Call me"}</Button>
+    </form>}
+    {problem && <p role="alert" className="text-sm text-bad">{problem}</p>}
+    {line?.simulator && <Link href={line.simulator}
+      className={formVisible ? "inline-block text-sm text-bahi underline" : "inline-block rounded-xl border border-line-strong px-4 py-2 font-semibold text-bahi"}>
+      {formVisible ? "Can't take a call right now? Try it in the browser" : "Try it in the browser"}
+    </Link>}
+    {line?.call_id && <LivePhoneTranscript key={line.call_id} callId={line.call_id} />}
   </Card>;
 }

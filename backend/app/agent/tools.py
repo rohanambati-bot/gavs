@@ -16,7 +16,7 @@ from sqlalchemy import select
 
 from app.context import AppContext
 from app.db import jobs
-from app.domain.job import EventType, gold_held_mg, issued_gross_mg, pending_due_proposal
+from app.domain.job import EventType, gold_held_mg, issued_gross_mg, owed_paise, pending_due_proposal
 from app.domain.units import format_mg, format_paise
 from app.services import jobs as cmd
 from app.services.views import karigar_dues
@@ -102,9 +102,11 @@ class ToolBox:
 
     def get_job(self, job_no: int | None = None) -> dict:
         s = self._resolve(job_no)
-        return {"job_no": s["job_no"], "item": s["item"], "karat": s["karat"], "issued": format_mg(issued_gross_mg(s)),
-                "wastage_percent": s["wastage_bp"] / 100, "due_date": s["due_date"], "status": s["status"],
-                "occasion": s.get("occasion"), "pending_date_change": (pending_due_proposal(s) or {}).get("new_date")}
+        return {"id": s["job_id"], "job_no": s["job_no"], "item": s["item"], "karat": s["karat"],
+                "issued": format_mg(issued_gross_mg(s)), "wastage_percent": s["wastage_bp"] / 100,
+                "labour_paise": s["labour_paise"], "due_date": s["due_date"], "status": s["status"],
+                "occasion": s.get("occasion"), "gold_held_mg": gold_held_mg(s), "owed_paise": owed_paise(s),
+                "pending_date_change": (pending_due_proposal(s) or {}).get("new_date")}
 
     def get_dues(self) -> dict:
         with self.ctx.engine.connect() as conn:
@@ -148,7 +150,7 @@ class ToolBox:
         kind = kind if kind in PROBLEM_KINDS else "other"
         cmd.agent_record(self.ctx, job_id=s["job_id"], etype=EventType.PROBLEM_REPORTED,
                          payload={"kind": kind, "text": text[:500], "call_id": self.call_id}, channel=self.channel)
-        self.actions.append({"tool": "report_problem", "job_no": s["job_no"], "kind": kind})
+        self.actions.append({"tool": "report_problem", "job_no": s["job_no"], "kind": kind, "text": text[:500]})
         return {"saved": True, "owner_alerted": True}
 
     def request_callback(self, who: str = "owner") -> dict:

@@ -40,6 +40,9 @@ class Facts:
 class Reply:
     lines: list[str]
     end: tuple[str, str] | None = None  # (outcome, summary)
+    english: list[str] = field(default_factory=list)
+    understood: str | None = None
+    question: bool = False
 
 
 @dataclass
@@ -244,6 +247,7 @@ class ScriptedPolicy:
         if st["retries"] >= 3:
             return Reply([S.line(f.lang, "bye")], ("on_track", "Inbound call ended."))
         return Reply([S.line(f.lang, "in_help")])
+
 
 
 def _trim(weight: str) -> str:
