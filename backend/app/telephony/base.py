@@ -1,4 +1,4 @@
-"""The contract every telephony provider (Plivo, and the browser phone) implements; nothing else imports
+"""The contract every telephony provider (Plivo, Vobiz and the browser phone) implements; nothing else imports
 provider internals."""
 
 from __future__ import annotations
@@ -21,10 +21,11 @@ class StreamEvent:
     audio_b64: str | None = None  # media only
     sample_rate: int | None = None  # start only: inbound audio rate
     digit: str | None = None  # dtmf only: one of 0-9 * # A-D
+    sequence: int | None = None  # providers may supply a replay sequence
 
 
 class TelephonyProvider(Protocol):
-    name: str  # "plivo" | "browser"
+    name: str  # "plivo" | "vobiz" | "browser"
 
     # REST side
     def place_call(self, ctx, *, call_id: str, to_phone: str) -> str | None: ...  # provider call id

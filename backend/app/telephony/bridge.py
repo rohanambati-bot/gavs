@@ -42,8 +42,12 @@ PHASE_OF = {"lang": "language", "identity": "identity", "setup_code": "pin", "ne
 
 class Bridge:
     def __init__(self, ctx, ws: WebSocket, provider, *, call_id: str | None = None, session=None,
-                 prompt_audio: PromptAudio | None = None, prompt_text: PromptText | None = None, lang_backend=None):
+                 prompt_audio: PromptAudio | None = None, prompt_text: PromptText | None = None, lang_backend=None,
+                 expected_call_ref: str | None = None):
         self.ctx, self.ws, self.provider = ctx, ws, provider
+        self.expected_call_ref = expected_call_ref
+        self.started_frame = False
+        self.last_digit_sequence = -1
         # lang_backend (outbound agent calls only): who is called, saving his language, names in his script
         self.lang_backend = lang_backend
         self.picker: LanguagePicker | None = None  # the language menu of an outbound call, while it is open
@@ -367,7 +371,12 @@ class Bridge:
     async def _pump(self, queue: asyncio.Queue) -> None:
         try:
             while True:
-                await queue.put(await self.ws.receive_text())
+                raw = await self.ws.receive_text()
+                if self.expected_call_ref:
+                    event = self.provider.parse_frame(raw)
+                    if event and event.kind == "media" and (self.keypad or not self.started_frame or queue.full()):
+                        continue
+                await queue.put(raw)
         except WebSocketDisconnect:
             await queue.put(None)
 
@@ -379,6 +388,11 @@ class Bridge:
         if ev.kind == "closed":
             return False
         if ev.kind == "start":
+            if self.expected_call_ref and ev.call_ref != self.expected_call_ref:
+                return False
+            if self.started_frame and self.expected_call_ref:
+                return True
+            self.started_frame = True
             self.call_ref, self.stream_id = ev.call_ref or self.call_ref, ev.stream_id
             if self.keypad:
                 if self.call_id:  # our own outbound call: he answered, the PIN check starts
@@ -386,6 +400,8 @@ class Bridge:
                 await self._run_outs(await asyncio.to_thread(self.session.on_start))
             else:
                 await self._ai_start()
+        elif self.expected_call_ref and not self.started_frame:
+            return True
         elif ev.kind == "media":
             if not self.keypad:
                 await self.on_media(ev.audio_b64 or "")
@@ -396,6 +412,15 @@ class Bridge:
                     self.vad.reset()
                     self.vad_used = False
         elif ev.kind == "dtmf" and ev.digit:
+            if self.expected_call_ref:
+                if ev.stream_id and ev.stream_id != self.stream_id:
+                    return True
+                if ev.sequence is not None:
+                    if ev.sequence <= self.last_digit_sequence:
+                        return True
+                    self.last_digit_sequence = ev.sequence
+            if self.keypad and not getattr(self.session, "accepts_digit", True):
+                return True
             if self.keypad:
                 await self._barge_in()
                 await self._run_outs(await asyncio.to_thread(self.session.on_digit, ev.digit))
@@ -409,7 +434,7 @@ class Bridge:
         return not self.keypad and self.prompt_audio is not None and getattr(self.provider, "name", "") != "plivo"
 
     async def run(self) -> None:
-        queue: asyncio.Queue = asyncio.Queue()
+        queue: asyncio.Queue = asyncio.Queue(maxsize=128 if self.expected_call_ref else 0)
         pump = asyncio.create_task(self._pump(queue))
         loop = asyncio.get_running_loop()
         started = last_tick = loop.time()
@@ -428,6 +453,8 @@ class Bridge:
                     break
                 # the timers (silence, the 3 s pause that submits a PIN) run on the clock: the provider may send a
                 # media frame every 20 ms, so waiting for a quiet second would mean they never run
+                if self.expected_call_ref and not self.started_frame and loop.time() - started > 8:
+                    break
                 if loop.time() - last_tick >= IDLE_S and (self.keypad or self.picker or self._watch_dead_air()):
                     last_tick = loop.time()
                     await self._tick()

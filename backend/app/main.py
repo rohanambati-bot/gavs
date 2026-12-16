@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import channels, demo, jury, owner, public
+from app.api import channels, demo, jury, owner, public, vobiz
 from app.api.deps import RateLimiter
 from app.config import Settings, get_settings
 from app.context import AppContext, build_context
@@ -28,7 +28,7 @@ from app.services.scheduler import Scheduler
 log = logging.getLogger("hgh")
 
 _SECRET_IN_PATH = re.compile(
-    r"([?&](?:k|token|sig)=)[^&\s\"]*|(/(?:telephony/plivo/stream|sim/whatsapp|p|k|r|f|phone)/)[^/\s\"?]*")
+    r"([?&](?:k|token|sig)=)[^&\s\"]*|(/(?:telephony/(?:plivo|vobiz)/stream|sim/whatsapp|p|k|r|f|phone)/)[^/\s\"?]*")
 
 
 class _RedactAccessLog(logging.Filter):
@@ -72,6 +72,10 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
             sched.stop()
             nightly.stop()
 
+    if settings.vobiz_live_enabled:
+        # HTTP client debug logs can carry callback URLs and account authentication metadata.
+        logging.getLogger("httpx").setLevel(logging.WARNING)
+        logging.getLogger("httpcore").setLevel(logging.WARNING)
     hosted = settings.app_env in {"prod", "jury"}
     app = FastAPI(title="Har Gram Hisab", version="0.1.0", lifespan=lifespan,
                   docs_url=None if hosted else "/api/docs",
@@ -136,7 +140,7 @@ def create_app(settings: Settings | None = None, *, ctx: AppContext | None = Non
             return JSONResponse({"ok": False}, status_code=503)
         return {"ok": True}
 
-    for r in (owner.router, public.router, channels.router):
+    for r in (owner.router, public.router, channels.router, vobiz.router):
         app.include_router(r)
     if settings.demo_mode:
         if settings.app_env != "jury":

@@ -15,6 +15,7 @@ const env = {
   HGH_WEB_BUILD_DIR: buildDir,
   WHATSAPP_PROVIDER: "simulator",
   TELEPHONY_PROVIDER: "browser",
+  VOBIZ_LIVE_ENABLED: "false",
   SCHEDULER_ENABLED: "false",
   DEMO_NIGHTLY_RESET: "false",
   SARVAM_API_KEY: "",

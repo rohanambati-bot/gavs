@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sqlalchemy import Engine, select, text
@@ -35,6 +35,9 @@ class AppContext:
     ai: AI
     wake_whatsapp: Callable[[], None] | None = None
     telephony: Any = None  # a TelephonyProvider, or None for the browser phone
+    vobiz: Any = None
+    carrier_ctx: AppContext | None = None
+    carrier_voice: bool = False
 
     def setting(self, key: str, default=None):
         with self.engine.connect() as conn:
@@ -80,6 +83,24 @@ def build_context(settings: Settings, *, engine: Engine | None = None) -> AppCon
         ai=AI(lyzr, gemini),
         telephony=make_telephony(settings),
     )
+    if settings.vobiz_live_enabled:
+        from app.telephony.vobiz import VobizProvider
+
+        ctx.vobiz = VobizProvider()
+        carrier = settings.model_copy(update={
+            "sarvam_api_key": settings.vobiz_sarvam_api_key,
+            "gemini_api_key": settings.vobiz_gemini_api_key,
+            "gemini_api_key_secondary": None,
+            "lyzr_api_key": settings.vobiz_lyzr_api_key,
+            "lyzr_agent_call": settings.vobiz_lyzr_agent_call,
+            "call_max_seconds": settings.call_max_seconds or 180,
+        })
+        carrier_lyzr = LyzrClient(carrier)
+        carrier_gemini = GeminiClient(carrier, meter=RequestMeter(engine, carrier))
+        ctx.carrier_ctx = replace(
+            ctx, settings=carrier, carrier_voice=True, sarvam=SarvamClient(carrier, meter=CharMeter(engine, carrier)),
+            lyzr=carrier_lyzr, gemini=carrier_gemini, ai=AI(carrier_lyzr, carrier_gemini),
+        )
     lyzr.set_saved_agents(ctx.setting("lyzr_agents", {}))
     offset = ctx.setting("clock_offset_s", 0) if settings.demo_mode else 0
     ctx.clock.set_offset(float(offset or 0))

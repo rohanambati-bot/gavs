@@ -34,8 +34,10 @@ from app.services.views import karigar_dues
 
 
 class _Backend:
-    def __init__(self, ctx: AppContext, call_id: str | None = None, karigar_id: str | None = None):
+    def __init__(self, ctx: AppContext, call_id: str | None = None, karigar_id: str | None = None,
+                 transport: str | None = None):
         self.ctx, self.call_id = ctx, call_id  # call_id: the outbound call this backend belongs to
+        self.transport = transport
         self.karigar_id = karigar_id  # the shop's row when one number is a karigar at several shops
 
     def request_callback(self, karigar_id: str, call_ref: str) -> None:
@@ -244,8 +246,8 @@ class _Backend:
                                                                                                   "not_eligible")
 
     def start_ai_call(self, karigar_id: str, phone: str) -> str:
-        res = calls.start_inbound(self.ctx, from_phone=phone, transport=self.ctx.settings.telephony_provider,
-                                  karigar_id=karigar_id)
+        transport = self.transport or self.ctx.settings.telephony_provider
+        res = calls.start_inbound(self.ctx, from_phone=phone, transport=transport, karigar_id=karigar_id)
         return res["call_id"]
 
 
@@ -276,6 +278,18 @@ def make_session(ctx: AppContext, *, from_phone: str, call_ref: str, now,
     backend = build_backend(ctx)
     backend.karigar_id = karigar_id
     return HelplineSession(backend, from_phone=from_phone, call_ref=call_ref, now=now)
+
+
+def make_carrier_session(ctx: AppContext, shop_id: str, karigar_id: str, call_ref: str) -> HelplineSession:
+    if not ctx.settings.pin_pepper or not shop_id.startswith("shop_jury_"):
+        raise HelplineDisabled("No workspace PIN flow")
+    backend = _Backend(ctx, transport="vobiz")
+    with ctx.engine.connect() as conn:
+        worker = directory.get_karigar(conn, karigar_id, shop_id=shop_id)
+    if worker["erased_at"]:
+        raise HelplineDisabled("No workspace worker")
+    return HelplineSession(backend, from_phone="", call_ref=call_ref, now=ctx.clock.local_now,
+                           karigar=backend._info_of(worker))
 
 
 def prompt_audio(ctx: AppContext, key: str, vars_: dict, lang: str) -> bytes | None:

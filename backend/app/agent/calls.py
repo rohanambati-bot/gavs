@@ -143,10 +143,15 @@ def re_ring(ctx: AppContext, call_id: str) -> dict[str, Any]:
 def start_inbound(ctx: AppContext, *, from_phone: str, transport: str = "browser",
                   karigar_id: str | None = None) -> dict[str, Any]:
     """A karigar dials the line. Caller ID finds him; an unknown number hears a polite goodbye."""
-    from app.services.directory import find_by_phone
+    from app.services.directory import find_by_phone, get_karigar
 
     with ctx.engine.connect() as conn:
-        who = find_by_phone(conn, from_phone, karigar_id=karigar_id)
+        if transport == "vobiz":
+            # A carrier call is bound by the one-time code to an exact synthetic worker.
+            worker = get_karigar(conn, karigar_id) if karigar_id else None
+            who = ("karigar", worker) if worker and worker["shop_id"].startswith("shop_jury_") else None
+        else:
+            who = find_by_phone(conn, from_phone, karigar_id=karigar_id)
     if who is None or who[0] != "karigar":
         return {"call_id": None, "token": None, "unknown": True, "lines": [line("hi", "unknown_caller")]}
     k = who[1]
@@ -239,7 +244,10 @@ def _policy(ctx: AppContext, st: dict[str, Any]):
         nxt = LyzrPolicy(ctx.lyzr) if ctx.lyzr.ready("call") else ScriptedPolicy()
         return BrainPolicy(ctx.gemini, fallback=nxt, model=ctx.settings.gemini_fast_model)
     if st["policy"] == "lyzr":
-        return LyzrPolicy(ctx.lyzr)
+        next_model = None
+        if getattr(ctx, "carrier_voice", False) and ctx.settings.call_brain == "lyzr" and ctx.gemini.enabled:
+            next_model = BrainPolicy(ctx.gemini, fallback=ScriptedPolicy(), model=ctx.settings.gemini_fast_model)
+        return LyzrPolicy(ctx.lyzr, next_model=next_model)
     return ScriptedPolicy()
 
 

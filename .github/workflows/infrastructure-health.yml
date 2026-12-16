@@ -1,9 +1,10 @@
 name: Infrastructure health
-run-name: ${{ inputs.hosted_tour && 'Hosted production tour' || 'Infrastructure health' }}
+run-name: ${{ github.event.schedule == '*/10 * * * *' && 'Judging readiness' || inputs.hosted_tour && 'Hosted production tour' || 'Infrastructure health' }}
 
 on:
   schedule:
     - cron: '17 * * * *'
+    - cron: '*/10 * * * *'
   workflow_dispatch:
     inputs:
       hosted_tour:
@@ -21,7 +22,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.event_name != 'workflow_dispatch' || !inputs.hosted_tour
+    if: (github.event_name != 'workflow_dispatch' || !inputs.hosted_tour) && github.event.schedule != '*/10 * * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -54,7 +55,7 @@ jobs:
           conclusion=$(timeout 12s gh api --method GET \
             "repos/$GITHUB_REPOSITORY/actions/workflows/infrastructure-health.yml/runs" \
             -f status=completed -f branch=main -F per_page=20 \
-            --jq '[.workflow_runs[] | select(.display_title != "Hosted production tour" and (.event == "schedule" or .event == "workflow_dispatch") and (.conclusion == "success" or .conclusion == "failure"))][0].conclusion // "unknown"') || conclusion=unknown
+            --jq '[.workflow_runs[] | select(.display_title != "Hosted production tour" and .display_title != "Judging readiness" and (.event == "schedule" or .event == "workflow_dispatch") and (.conclusion == "success" or .conclusion == "failure"))][0].conclusion // "unknown"') || conclusion=unknown
           case "$conclusion" in success|failure) ;; *) conclusion=unknown ;; esac
           printf 'conclusion=%s\n' "$conclusion" >> "$GITHUB_OUTPUT"
       - name: Check the public welcome page and database-aware readiness
@@ -80,3 +81,48 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Run three fresh mobile sessions against the public simulator
         run: node scripts/hosted-tour.mjs
+
+  judging-readiness:
+    if: >-
+      github.repository == 'rohanambati-bot/gavs' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.schedule == '*/10 * * * *' &&
+      vars.VOBIZ_JUDGING_HEALTH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    concurrency:
+      group: judging-readiness
+      cancel-in-progress: false
+    env:
+      JUDGING_START: ${{ vars.VOBIZ_JUDGING_START }}
+      JUDGING_END: ${{ vars.VOBIZ_JUDGING_END }}
+    steps:
+      - name: Check readiness only inside the approved judging window
+        run: |
+          python3 - <<'PY'
+          from datetime import UTC, datetime
+          import json
+          import os
+          import urllib.request
+
+          start = datetime.fromisoformat(os.environ["JUDGING_START"])
+          end = datetime.fromisoformat(os.environ["JUDGING_END"])
+          if start.utcoffset() is None or end.utcoffset() is None or start >= end:
+              raise SystemExit("Use an ordered judging window with explicit timezone offsets.")
+          if not start <= datetime.now(UTC) < end:
+              print("Outside the judging window. No request sent.")
+              raise SystemExit(0)
+
+          class RejectRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          client = urllib.request.build_opener(RejectRedirect)
+          with client.open("https://har-gram-hisab-api.onrender.com/api/ready", timeout=45) as response:
+              if response.status != 200 or response.headers.get_content_type() != "application/json":
+                  raise SystemExit("Unexpected readiness response.")
+              body = response.read(4097)
+              if len(body) > 4096 or json.loads(body).get("ok") is not True:
+                  raise SystemExit("Backend is not ready.")
+          print("Backend and database ready.")
+          PY

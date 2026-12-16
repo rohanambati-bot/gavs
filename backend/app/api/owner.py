@@ -113,6 +113,8 @@ def me(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
             "owner_name": shop["owner_name"], "language": shop["language"],
             "loss_tolerance_mg": shop["loss_tolerance_mg"], "demo": ctx.settings.demo_mode,
             "gstin": shop.get("gstin"),
+            **({"live_phone": True} if ctx.settings.vobiz_live_enabled and ctx.vobiz and ctx.carrier_ctx
+               and shop_id.startswith("shop_jury_") else {}),
             "integrations": {"whatsapp": ctx.whatsapp.name, "telephony": ctx.settings.telephony_provider,
                              "lyzr_dictation": lyzr_dictation.available(ctx),
                              "speech": ctx.sarvam.enabled, "llm": ctx.ai.available("extract"),
