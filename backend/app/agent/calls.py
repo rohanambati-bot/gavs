@@ -22,8 +22,7 @@ from typing import Any
 from sqlalchemy import and_, func, insert, select, update
 
 from app.agent.brain import BrainPolicy
-from app.agent.demo_brain import demo_policy, language_request, objection_reply, switch_reply, weight_objection
-from app.agent.outbound_demo import OutboundDemoPolicy
+from app.agent.call_flow import call_policy, guard
 from app.agent.policy import LANG_NAMES, Facts, LyzrPolicy, Reply, ScriptedPolicy
 from app.agent.script import line, spoken_weight
 from app.agent.tools import OUTCOMES, ToolBox
@@ -244,7 +243,8 @@ def _policy(ctx: AppContext, st: dict[str, Any]):
         # The carrier context's own keys (VOBIZ_GEMINI_API_KEY, VOBIZ_LYZR_API_KEY + VOBIZ_LYZR_AGENT_CALL).
         # CALL_BRAIN=script does not apply here: the practice call exists to show the AI (16 Dec 23:05 and 23:41
         # calls ran the script because Render had CALL_BRAIN=script). It orders the brains; the script stays last.
-        return demo_policy(ctx, ctx.settings.call_brain) or OutboundDemoPolicy()
+        # The model only classifies intents; every spoken line is a reviewed template (app/agent/call_flow.py).
+        return call_policy(ctx, ctx.settings.call_brain)
     if not st.get("policy"):
         mode = ctx.settings.call_brain
         lyzr_ok, gemini_ok = ctx.lyzr.ready("call"), ctx.gemini.enabled
@@ -294,14 +294,7 @@ def _run(ctx: AppContext, call_id: str, said: str | None, *, keypad: bool = Fals
         tools.heard = said
         tools.agent_said = [x["text"] for x in transcript if x["role"] == "agent"]
         if outbound_demo:
-            asked = None if keypad else language_request(said, st.get("voice_language") or f.lang)
-            lang = st.get("voice_language") or f.lang
-            if asked:
-                reply = switch_reply(st, asked)
-            elif not keypad and weight_objection(said):
-                reply = objection_reply(st, lang, said, tools)
-            else:
-                reply = policy.respond(st, f, said, tools, keypad=keypad)
+            reply = policy.respond(st, f, said, tools, keypad=keypad)
             if said:
                 text = ("1" if said == "yes" else "2") if keypad else _mask_demo_numbers(said)
                 caption = reply.understood or (text if f.lang == "en" else None)
@@ -309,6 +302,8 @@ def _run(ctx: AppContext, call_id: str, said: str | None, *, keypad: bool = Fals
         else:
             transcript.append({"role": "karigar", "text": said, "at": now})
             reply = policy.respond(st, f, said, tools)
+    if outbound_demo:  # safety net: nothing outside the call language's script is ever spoken
+        reply = guard(reply, st.get("voice_language") or f.lang, call_id)
     for index, spoken_line in enumerate(reply.lines):
         entry = {"role": "agent", "text": spoken_line, "at": ctx.clock.now_iso()}
         if outbound_demo:

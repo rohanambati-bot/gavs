@@ -286,7 +286,7 @@ def test_outbound_telugu_call_posts_extension_and_labour_objection_in_order(
         for digit in pin + "#":
             socket.send_json({"event": "dtmf", "dtmf": {"digit": digit}})
         opening = socket.receive_json()
-        assert opening["event"] == "mockSpeech" and "సిద్ధమవుతుందా" in opening["lines"][-1]
+        assert opening["event"] == "mockSpeech" and "అయిపోతుందా" in opening["lines"][-1]
         active = client.get(CARD).json()
         assert active["status"] == "connected"
         agent_call = active["call_id"]
@@ -303,11 +303,11 @@ def test_outbound_telugu_call_posts_extension_and_labour_objection_in_order(
         assert pending["call_id"] == agent_call and pending["status"] == "pending"
 
         socket.send_json({"event": "dtmf", "dtmf": {"digit": "2"}})
-        assert any("బంగారం" in line for line in socket.receive_json()["lines"])
+        assert any("యజమాని ఖరారు" in line for line in socket.receive_json()["lines"])  # the closing
 
     panel = client.get(f"/api/calls/{agent_call}").json()
     assert panel["status"] == "completed" and panel["lang"] == "te" and panel["job_id"] == room["job_id"]
-    assert "No (keypad)." in [line["english"] for line in panel["transcript"]]
+    assert "Says the labour charge is wrong." in [line["english"] for line in panel["transcript"]]
     assert [entry["tool"] for entry in panel["live_feed"] if entry["kind"] == "action"] == [
         "propose_due_date", "report_problem",
     ]
@@ -434,3 +434,16 @@ def test_card_names_the_practice_job_and_the_call_brain(client, app_ctx, carrier
     job = client.get(f"/api/jobs/{card['job_id']}").json()
     assert job["state"]["closed_seq"] is None  # an open job of the practice karigar: the one the call reads first
     assert card["brain"] in ("lyzr", "gemini", "script")
+
+
+def test_balance_counts_promo_credit_that_vobiz_spends_first():
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    from app.telephony.vobiz import VobizProvider
+
+    body = {"available_balance": 5, "promotional_balance": 41.18, "promotional_reserved_balance": 1.18,
+            "currency": "INR", "status": "active"}
+    http = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json=body)))
+    ctx = SimpleNamespace(settings=SimpleNamespace(vobiz_auth_id="a", vobiz_auth_token="t"))
+    assert VobizProvider(http).available_balance(ctx) == Decimal("45.00")  # ₹5 paid alone would block calls

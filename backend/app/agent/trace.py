@@ -17,7 +17,10 @@ SOURCES = {"cached", "live_sarvam", "fallback_text", "browser_tts", "provided", 
 PHASES = {"language", "identity", "pin", "menu", "agent", "goodbye"}
 PIN_WHAT = {"enter_pin", "setup_code", "new_pin", "repeat_pin"}
 PIN_RESULT = {"ok", "wrong", "locked", "cleared", "silence", "mismatch", "saved", "short", "long"}
-BRAIN_VIA = {"gemini", "fallback_model", "lyzr", "script", "owner", "opening", "language", "objection"}
+BRAIN_VIA = {"gemini", "fallback_model", "lyzr", "script", "owner", "opening", "language", "objection", "keypad"}
+INTENTS = {"repeat", "read_weight", "read_fine_gold", "read_due", "read_labour", "read_gold_held", "read_money_owed",
+           "on_track", "need_more_time", "confirm_yes", "confirm_no", "grams_wrong", "labour_wrong", "change_language",
+           "unclear"}
 
 
 def _text(v: Any, n: int = 40) -> str:
@@ -43,6 +46,8 @@ def make_step(now: str, kind: str, **data: Any) -> dict[str, Any] | None:
     elif kind == "brain":
         step |= {"via": data.get("via") if data.get("via") in BRAIN_VIA else "script", "ms": int(data.get("ms") or 0),
                  "errors": [_text(e, 60) for e in (data.get("errors") or [])][:3]}
+        if data.get("intent") in INTENTS:
+            step["intent"] = data["intent"]
     elif kind == "outcome":
         step["outcome"] = _text(data.get("outcome"))
     elif kind == "hangup":

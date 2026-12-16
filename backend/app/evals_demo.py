@@ -1,5 +1,6 @@
-"""Live check of the practice-call brain (DemoBrainPolicy) against Gemini: the utterances of the 16 Dec test call
-plus variants, in en/hi/te/kn, one fresh karigar and job per case on a throwaway copy of the demo shop.
+"""Live check of the practice call's intent classifier (Gemini or Lyzr) with the template call flow:
+the utterances of the 16 Dec test call plus variants, in en/hi/te/kn, one fresh karigar and job per case on a
+throwaway copy of the demo shop.
 `uv run python -m app.cli demo-eval [lang] [--brain gemini|lyzr]`. Prints the pass rate and the model time per turn
 (p50/p95, pacing excluded) per language; writes nothing outside a temp dir."""
 
@@ -12,7 +13,8 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from app.agent.demo_brain import DemoBrainPolicy, DemoFallback, LyzrJson
+from app.agent.call_flow import CallFlow, Classifier, clean
+from app.agent.demo_brain import LyzrJson
 from app.agent.policy import Facts
 from app.agent.tools import ToolBox
 from app.context import AppContext
@@ -27,6 +29,7 @@ CASES: dict[str, list[tuple[str, list[str], Any]]] = {
            ("repeat", ["Can you repeat the order once again?"], None),
            ("grams", ["I mean can you say me the how many grams of that necklace?"], None),
            ("grams", ["Can you say me the how many grams?"], None),
+           ("fine", ["How much fine gold is in it?"], None),
            ("good", ["Yes it's fine, the order is good"], None),
            ("days", ["No, I need two more days", "yes"], 2),
            ("grams_wrong", ["The grams are wrong"], None),
@@ -34,6 +37,7 @@ CASES: dict[str, list[tuple[str, list[str], Any]]] = {
     "hi": [("switch", ["तेलुगु में बात करो"], "te"),
            ("repeat", ["ऑर्डर फिर से बताइए"], None),
            ("grams", ["कितने ग्राम है?"], None),
+           ("fine", ["शुद्ध सोना कितना है?"], None),
            ("good", ["हाँ ऑर्डर ठीक है, समय पर हो जाएगा"], None),
            ("days", ["नहीं, दो दिन और चाहिए", "हाँ"], 2),
            ("grams_wrong", ["ग्राम गलत है"], None),
@@ -42,6 +46,7 @@ CASES: dict[str, list[tuple[str, list[str], Any]]] = {
            ("switch", ["Hindi lo matladu"], "hi"),
            ("repeat", ["ఆర్డర్ మళ్ళీ చెప్పండి"], None),
            ("grams", ["ఎన్ని గ్రాములు?"], None),
+           ("fine", ["Fine gold ఎంత"], None),
            ("good", ["అవును, ఆర్డర్ బాగుంది, సమయానికి అయిపోతుంది"], None),
            ("days", ["లేదు, ఇంకా రెండు రోజులు కావాలి", "అవును"], 2),
            ("grams_wrong", ["గ్రాములు తప్పు"], None),
@@ -49,19 +54,20 @@ CASES: dict[str, list[tuple[str, list[str], Any]]] = {
     "kn": [("switch", ["ಇಂಗ್ಲೀಷ್‌ನಲ್ಲಿ ಮಾತಾಡಿ"], "en"),
            ("repeat", ["ಆರ್ಡರ್ ಮತ್ತೆ ಹೇಳಿ"], None),
            ("grams", ["ಎಷ್ಟು ಗ್ರಾಂ?"], None),
+           ("fine", ["ಫೈನ್ ಗೋಲ್ಡ್ ಎಷ್ಟು?"], None),
            ("good", ["ಹೌದು, ಆರ್ಡರ್ ಚೆನ್ನಾಗಿದೆ, ಸಮಯಕ್ಕೆ ಆಗುತ್ತೆ"], None),
            ("days", ["ಇಲ್ಲ, ಇನ್ನೂ ಎರಡು ದಿನ ಬೇಕು", "ಹೌದು"], 2),
            ("grams_wrong", ["ಗ್ರಾಂ ತಪ್ಪಾಗಿದೆ"], None),
            ("labour", ["ಕೂಲಿ ತುಂಬಾ ಜಾಸ್ತಿ"], None)],
 }
-GROSS_MG = 10_000  # a 10 g necklace: the grams answer must say 10
+GROSS_MG = 10_000  # a 10 g 22K necklace: grams 10.000, fine gold 9.160
 
 
 def _numbers(text: str) -> set[float]:
     return {float(x.replace(",", "")) for x in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
 
 
-def run_case(ctx: AppContext, policy: DemoBrainPolicy, shop: str, lang: str, n: int, kind: str, turns: list[str],
+def run_case(ctx: AppContext, policy: CallFlow, shop: str, lang: str, n: int, kind: str, turns: list[str],
              arg: Any, timings: list[float]) -> dict[str, Any]:
     today = ctx.clock.today()
     due = today + timedelta(days=3)
@@ -88,13 +94,16 @@ def run_case(ctx: AppContext, policy: DemoBrainPolicy, shop: str, lang: str, n: 
     first = replies[0]
     said = " ".join(first.lines)
     via = (st.get("turn_info") or {}).get("via")
-    brain = via in (policy.name, "fallback_model") and not st.get("brain_fallbacks")
+    brain = via in (policy.name, "language", "objection")  # spoken language names and "grams wrong" are code
+    brain = brain and all(clean(x, st.get("voice_language") or lang) for x in replies[-1].lines)
     if kind == "switch":
         ok = st.get("voice_language") == arg and first.lang == arg and not used
     elif kind == "repeat":
-        ok = not used and not ended and len(first.lines) == 1 and not st.get("misses")  # answered, no keypad
+        ok = not used and not ended and not st.get("misses")  # the job read again, no keypad
     elif kind == "grams":
         ok = not used and 10.0 in _numbers(said)
+    elif kind == "fine":
+        ok = not used and 9.16 in _numbers(said) and 10.0 not in _numbers(said)
     elif kind == "good":
         ok = used == ["log_note"]
     elif kind == "days":
@@ -105,7 +114,7 @@ def run_case(ctx: AppContext, policy: DemoBrainPolicy, shop: str, lang: str, n: 
         ok = "report_problem" in used
     return {"lang": lang, "kind": kind, "turns": turns, "ok": ok and brain, "brain": brain, "used": used,
             "said": [r.lines for r in replies], "ms": [round(x * 1000) for x in latencies],
-            "errors": st.get("brain_errors", []), "rejects": st.get("brain_rejects", [])}
+            "errors": (st.get("turn_info") or {}).get("errors", []), "rejects": []}
 
 
 def run(base: AppContext, only: str | None = None, *, brain: str = "gemini", pace_s: float | None = None) -> int:
@@ -136,7 +145,7 @@ def run(base: AppContext, only: str | None = None, *, brain: str = "gemini", pac
                 timings.append(time.monotonic() - t0)
 
         client.generate_json = paced
-        policy = DemoBrainPolicy(client, fallback=DemoFallback(), model=ctx.settings.gemini_fast_model, name=brain)
+        policy = CallFlow(Classifier([(brain, client)], model=ctx.settings.gemini_fast_model))
         rows, n = [], 0
         for lang in ([only] if only in CASES else list(CASES)):
             for kind, turns, arg in CASES[lang]:

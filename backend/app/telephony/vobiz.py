@@ -113,8 +113,13 @@ class VobizProvider:
         data = self._request(ctx, "GET", "balance/INR")
         try:
             balance = Decimal(str(data["available_balance"]))
-            if data.get("currency") != "INR" or data.get("status") != "active" or not balance.is_finite():
+            # Promo credit is spent first and kept apart from available_balance (17 Dec: ₹25 paid + ₹41.18 promo).
+            promo = Decimal(str(data.get("promotional_balance") or 0)) - Decimal(
+                str(data.get("promotional_reserved_balance") or 0))
+            if data.get("currency") != "INR" or data.get("status") != "active" or not (
+                    balance.is_finite() and promo.is_finite()):
                 raise ValueError
+            balance += max(promo, Decimal(0))
         except (KeyError, ValueError, InvalidOperation):
             raise VobizError("Vobiz balance could not be verified") from None
         return balance
