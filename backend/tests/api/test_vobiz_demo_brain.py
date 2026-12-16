@@ -12,7 +12,17 @@ from app.helpline.carrier_gate import CarrierGate
 from app.i18n import fmt_date
 from app.integrations.gemini import LLMUnavailable
 from app.telephony import vobiz_state as store
-from tests.api.test_vobiz_line import CALLER, LINE, call_id, carrier, practice, submission, webhook  # noqa: F401
+from tests.api.test_vobiz_line import (  # noqa: F401
+    CALLER,
+    KEYS,
+    LINE,
+    call_id,
+    carrier,
+    pick,
+    practice,
+    submission,
+    webhook,
+)
 
 
 class Gemini:
@@ -45,7 +55,7 @@ def connected_call(client, app_ctx, mock, language="en"):
     ident = call_id(mock)
     assert webhook(client, app_ctx, "answer", caller=LINE, callee=CALLER, callback=ident).status_code == 200
     gate = CarrierGate(app_ctx, ident, store.take_stream(app_ctx, ident))
-    gate.prompt_done()
+    pick(gate, language)
     for digit in store.workspace_pin(app_ctx, room["shop_id"]):
         gate.on_digit(digit)
     handoff, = gate.on_digit("#")
@@ -69,7 +79,7 @@ def test_practice_call_is_a_gemini_conversation_with_language_switch_and_tools(c
 
     gemini.answers.append(say(f"నెక్లెస్ బరువు {record['issued']}.", english=f"The necklace weighs {record['issued']}.",
                               heard="How many grams"))
-    assert record["issued"] in calls.say(app_ctx, call, "how many grams").lines[0]
+    assert record["issued"].removesuffix(" g") + " గ్రాములు" in calls.say(app_ctx, call, "how many grams").lines[0]
 
     gemini.answers += [say("మళ్ళీ చెప్పండి?", unclear=True), say("మళ్ళీ చెప్పండి?", unclear=True),
                        say("మళ్ళీ చెప్పండి?", unclear=True)]
@@ -194,8 +204,9 @@ SWITCH = {"en": ("Hindi mein bolo", "hi"), "hi": ("English please", "en"), "te":
           "kn": ("Telugu lo matladu", "te")}
 
 
-@pytest.mark.parametrize("lang", ["en", "hi", "te", "kn"])
-def test_caller_audio_reaches_the_brain_and_changes_the_job_live(client, app_ctx, carrier, monkeypatch, lang):  # noqa: F811
+@pytest.mark.parametrize(("lang", "slow"), [("en", False), ("hi", False), ("te", False), ("kn", False), ("kn", True)])
+def test_caller_audio_reaches_the_brain_and_changes_the_job_live(
+        client, app_ctx, carrier, monkeypatch, lang, slow):  # noqa: F811
     """Phone audio → STT (in the call's current language) → brain → tool → owner event → the job record."""
     import time
     from types import SimpleNamespace
@@ -223,19 +234,32 @@ def test_caller_audio_reaches_the_brain_and_changes_the_job_live(client, app_ctx
 
     monkeypatch.setattr(Bridge, "speak", speak)
     gemini.answers.append({**tool("log_note", text="On track, said on the call"), "say": "OK. Labour?"})
+    if slow:  # the brain takes longer than the filler delay: he hears "one moment" first, then the answer
+        import app.telephony.bridge as bridge_module
+
+        monkeypatch.setattr(bridge_module, "FILLER_AFTER_S", 0.01)
+        answer = gemini.generate_json
+        monkeypatch.setattr(gemini, "generate_json", lambda *a, **k: (time.sleep(0.3), answer(*a, **k))[1])
     with client.websocket_connect(stream_path(response)) as socket:
         send_start(socket)
-        assert heard(socket) == "enter_pin"
+        assert [heard(socket) for _ in range(5)] == ["menu_greet"] + ["menu_option"] * 4
+        time.sleep(1.2)
+        socket.send_json({"event": "dtmf", "dtmf": {"digit": KEYS[lang]}})
+        assert heard(socket) == "lang_chosen" and heard(socket) == "enter_pin"
         time.sleep(1.2)
         for digit in pin + "#":
             socket.send_json({"event": "dtmf", "dtmf": {"digit": digit}})
         socket.receive_json()  # the opening
         socket.send_json({"event": "media", "media": {"payload": "/w=="}})
+        if slow:
+            assert socket.receive_json()["lines"] == ["ಒಂದು ನಿಮಿಷ."]
         assert "OK. Labour?" in socket.receive_json()["lines"]
         socket.send_json({"event": "media", "media": {"payload": "/w=="}})
         socket.receive_json()  # "OK, from now on I will speak …"
         gemini.answers.append(say("Labour?"))
         socket.send_json({"event": "media", "media": {"payload": "/w=="}})
+        if slow:
+            assert socket.receive_json()["lines"] == ["ఒక్క నిమిషం."]  # the filler is in the new language
         socket.receive_json()
         agent_call = client.get("/api/demo/phone-line").json()["call_id"]
     assert stt == [lang, lang, after]  # the next turn is heard in the new language
@@ -271,8 +295,12 @@ def test_dry_run_runs_the_call_brain_without_a_phone_call(client, anon, app_ctx,
     practice(client)
     gemini.answers += [say("The necklace weighs it all.", english="The necklace weighs it all."),
                        {**tool("log_note", text="on track"), "say": "Good. Labour?"}]
-    out = client.post("/api/demo/phone-line/dry-run",
-                      json={"language": "kn", "utterances": ["how many grams", "the order is good", "Telugu please"]})
+    body = {"language": "kn", "utterances": ["how many grams", "the order is good", "Telugu please"]}
+    assert client.post("/api/demo/phone-line/dry-run", json=body).status_code == 404  # off without DRY_RUN_TOKEN
+    app_ctx.settings.dry_run_token = "t" * 32
+    assert client.post("/api/demo/phone-line/dry-run", json=body,
+                       headers={"x-dry-run-token": "wrong"}).status_code == 403  # a demo visitor without the token
+    out = client.post("/api/demo/phone-line/dry-run", json=body, headers={"x-dry-run-token": "t" * 32})
     assert out.status_code == 200, out.text
     turns = out.json()["turns"]
     assert [t["via"] for t in turns] == ["gemini", "gemini", "language"]
@@ -280,3 +308,89 @@ def test_dry_run_runs_the_call_brain_without_a_phone_call(client, anon, app_ctx,
     assert not carrier["outbound"]  # no phone call was placed
     assert client.get("/api/demo/phone-line").json()["status"] == "idle"
     assert anon.post("/api/demo/phone-line/dry-run", json={"language": "kn", "utterances": ["x"]}).status_code in (401, 403)
+
+
+@pytest.mark.parametrize(("lang", "said"), [("en", "The grams are wrong"), ("hi", "ग्राम गलत है"),
+                                            ("te", "గ్రాములు తప్పు"), ("kn", "ಗ್ರಾಂ ತಪ್ಪು")])
+def test_grams_are_wrong_records_an_objection_without_asking_back(client, app_ctx, carrier, lang, said):  # noqa: F811
+    gemini = app_ctx.gemini = Gemini()
+    room, call = connected_call(client, app_ctx, carrier, language=lang)
+    reply = calls.say(app_ctx, call, said)
+    assert not gemini.requests and reply.question and len(reply.lines) == 2  # noted + the open question again
+    problem = client.get(f"/api/jobs/{room['job_id']}").json()["state"]["problems"][-1]
+    assert said in problem["text"]
+    panel = client.get(f"/api/calls/{call}").json()
+    assert [e["tool"] for e in panel["live_feed"] if e["kind"] == "action"] == ["report_problem"]
+
+
+@pytest.mark.parametrize(("line", "lang", "out"), [
+    ("ಹಾರ ತೂಕ 62.400 grams.", "kn", "ಹಾರ ತೂಕ 62.400 ಗ್ರಾಂ."), ("ಹಾರ 10.000 ಗ್ರಾಮ್ ಇದೆ", "kn", "ಹಾರ 10.000 ಗ್ರಾಂ ಇದೆ"),
+    ("హారం 10.000 grams", "te", "హారం 10.000 గ్రాములు"), ("The necklace is 10.000 grams.", "en", "The necklace is 10.000 grams."),
+])
+def test_grams_are_spoken_in_the_callers_language(line, lang, out):
+    from app.agent.demo_brain import spoken_units
+
+    assert spoken_units(line, lang) == out
+
+
+def menu_gate(client, app_ctx, mock):
+    room = practice(client)
+    assert submission(client, language="en").status_code == 200
+    ident = call_id(mock)
+    assert webhook(client, app_ctx, "answer", caller=LINE, callee=CALLER, callback=ident).status_code == 200
+    gate = CarrierGate(app_ctx, ident, store.take_stream(app_ctx, ident))
+    start = gate.on_start()
+    assert [(s.key, s.lang) for s in start] == [("menu_greet", "en"), ("menu_option", "en"), ("menu_option", "hi"),
+                                               ("menu_option", "te"), ("menu_option", "kn")]
+    gate.prompt_done()
+    return room, ident, gate
+
+
+@pytest.mark.parametrize(("key", "lang"), [("1", "en"), ("2", "hi"), ("3", "te"), ("4", "kn")])
+def test_language_menu_key_confirms_then_asks_the_pin_in_that_language(client, app_ctx, carrier, key, lang):  # noqa: F811
+    _, ident, gate = menu_gate(client, app_ctx, carrier)
+    assert gate.on_digit("7") == []  # not an option: the menu waits
+    outs = gate.on_digit(key)
+    assert [(s.key, s.lang) for s in outs] == [("lang_chosen", lang), ("enter_pin", lang)]
+    row = store.read(app_ctx)["calls"][ident]
+    assert row["phase"] == "pin" and row["call_language"] == lang
+    assert client.get("/api/demo/phone-line").json()["call_language"] == lang
+
+
+@pytest.mark.parametrize(("said", "lang"), [("Telugu", "te"), ("ಕನ್ನಡ", "kn"), ("हिंदी में", "hi"), ("ఇంగ్లీష్", "en")])
+def test_language_menu_hears_the_spoken_name(client, app_ctx, carrier, said, lang):  # noqa: F811
+    _, _, gate = menu_gate(client, app_ctx, carrier)
+    assert gate.wants_speech
+    assert [s.key for s in gate.on_speech(said)] == ["lang_chosen", "enter_pin"] and gate.lang == lang
+    assert not gate.wants_speech and gate.on_speech("Hindi") == []  # chosen: the PIN step does not listen
+
+
+def test_language_menu_repeats_once_then_defaults_to_english(client, app_ctx, carrier):  # noqa: F811
+    from datetime import timedelta
+
+    from app.helpline.language import LanguagePicker
+
+    _, _, gate = menu_gate(client, app_ctx, carrier)
+    t = [app_ctx.clock.now()]
+    gate.picker = LanguagePicker(lambda: t[0], default="en")
+    gate.picker.start()
+    t[0] += timedelta(seconds=5)
+    assert gate.on_idle() == []
+    t[0] += timedelta(seconds=4)
+    assert [s.key for s in gate.on_idle()] == ["menu_option"] * 4  # 8 s without an answer: the menu once more
+    t[0] += timedelta(seconds=9)
+    assert [(s.key, s.lang) for s in gate.on_idle()] == [("lang_chosen", "en"), ("enter_pin", "en")]
+
+
+def test_menu_choice_then_a_spoken_switch_mid_call(client, app_ctx, carrier):  # noqa: F811
+    app_ctx.gemini = Gemini()
+    room, _, gate = menu_gate(client, app_ctx, carrier)
+    gate.on_speech("ಕನ್ನಡ")
+    gate.prompt_done()
+    for digit in store.workspace_pin(app_ctx, room["shop_id"]):
+        gate.on_digit(digit)
+    handoff, = gate.on_digit("#")
+    state = calls._load(app_ctx, handoff.call_id)["state"]
+    assert state["voice_language"] == "kn"  # the call continues in the language chosen on the menu
+    reply = calls.say(app_ctx, handoff.call_id, "Telugu lo matladu")
+    assert reply.lang == "te" and calls._load(app_ctx, handoff.call_id)["state"]["voice_language"] == "te"

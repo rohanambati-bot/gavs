@@ -8,7 +8,6 @@ import { ServerWaking } from "@/components/public/server-waking";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/primitives";
 import { ApiError, api, fetcher } from "@/lib/api";
-import { useT } from "@/lib/i18n";
 import { displayIndianMobile, normalizeIndianMobile } from "@/lib/indian-mobile";
 import { ensureReady } from "@/lib/server-readiness";
 
@@ -33,18 +32,15 @@ const STATUS: Record<CallStatus, string> = {
   ended: "Call ended",
   failed: "The carrier did not confirm the call. Try it in the browser.",
 };
-const LANGUAGES = { en: "English", hi: "हिन्दी", kn: "ಕನ್ನಡ", te: "తెలుగు" } as const;
 
 function active(status?: CallStatus) {
   return status === "ringing" || status === "connected";
 }
 
 export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
-  const { lang } = useT();
   const [ready, setReady] = useState(!live);
   const [readyError, setReadyError] = useState(false);
   const [phone, setPhone] = useState("");
-  const [language, setLanguage] = useState(lang);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -78,7 +74,7 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
     attempt.current ??= crypto.randomUUID();
     try {
       const result = await api<{ status: CallStatus }>(PATH, {
-        body: { phone: number, language, consent, attempt: attempt.current },
+        body: { phone: number, consent, attempt: attempt.current },
       });
       await mutate(previous => previous && { ...previous, status: result.status }, { revalidate: false });
       // The call is watched on the job it talks about: its fields change in place while he speaks.
@@ -114,14 +110,6 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
               setConsent(false);
               attempt.current = null;
             }} className="block w-full rounded-xl border border-line-strong bg-paper px-3 py-2" />
-        </label>
-        <label className="block space-y-1 text-sm font-semibold">
-          Call language
-          <select value={language} disabled={busy || callActive}
-            onChange={(event) => { setLanguage(event.target.value as typeof lang); attempt.current = null; }}
-            className="block w-full rounded-xl border border-line-strong bg-paper px-3 py-2">
-            {Object.entries(LANGUAGES).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-          </select>
         </label>
       </div>
       {number && <p className="text-sm">We&apos;ll call {displayIndianMobile(number)}</p>}

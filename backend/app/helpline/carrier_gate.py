@@ -6,39 +6,64 @@ import hmac
 from time import monotonic
 
 from app.agent.calls import hang_up, start_inbound
+from app.helpline.language import LANGS, LanguagePicker
 from app.helpline.ports import HandOff, Hangup, Say
-from app.telephony.vobiz_state import link_agent_call, workspace_pin
+from app.telephony.vobiz_state import link_agent_call, set_phase, workspace_pin
+
+# Each option in its own language, like the karigar helpline: "For English press 1. हिंदी के लिए 2 दबाएँ. …"
+MENU = [Say("menu_option", lang=lang) for lang in LANGS]
 
 
 class CarrierGate:
-    wants_speech = False
+    """Language menu (key 1-4 or the spoken name; 8 s, once more, then English), then the workspace PIN."""
 
     def __init__(self, ctx, ident: str, row: dict):
         self.ctx = ctx
         self.ident = ident
         self.shop = row["shop"]
         self.worker = row["worker"]
-        self.lang = row["language"]
+        self.lang = "en"
+        self.picker = LanguagePicker(ctx.clock.now, default="en")
         self.buffer = ""
         self.listening = False
         self.last = monotonic()
         self.tries = 3
-        self.state = "enter_pin"
+        self.state = "language"
+
+    @property
+    def wants_speech(self):
+        return self.state == "language"
 
     @property
     def accepts_digit(self):
         return self.listening
 
     def on_start(self):
-        return [Say("enter_pin")]
+        set_phase(self.ctx, self.ident, "language")
+        self.picker.start()
+        return [Say("menu_greet", lang="en"), *MENU]
+
+    def _chosen(self):
+        self.lang, self.state, self.listening = self.picker.chosen or "en", "enter_pin", False
+        set_phase(self.ctx, self.ident, "pin", self.lang)
+        return [Say("lang_chosen", lang=self.lang), Say("enter_pin", lang=self.lang)]
+
+    def on_speech(self, text: str):
+        if self.state == "language" and self.picker.on_speech(text):
+            return self._chosen()
+        return []
 
     def prompt_done(self):
         self.listening = True
         self.last = monotonic()
+        if self.state == "language":
+            self.picker.prompt_done()
 
     def on_digit(self, digit: str):
         if not self.listening:
             return []
+        if self.state == "language":
+            return self._chosen() if self.picker.on_digit(digit) else []
         self.last = monotonic()
         if digit == "*":
             self.buffer = ""
@@ -63,6 +88,9 @@ class CarrierGate:
         return []
 
     def on_idle(self):
+        if self.state == "language":
+            again = self.picker.on_idle()
+            return self._chosen() if self.picker.chosen else (list(MENU) if again else [])
         if monotonic() - self.last >= 20:
             return [Say("goodbye"), Hangup("practice_pin_idle")]
         return []

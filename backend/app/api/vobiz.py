@@ -39,7 +39,7 @@ HANGUP = '<Response><Hangup/></Response>'
 
 class NumberIn(BaseModel):
     phone: str = Field(max_length=40)
-    language: Literal["en", "hi", "kn", "te"]
+    language: Literal["en", "hi", "kn", "te"] = "en"  # unused by the call: he picks a language on the menu
     consent: StrictBool = False
     attempt: UUID
 
@@ -80,6 +80,7 @@ def card(response: Response, shop: str = Depends(owner_shop), ctx: AppContext = 
     job_id = ToolBox(ctx, karigar_id=worker, call_id="", job_id=None).get_job(jobs[0]["job_no"])["id"] if jobs else None
     return {"reason": reason, "simulator": simulator, "status": status, "call_id": last.get("agent_call"),
             "brain": brain.name if brain else "script", "job_id": job_id,  # the job the call talks about (its first)
+            "phase": last.get("phase"), "call_language": last.get("call_language"),
             **({"pin": store.workspace_pin(ctx, shop)} if reason is None else {})}
 
 
@@ -221,12 +222,17 @@ class DryRunIn(BaseModel):
     utterances: list[str] = Field(min_length=1, max_length=10)
 
 
-@router.post("/api/demo/phone-line/dry-run", dependencies=[Depends(limit("phone_dry_run", 2))])
-def dry_run(body: DryRunIn, shop: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
+@router.post("/api/demo/phone-line/dry-run", dependencies=[Depends(limit("phone_dry_run", 6))])
+def dry_run(body: DryRunIn, request: Request, shop: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
     """The production call brain on typed answers, no phone call: each utterance is the first answer of a fresh
     practice call (after the opening question), so one result never depends on another. Practice workspace only."""
     from app.agent import calls as agent_calls
 
+    expected = ctx.settings.dry_run_token
+    if not expected:
+        raise ApiError(404, "not_found", "Not found")
+    if not hmac.compare_digest(request.headers.get("x-dry-run-token", "").encode(), expected.encode()):
+        raise ApiError(403, "forbidden", "A dry-run token is required")
     worker = _worker(ctx, shop)
     if not ctx.settings.vobiz_live_enabled or ctx.carrier_ctx is None:
         raise ApiError(404, "line_off", "The carrier line is disabled")

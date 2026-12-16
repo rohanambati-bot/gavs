@@ -10,7 +10,8 @@ type LiveCall = { status: string; lang: Lang;
   transcript: { role: "agent" | "karigar"; text: string; english?: string | null }[] };
 
 type Line = { status: "idle" | "ringing" | "connected" | "ended" | "failed"; call_id?: string | null; pin?: string;
-  job_id?: string | null };
+  job_id?: string | null; phase?: "language" | "pin" | null; call_language?: "en" | "hi" | "te" | "kn" | null };
+const LANGUAGE = { en: "English", hi: "Hindi", te: "Telugu", kn: "Kannada" } as const;
 const STATUS = { idle: "Line ready", ringing: "Calling you now…", connected: "On the call", ended: "Call ended",
   failed: "The carrier did not confirm the call" } as const;
 
@@ -38,6 +39,9 @@ export function JobCallBar({ line, call }: { line: Line; call?: LiveCall }) {
     <div className="flex flex-wrap items-center gap-3 px-4 py-2">
       <PhoneCall className={`size-4 text-gold ${ended ? "" : "motion-safe:animate-pulse"}`} aria-hidden />
       <p role="status" aria-live="polite" className="font-semibold">{ended ? "Call ended" : STATUS[line.status]}</p>
+      {!ended && line.phase === "language" && !call &&
+        <p className="text-sm font-semibold">Press 1 English · 2 Hindi · 3 Telugu · 4 Kannada</p>}
+      {line.call_language && <p className="text-sm">Language: <strong>{LANGUAGE[line.call_language]}</strong></p>}
       {line.pin && !call && <p className="text-sm">PIN <strong className="font-mono tracking-widest">{line.pin}</strong></p>}
       {last && <p className="min-w-0 flex-1 truncate text-sm text-ink-soft">
         <span className="font-semibold">{last.role === "agent" ? "AI" : "Caller"}:</span> {last.english || last.text}

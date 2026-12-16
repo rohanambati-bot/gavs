@@ -110,6 +110,16 @@ def send_start(socket, ref=REF):
     }}})
 
 
+KEYS = {"en": "1", "hi": "2", "te": "3", "kn": "4"}
+
+
+def pick(gate, lang="en"):
+    """Answer the language menu with its key; the PIN prompt follows."""
+    gate.prompt_done()
+    gate.on_digit(KEYS[lang])
+    gate.prompt_done()
+
+
 def heard(socket):
     while True:
         frame = socket.receive_json()
@@ -266,9 +276,12 @@ def test_outbound_telugu_call_posts_extension_and_labour_objection_in_order(
     original = client.get(job_url).json()["due_date"]
     with client.websocket_connect(path) as socket:
         send_start(socket)
-        assert heard(socket) == "enter_pin"
+        assert [heard(socket) for _ in range(5)] == ["menu_greet"] + ["menu_option"] * 4
         with pytest.raises(WebSocketDisconnect), client.websocket_connect(path):
             pass
+        time.sleep(1.2)
+        socket.send_json({"event": "dtmf", "dtmf": {"digit": "3"}})  # Telugu from the menu
+        assert heard(socket) == "lang_chosen" and heard(socket) == "enter_pin"
         time.sleep(1.2)
         for digit in pin + "#":
             socket.send_json({"event": "dtmf", "dtmf": {"digit": digit}})
@@ -316,7 +329,7 @@ def test_outbound_yes_records_on_track_and_labour_confirmation_without_proposal(
     assert webhook(client, app_ctx, "answer", caller=LINE, callee=CALLER, callback=ident).status_code == 200
     row = store.take_stream(app_ctx, ident)
     gate = CarrierGate(app_ctx, ident, row)
-    gate.prompt_done()
+    pick(gate)
     for digit in store.workspace_pin(app_ctx, room["shop_id"]):
         gate.on_digit(digit)
     handoff, = gate.on_digit("#")
@@ -334,6 +347,7 @@ def test_wrong_workspace_pin_ends_call_after_three_tries(client, app_ctx, carrie
     ident = call_id(carrier)
     gate = CarrierGate(app_ctx, ident, store.read(app_ctx)["calls"][ident])
     wrong = str((int(store.workspace_pin(app_ctx, room["shop_id"])) + 1) % 10000).zfill(4)
+    pick(gate)
     for _ in range(3):
         gate.prompt_done()
         for digit in wrong:
