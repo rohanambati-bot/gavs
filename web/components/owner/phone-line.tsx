@@ -22,7 +22,7 @@ const REASONS: Record<string, string> = {
   balance_unavailable: "Live calls are paused because the carrier balance could not be checked.",
   daily_cap: "The demo has reached its daily live call limit.",
   number_cap: "This number has already been called today.",
-  test_number: "This number is outside the carrier test allowlist.",
+  test_number: "Live calls are in a short test, try the browser version",
   rate_limited: "Too many requests. You can try the browser simulation now.",
 };
 const STATUS: Record<CallStatus, string> = {
@@ -95,7 +95,9 @@ export function PhoneLine({ live, shopId }: { live: boolean; shopId: string }) {
     {live && !ready && !readyError && <p role="status" className="text-sm text-muted">Checking the line…</p>}
     {live && <ServerWaking />}
     {(readyError || error) && <p role="status" className="text-sm">The line could not be checked. Try it in the browser.</p>}
-    {reason && <p role="status" className="text-sm text-ink-soft">{REASONS[reason] || REASONS.line_off}</p>}
+    {reason && <p role="status" className="text-sm text-ink-soft">{REASONS[reason] || REASONS.line_off}
+      {(reason === "balance_unavailable" || reason === "low_balance") && <> <code>{reason}</code></>}
+    </p>}
     {line && (line.status !== "idle" || formVisible) &&
       <p role="status" className="text-sm font-semibold text-ink-soft">{STATUS[line.status]}</p>}
     {formVisible && <form onSubmit={dial} className="space-y-3">
