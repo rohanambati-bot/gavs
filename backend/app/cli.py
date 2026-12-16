@@ -13,7 +13,7 @@
   lyzr-setup       create the Lyzr agents in your account (needs LYZR_API_KEY); --force makes new ones
   lyzr-check       send one small test to each Lyzr agent and print the answer and time (uses 4 runs)
   brain-eval [lang|--failing] 20 scripted conversations per language vs Gemini, Lyzr, the script -> docs/EVALS.md
-  demo-eval [lang]          live practice-call brain check vs Gemini (utterances of the 16 Dec test call)
+  demo-eval [lang] [--brain gemini|lyzr] live practice-call brain check vs Gemini (utterances of the 16 Dec test call)
   lyzr-eval [part] live accuracy check on a throwaway copy of the demo shop (extract|calls|chat; ~70 runs)
   helpline-prompts pre-generate the static helpline prompt audio with Sarvam (uses TTS credits)
   lyzr-ids         print the saved Lyzr agent ids as .env lines, to reuse them on a server (no new agents)
@@ -194,7 +194,9 @@ def main(argv: list[str]) -> int:
     elif cmd == "demo-eval":
         from app.evals_demo import run as demo_eval
 
-        return demo_eval(ctx, args[0] if args else None)
+        brain = args[args.index("--brain") + 1] if "--brain" in args else "gemini"
+        langs = [a for a in args if a in ("en", "hi", "te", "kn")]
+        return demo_eval(ctx, langs[0] if langs else None, brain=brain)
     elif cmd == "lyzr-eval":
         from app.evals import run
 

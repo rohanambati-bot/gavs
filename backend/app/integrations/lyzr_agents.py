@@ -9,6 +9,16 @@ from __future__ import annotations
 COMMON = ("Follow the RULES section of every message exactly. Use only facts given in the message; never "
           "invent or calculate numbers, names or dates. When asked for JSON, reply with only the JSON object.")
 
+# The live practice call's agent (env VOBIZ_LYZR_AGENT_CALL). Every message carries the whole call master prompt
+# (backend/app/agent/prompts/call_agent.md), its tools and the JSON shape, so the agent itself adds nothing.
+LIVE_CALL = {
+    "name": "Har Gram Hisab - Live Call Agent",
+    "description": "The voice of the live practice call; follows the master prompt sent with every message.",
+    "agent_role": "You are the voice of an automated phone assistant for a jewellery shop.",
+    "agent_goal": "Choose the next short spoken reply and at most one tool, exactly as the RULES say.",
+    "agent_instructions": COMMON,
+}
+
 AGENTS: dict[str, dict[str, str]] = {
     "extract": {
         "name": "Har Gram Hisab - Job Reader",
