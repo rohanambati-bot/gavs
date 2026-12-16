@@ -22,6 +22,7 @@ from app.context import AppContext
 from app.core.clock import parse_iso
 from app.core.security import new_id
 from app.db import anchors, events, karigars, messages, shops, write_begin
+from app.domain.job import return_event_mg
 from app.domain.ledger import compute_hash, event_body
 from app.domain.units import format_mg, format_paise, normalise_receipt_code, receipt_code
 from app.i18n import fmt_date
@@ -37,8 +38,7 @@ REASONS = {
 
 def summarise_payload(etype: str, payload: dict) -> str:
     if etype == "return_logged":
-        total = payload.get("piece_mg", 0) - payload.get("stones_mg", 0) + payload.get("scrap_mg", 0) + \
-            payload.get("dust_mg", 0)
+        total = return_event_mg(payload)
         return f"Recorded {format_mg(total)} returned (piece {format_mg(payload.get('piece_mg', 0))})"
     if etype in ("job_issued", "top_up_issued"):
         return f"Recorded {format_mg(payload.get('gross_mg', 0))} issued"

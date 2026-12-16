@@ -31,6 +31,14 @@ class Verdict(StrEnum):
     RED = "red"  # above tolerance: opens a question for both sides, never deducts on its own
 
 
+def piece_without_stones_mg(piece_mg: int, stones_mg: int) -> int:
+    return piece_mg - stones_mg
+
+
+def returned_line_mg(piece_mg: int = 0, stones_mg: int = 0, scrap_mg: int = 0, dust_mg: int = 0) -> int:
+    return piece_without_stones_mg(piece_mg, stones_mg) + scrap_mg + dust_mg
+
+
 @dataclass(frozen=True)
 class IssueLine:
     gross_mg: int
@@ -129,7 +137,7 @@ def compute_loss(
     if not mixed:
         basis = "gross"
         issued = sum(i.gross_mg for i in issues)
-        piece_net = sum(r.piece_mg - r.stones_mg for r in returns)
+        piece_net = sum(piece_without_stones_mg(r.piece_mg, r.stones_mg) for r in returns)
         scrap = sum(r.scrap_mg for r in returns)
         dust = sum(r.dust_mg for r in returns)
     else:
@@ -137,7 +145,7 @@ def compute_loss(
         basis = "fine"
         issued = _round_mg(sum((fine_mg(i.gross_mg, i.fineness) for i in issues), Decimal(0)))
         piece_net = _round_mg(
-            sum((fine_mg(r.piece_mg - r.stones_mg, r.fineness) for r in returns), Decimal(0))
+            sum((fine_mg(piece_without_stones_mg(r.piece_mg, r.stones_mg), r.fineness) for r in returns), Decimal(0))
         )
         scrap = _round_mg(sum((fine_mg(r.scrap_mg, r.fineness) for r in returns), Decimal(0)))
         dust_total = Decimal(0)
@@ -149,7 +157,7 @@ def compute_loss(
         dust = _round_mg(dust_total)
 
     dust_unrefined = any(r.dust_mg > 0 and r.dust_recovered_fine_mg is None for r in returns)
-    returned = piece_net + scrap + dust
+    returned = returned_line_mg(piece_net, 0, scrap, dust)
     actual_loss = issued - returned
     agreed = div_round_half_up(issued * wastage_bp, 10_000)
     excess = actual_loss - agreed

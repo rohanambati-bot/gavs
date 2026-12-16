@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from app.domain.loss import returned_line_mg
+
 
 class Status(StrEnum):
     ISSUED = "issued"
@@ -191,14 +193,23 @@ def issued_gross_mg(s: dict) -> int:
 
 
 def returned_gross_mg(s: dict) -> int:
-    return sum(r["piece_mg"] - r["stones_mg"] + r["scrap_mg"] + r["dust_mg"] for r in s["returns"])
+    return sum(return_event_mg(r) for r in s["returns"])
+
+
+def return_event_mg(payload: dict) -> int:
+    return returned_line_mg(*(payload.get(field, 0) for field in RETURN_FIELDS[:4]))
+
+
+def gold_outstanding_mg(s: dict) -> int:
+    """Gross balance before agreed wastage, whether the return is partial or final."""
+    return max(issued_gross_mg(s) - returned_gross_mg(s), 0)
 
 
 def gold_held_mg(s: dict) -> int:
     """Gold the karigar still holds for this job (gross, before the loss check)."""
     if s["closed_seq"] is not None:
         return 0
-    return max(issued_gross_mg(s) - returned_gross_mg(s), 0)
+    return gold_outstanding_mg(s)
 
 
 def settlement_adjust_paise(s: dict) -> int:

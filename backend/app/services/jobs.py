@@ -23,7 +23,7 @@ from app.domain.job import (
     owed_paise,
     pending_due_proposal,
 )
-from app.domain.loss import IssueLine, LossInputError, ReturnLine, compute_loss
+from app.domain.loss import IssueLine, LossInputError, ReturnLine, compute_loss, piece_without_stones_mg
 from app.domain.units import KARAT_FINENESS, UnitError, fineness_to_karat
 from app.services import notify
 from app.services.directory import DirectoryError, get_karigar, get_shop, rate_for
@@ -474,7 +474,8 @@ def log_return(ctx: AppContext, *, shop_id: str, job_id: str, piece_mg: int, sto
         from app.domain.units import format_mg
 
         notify.karigar_text(uow, ctx, state, "return_logged", event=event,
-                            piece=format_mg(piece_mg), scrap=format_mg(scrap_mg), dust=format_mg(dust_mg))
+                            piece=format_mg(piece_without_stones_mg(piece_mg, stones_mg)),
+                            scrap=format_mg(scrap_mg), dust=format_mg(dust_mg))
         if final:
             event, state = _record(uow, ctx, job_id, EventType.JOB_CLOSED, {}, Actor.OWNER, "app")
             event, state = _loss_check(uow, ctx, state)

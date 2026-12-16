@@ -18,10 +18,13 @@ from app.domain.job import (
     Status,
     awaiting_confirmation,
     gold_held_mg,
+    gold_outstanding_mg,
     issued_gross_mg,
     owed_paise,
     paid_paise,
     pending_due_proposal,
+    return_event_mg,
+    returned_gross_mg,
 )
 from app.domain.units import receipt_code
 from app.services.desk import pay_days_view
@@ -74,6 +77,7 @@ def job_card(state: dict, karigar: dict | None, today: date) -> dict[str, Any]:
         "fineness": state["fineness"], "status": state["status"], "due_date": state["due_date"],
         "issued_mg": issued_gross_mg(state), "fine_mg": _fine_mg(state), "wastage_bp": state["wastage_bp"],
         "labour_paise": state["labour_paise"], "gold_held_mg": gold_held_mg(state),
+        "returned_gold_mg": returned_gross_mg(state), "outstanding_gold_mg": gold_outstanding_mg(state),
         "owed_paise": owed_paise(state), "verdict": (state.get("loss") or {}).get("verdict"),
         "excess_mg": (state.get("loss") or {}).get("excess_mg"),
         "karigar": {"id": state["karigar_id"], "name": display_name(karigar)},
@@ -235,8 +239,9 @@ def parchi_view(ctx: AppContext, conn: Connection, job_row: dict) -> dict[str, A
         },
         "disputes": [{"text": d["text"], "at": d["at"], "resolved": d["resolved_by_seq"] is not None}
                      for d in state["disputes"]],
-        "returns": [{k2: r[k2] for k2 in ("return_no", "piece_mg", "stones_mg", "scrap_mg", "dust_mg")}
-                    for r in state["returns"]],
+        "returns": [{"returned_gold_mg": return_event_mg(r), **{
+            key: r[key] for key in ("return_no", "piece_mg", "stones_mg", "scrap_mg", "dust_mg")
+        }} for r in state["returns"]],
         "loss": _karigar_loss(state),
         "settlement": None if not st else {
             "seq": st["seq"], "option": st["option"], "adjust_paise": st["adjust_paise"],

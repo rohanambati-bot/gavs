@@ -45,7 +45,7 @@ export function ReturnScreen() {
   }
 
   const mg = (k: Part) => gramsToMg(w[k] || "0") ?? 0;
-  const earlier = job.state.returns.reduce((s, r) => s + r.piece_mg - r.stones_mg + r.scrap_mg + r.dust_mg, 0);
+  const earlier = job.returned_gold_mg;
   const returned = earlier + mg("piece_g") - mg("stones_g") + mg("scrap_g") + mg("dust_g");
   const actual = job.issued_mg - returned;
   const agreed = Math.round((job.issued_mg * job.wastage_bp) / 10000);

@@ -22,6 +22,7 @@ from sqlalchemy import and_, select
 from app.context import AppContext
 from app.core.clock import parse_iso
 from app.db import events, karigars, shops
+from app.domain.job import return_event_mg
 from app.domain.units import format_mg, karat_to_fineness
 from app.services import directory
 
@@ -128,7 +129,7 @@ def itc04_rows(ctx: AppContext, shop_id: str, start: date, end: date) -> list[di
             elif e["type"] in ("return_logged", "loss_checked") and start <= day <= end and jid in first:
                 f = first[jid]
                 if e["type"] == "return_logged":
-                    qty = p.get("piece_mg", 0) - p.get("stones_mg", 0) + p.get("scrap_mg", 0) + p.get("dust_mg", 0)
+                    qty = return_event_mg(p)
                     losses = ""
                 else:
                     qty = 0
