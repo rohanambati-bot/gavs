@@ -41,7 +41,7 @@ def test_speech_endpoints_report_unavailable_without_keys(owner):
     assert r.status_code == 503
 
 
-def test_story_end_to_end(owner, anon, demo_job, app_ctx, ramesh_portal):
+def test_story_end_to_end(owner, anon, demo_job, app_ctx, ramesh_portal, settlement_pin):
     job_id, token = demo_job["id"], demo_job["token"]
     assert demo_job["status"] == "issued" and "not_confirmed" in demo_job["flags"]
     assert demo_job["fine_mg"] == 57_158
@@ -100,7 +100,7 @@ def test_story_end_to_end(owner, anon, demo_job, app_ctx, ramesh_portal):
     assert r.json()["status"] == "loss_checked"
     p = anon.get(f"/api/p/{token}").json()
     assert p["can_settle"] and p["settlement"]["owed_after_paise"] == 2_500_000 - 1_994_706
-    r = anon.post(f"/api/p/{token}/settlement", json={"approve": True, "proposal_seq": p["settlement"]["seq"]})
+    r = anon.post(f"/api/p/{token}/settlement", json={"pin": settlement_pin, "approve": True, "proposal_seq": p["settlement"]["seq"]})
     assert r.json()["result"] == "approved"
     assert owner.get(f"/api/jobs/{job_id}").json()["status"] == "settled"
 

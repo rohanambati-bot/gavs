@@ -29,13 +29,13 @@ def test_stale_change_cannot_apply_but_can_always_be_rejected(owner, anon, demo_
 
 
 @pytest.mark.parametrize("paid", [False, True])
-def test_settled_or_paid_terms_cannot_be_rewritten_through_any_owner_endpoint(owner, anon, demo_job, paid):
+def test_settled_or_paid_terms_cannot_be_rewritten_through_any_owner_endpoint(owner, anon, demo_job, paid, settlement_pin):
     jid, token = demo_job["id"], demo_job["token"]
     assert anon.post(f"/api/p/{token}/confirm", json={}).is_success
     assert owner.post(f"/api/jobs/{jid}/returns", json={"piece_g": "60", "final": True}).is_success
     proposed = owner.post(f"/api/jobs/{jid}/settlement", json={"option": "absorb"}).json()
     seq = proposed["state"]["settlement"]["seq"]
-    assert anon.post(f"/api/p/{token}/settlement", json={"proposal_seq": seq, "approve": True}).is_success
+    assert anon.post(f"/api/p/{token}/settlement", json={"pin": settlement_pin, "proposal_seq": seq, "approve": True}).is_success
     if paid:
         today = owner.get("/api/today").json()["today"]
         assert owner.post(f"/api/jobs/{jid}/payments", json={

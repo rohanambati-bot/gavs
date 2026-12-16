@@ -17,7 +17,7 @@ def proposal(owner, anon, demo_job):
     return r.json()["state"]["settlement"]["seq"]
 
 
-def test_spoken_objection_survives_without_transcription(owner, anon, demo_job, app_ctx):
+def test_spoken_objection_survives_without_transcription(owner, anon, demo_job, app_ctx, settlement_pin):
     seq = proposal(owner, anon, demo_job)
     jid, token = demo_job["id"], demo_job["token"]
     path = f"/api/p/{token}"
@@ -29,8 +29,8 @@ def test_spoken_objection_survives_without_transcription(owner, anon, demo_job, 
     assert response.status_code == 201 and response.json()["text"] == ""
     audio_id = response.json()["audio_id"]
     body = {"approve": False, "proposal_seq": seq}
-    assert anon.post(f"{path}/settlement", json={**body, "audio_id": wrong}).status_code == 400
-    assert anon.post(f"{path}/settlement", json={**body, "audio_id": audio_id}).json()["result"] == "disputed"
+    assert anon.post(f"{path}/settlement", json={"pin": settlement_pin, **body, "audio_id": wrong}).status_code == 400
+    assert anon.post(f"{path}/settlement", json={"pin": settlement_pin, **body, "audio_id": audio_id}).json()["result"] == "disputed"
     detail = owner.get(f"/api/jobs/{jid}").json()
     assert detail["state"]["settlement"]["dispute"]["audio_id"] == audio_id
     assert detail["timeline"][-1]["payload"]["audio_sha256"]
@@ -40,11 +40,11 @@ def test_spoken_objection_survives_without_transcription(owner, anon, demo_job, 
         assert rebuild_job_state(conn, jid)["settlement"]["dispute"]["audio_id"] == audio_id
 
 
-def test_payment_evidence_preserves_record_and_objection(owner, anon, demo_job, app_ctx):
+def test_payment_evidence_preserves_record_and_objection(owner, anon, demo_job, app_ctx, settlement_pin):
     seq = proposal(owner, anon, demo_job)
     jid, token = demo_job["id"], demo_job["token"]
     path = f"/api/p/{token}"
-    assert anon.post(f"{path}/settlement", json={"approve": True, "proposal_seq": seq}).json()["result"] == "approved"
+    assert anon.post(f"{path}/settlement", json={"pin": settlement_pin, "approve": True, "proposal_seq": seq}).json()["result"] == "approved"
     payment = {"amount_rupees": "500", "date": app_ctx.clock.today().isoformat(), "method": "upi", "reference": "UTR1212"}
     r = owner.post(f"/api/jobs/{jid}/payments", json=payment)
     pay = r.json()["state"]["payments"][0]["seq"]
