@@ -1,15 +1,16 @@
-"""The live practice call is a Gemini conversation, not the keypad script (regression: 16 Dec, 21:18 IST call)."""
+"""The practice call: the model only classifies; every spoken line is a reviewed template (regression: 17 Dec, 01:19
+IST Telugu call spoke model text). Earlier: 16 Dec 21:18 call ran the keypad script on every turn."""
 
-from datetime import date, timedelta
+import re
 
 import pytest
 
 from app.agent import calls
-from app.agent.demo_brain import DemoBrainPolicy
+from app.agent.call_flow import LANGS, TEMPLATES, CallFlow, clean, line
+from app.agent.policy import Reply
 from app.agent.tools import ToolBox
 from app.domain.units import format_mg, format_paise
 from app.helpline.carrier_gate import CarrierGate
-from app.i18n import fmt_date
 from app.integrations.gemini import LLMUnavailable
 from app.telephony import vobiz_state as store
 from tests.api.test_vobiz_line import (  # noqa: F401
@@ -41,14 +42,6 @@ class Gemini:
         return answer
 
 
-def say(text, **extra):
-    return {"say": text, "tool": None, "args": {}, "end_outcome": None, **extra}
-
-
-def tool(name, **args):
-    return {"say": "", "tool": name, "args": args, "end_outcome": None}
-
-
 def connected_call(client, app_ctx, mock, language="en"):
     room = practice(client)
     assert submission(client, language=language).status_code == 200
@@ -62,90 +55,106 @@ def connected_call(client, app_ctx, mock, language="en"):
     return room, handoff.call_id
 
 
-def test_practice_call_is_a_gemini_conversation_with_language_switch_and_tools(client, app_ctx, carrier):  # noqa: F811 (fixture)
+def intent(name, **slots):
+    return {"intent": name, **slots}
+
+
+def templated(text, lang):
+    """The line is one of the reviewed templates of the call language, filled with values."""
+    return any(re.fullmatch(re.sub(r"\\\{\w+\\\}", ".+", re.escape(t[LANGS.index(lang)])), text)
+               for t in TEMPLATES.values())
+
+
+def record_of(app_ctx, call):
+    tools = ToolBox(app_ctx, karigar_id=calls._load(app_ctx, call)["karigar_id"], call_id=call, job_id=None)
+    return tools.get_job()
+
+
+# Sai's 01:19 IST Telugu test call, replayed: the model's free text was spoken then ("нужны", "22 కరేటు యొక్క గొన్న",
+# a made-up afternoon promise), "Fine gold ఎంత" got 62.400 g and the call ended before the labour question.
+SAI_TE = [("ఆర్డర్ మళ్ళీ చెప్పండి", intent("repeat")),
+          ("Fine gold ఎంత", intent("read_fine_gold", say="22 కరేటు యొక్క గొన్న нужны 62.400")),
+          ("ఎన్ని గ్రాములు", intent("read_weight")),
+          ("నాకు ఇంకా రెండు రోజులు కావాలి", intent("need_more_time", days=2, say="ఈ మధ్యాన్నం ఏర్పాటు చేస్తారు")),
+          ("సరే పంపండి", intent("confirm_yes")),
+          ("సరే", intent("confirm_yes"))]
+VARIANTS = {
+    "kn": [("ಆರ್ಡರ್ ಮತ್ತೆ ಹೇಳಿ", intent("repeat")), ("ಫೈನ್ ಗೋಲ್ಡ್ ಎಷ್ಟು", intent("read_fine_gold")),
+           ("ಇನ್ನೂ ಎರಡು ದಿನ ಬೇಕು", intent("need_more_time", days=2)), ("ಹೌದು ಕಳಿಸಿ", intent("confirm_yes")),
+           ("ಸರಿ", intent("confirm_yes"))],
+    "hi": [("शुद्ध सोना कितना है", intent("read_fine_gold")), ("दो दिन और चाहिए", intent("need_more_time", days=2)),
+           ("हाँ भेज दो", intent("confirm_yes")), ("मज़दूरी गलत है", intent("labour_wrong"))],
+    "en": [("how much fine gold", intent("read_fine_gold")), ("the order is good", intent("on_track")),
+           ("what do I get paid", intent("read_money_owed")), ("yes that's right", intent("confirm_yes"))],
+}
+
+
+@pytest.mark.parametrize("lang", ["te", "kn", "hi", "en"])
+def test_every_spoken_line_is_a_template_fine_gold_is_from_the_record_and_labour_is_always_asked(
+        client, app_ctx, carrier, lang):  # noqa: F811
     gemini = app_ctx.gemini = Gemini()
-    room, call = connected_call(client, app_ctx, carrier)
-    assert isinstance(calls._policy(app_ctx, calls._load(app_ctx, call)["state"]), DemoBrainPolicy)
-    job = ToolBox(app_ctx, karigar_id="", call_id=call, job_id=None)
-    job.karigar_id = calls._load(app_ctx, call)["karigar_id"]
-    record = job.get_job()
-    new = (max(date.fromisoformat(record["due_date"]), app_ctx.clock.today()) + timedelta(days=2))
-    labour = format_paise(record["labour_paise"])
-
-    reply = calls.say(app_ctx, call, "Can you speak in Telugu?")  # handled by code: no model request
-    assert reply.lang == "te" and "తెలుగులో" in reply.lines[0]
-    assert "speak Telugu" in reply.english[0]  # the owner's caption names the new language
-    assert calls._load(app_ctx, call)["state"]["voice_language"] == "te"
-
-    gemini.answers.append(say(f"నెక్లెస్ బరువు {record['issued']}.", english=f"The necklace weighs {record['issued']}.",
-                              heard="How many grams"))
-    assert record["issued"].removesuffix(" g") + " గ్రాములు" in calls.say(app_ctx, call, "how many grams").lines[0]
-
-    gemini.answers += [say("మళ్ళీ చెప్పండి?", unclear=True), say("మళ్ళీ చెప్పండి?", unclear=True),
-                       say("మళ్ళీ చెప్పండి?", unclear=True)]
-    assert len(calls.say(app_ctx, call, "hmm").lines) == 1
-    keypad = calls.say(app_ctx, call, "hmm").lines
-    assert len(keypad) == 2 and "1" in keypad[1]  # "or press 1 for yes, 2 for no", said once
-    assert len(calls.say(app_ctx, call, "hmm").lines) == 1
-
-    readback = f"కొత్త తేదీ {fmt_date(new, 'te')}. సరైనదేనా?"
-    gemini.answers += [say(readback, heard="Needs two more days"),
-                       tool("propose_due_date", date=new.isoformat(), reason="ఇంకా రెండు రోజులు"),
-                       say(f"యజమానికి పంపాను. కూలి {labour} సరైనదేనా?")]
-    calls.say(app_ctx, call, "ఇంకా రెండు రోజులు కావాలి")
-    calls.say(app_ctx, call, "అవును")
-    gemini.answers += [tool("report_problem", kind="other", text="కూలి ఎక్కువ"),
-                       {**say(f"మీ వద్ద {format_mg(record['gold_held_mg'])} బంగారం ఉంది. నమస్కారం."),
-                        "end_outcome": "problem_reported"}]
-    assert calls.say(app_ctx, call, "కూలి ఎక్కువ").end[0] == "problem_reported"
-
-    state = client.get(f"/api/jobs/{room['job_id']}").json()
-    assert state["due_date"] == record["due_date"]  # only a proposal: the owner approves
-    assert state["state"]["due_proposals"][-1]["new_date"] == new.isoformat()
-    assert state["state"]["problems"][-1]["text"] == "కూలి ఎక్కువ"
-    panel = client.get(f"/api/calls/{call}").json()
-    assert panel["status"] == "completed" and panel["lang"] == "te"
-    assert [e["tool"] for e in panel["live_feed"] if e["kind"] == "action"] == ["propose_due_date", "report_problem"]
-    assert {"kind": "understood", "text": "Needs two more days"} in panel["live_feed"]
-    system, schema = gemini.requests[-1]
-    assert "change_language" in system and "unclear" in schema["properties"]
+    room, call = connected_call(client, app_ctx, carrier, language=lang)
+    assert isinstance(calls._policy(app_ctx, calls._load(app_ctx, call)["state"]), CallFlow)
+    record = record_of(app_ctx, call)
+    assert format_mg(record["fine_mg"], unit=False) == "57.158" and record["issued"] == "62.400 g"
+    turns = SAI_TE if lang == "te" else VARIANTS[lang]
+    gemini.answers += [answer for _, answer in turns]
+    replies = [calls.say(app_ctx, call, said) for said, _ in turns]
+    spoken = [text for r in replies for text in r.lines]
+    assert all(templated(text, lang) for text in spoken), [t for t in spoken if not templated(t, lang)]
+    assert all(clean(text, lang) for text in spoken)
+    assert not any(bad in " ".join(spoken) for bad in ("нужны", "గొన్న", "మధ్యాన్నం"))  # model text is never spoken
+    fine = next(r for (said, a), r in zip(turns, replies, strict=True) if a["intent"] == "read_fine_gold")
+    assert "57.158" in fine.lines[0] and "62.400" not in fine.lines[0]
+    labour = line(lang, "ask_labour", amount=format_paise(record["labour_paise"]))
+    asked = spoken.index(labour)
+    assert replies[-1].end is not None and spoken[-1] == line(lang, "closing")  # ends only after the labour question
+    assert asked < len(spoken) - 1
+    trace = [s for s in calls._load(app_ctx, call)["trace"] if s.get("kind") == "brain"]
+    assert {s["via"] for s in trace[1:]} == {"gemini"} and trace[2]["intent"] == turns[1][1]["intent"]
+    job = client.get(f"/api/jobs/{room['job_id']}").json()
+    if any(a["intent"] == "need_more_time" for _, a in turns):
+        assert job["state"]["due_proposals"][-1]["status"] == "pending" and job["due_date"] == record["due_date"]
+    system, schema = gemini.requests[0]
+    assert "never write a reply" in system and "say" not in schema["properties"]
 
 
-def test_failed_model_turn_uses_the_script_and_silence_needs_no_model(client, app_ctx, carrier):  # noqa: F811 (fixture)
+def test_the_call_does_not_end_before_the_labour_question(client, app_ctx, carrier):  # noqa: F811
+    gemini = app_ctx.gemini = Gemini()
+    _, call = connected_call(client, app_ctx, carrier, language="te")
+    gemini.answers += [intent("on_track"), intent("read_due"), intent("confirm_no")]
+    on_time = calls.say(app_ctx, call, "ఆర్డర్ బాగుంది")
+    assert on_time.end is None and "కూలి" in on_time.lines[-1]
+    assert calls.say(app_ctx, call, "తేదీ ఎప్పుడు").end is None
+    last = calls.say(app_ctx, call, "కాదు")
+    assert last.lines[-1] == line("te", "closing") and last.end
+    assert "objects to the agreed labour" in calls._load(app_ctx, call)["state"]["actions"][-1]["text"]
+
+
+def test_failed_models_fall_back_to_keywords_and_silence_needs_no_model(client, app_ctx, carrier):  # noqa: F811
     gemini = app_ctx.gemini = Gemini()
     _, call = connected_call(client, app_ctx, carrier)
-    assert "didn't hear" in calls._run(app_ctx, call, "").lines[0] and not gemini.requests
-    gemini.answers.append(LLMUnavailable("fixture"))
+    assert calls._run(app_ctx, call, "").lines[0] == line("en", "sorry") and not gemini.requests
+    gemini.answers += [LLMUnavailable("fixture"), intent("not_an_intent")]
     reply = calls.say(app_ctx, call, "yes")
-    assert "labour" in reply.lines[-1]  # the scripted demo carried the turn
+    assert "labour" in reply.lines[-1]
     assert calls._load(app_ctx, call)["trace"][-1]["via"] == "script"
+    gemini.answers.append({"say": "free text"})  # not an intent: keywords decide, nothing is spoken from it
+    assert calls.say(app_ctx, call, "hmm").lines[0] == line("en", "sorry")
 
 
-def test_failed_model_turn_after_a_read_back_never_guesses_a_yes(client, app_ctx, carrier):  # noqa: F811 (fixture)
+def test_unclear_twice_offers_the_keypad_once(client, app_ctx, carrier):  # noqa: F811
     gemini = app_ctx.gemini = Gemini()
-    room, call = connected_call(client, app_ctx, carrier)
-    gemini.answers += [say("Alright, so the new date is 21 December. Is that right?"), LLMUnavailable("503")]
-    calls.say(app_ctx, call, "No, I need two more days")
-    assert "didn't hear" in calls.say(app_ctx, call, "yes").lines[0]
-    state = client.get(f"/api/jobs/{room['job_id']}").json()["state"]
-    assert not state["due_proposals"] and not state["notes"]
+    _, call = connected_call(client, app_ctx, carrier, language="kn")
+    gemini.answers += [intent("unclear")] * 3
+    assert len(calls.say(app_ctx, call, "ಹ್ಮ್").lines) == 2  # sorry + the question again
+    assert calls.say(app_ctx, call, "ಹ್ಮ್").lines[-1] == line("kn", "keypad")
+    assert calls.say(app_ctx, call, "ಹ್ಮ್").lines[-1] != line("kn", "keypad")
 
 
-def test_amounts_in_words_are_retried_and_a_missing_date_comes_from_the_read_back(client, app_ctx, carrier):  # noqa: F811
-    gemini = app_ctx.gemini = Gemini()
-    room, call = connected_call(client, app_ctx, carrier)
-    due = date.fromisoformat(client.get(f"/api/jobs/{room['job_id']}").json()["due_date"])
-    new = max(due, app_ctx.clock.today()) + timedelta(days=2)
-    gemini.answers += [say("The labour is ten thousand rupees."), say(f"So the new date is {fmt_date(new, 'en')}. Right?"),
-                       {**tool("propose_due_date"), "say": "I have told the owner."}]
-    assert "thousand" not in calls.say(app_ctx, call, "No, I need two more days").lines[0]
-    assert calls.say(app_ctx, call, "yes").lines == ["I have told the owner."]  # one request: say with the tool
-    proposal = client.get(f"/api/jobs/{room['job_id']}").json()["state"]["due_proposals"][-1]
-    assert proposal["new_date"] == new.isoformat() and len(gemini.requests) == 3
-
-
-def test_call_brain_orders_the_chain_and_a_failed_first_brain_hands_the_turn_to_the_other(client, app_ctx, carrier):  # noqa: F811
-    from app.agent.demo_brain import DemoBrainPolicy, demo_policy
+def test_call_brain_orders_the_classifiers_and_a_failed_first_one_hands_the_turn_to_the_other(
+        client, app_ctx, carrier):  # noqa: F811
+    from app.agent.call_flow import call_policy
 
     class Lyzr:
         def __init__(self):
@@ -157,20 +166,37 @@ def test_call_brain_orders_the_chain_and_a_failed_first_brain_hands_the_turn_to_
 
         def chat_json(self, task, message):
             self.messages.append(message)
-            return say("The necklace is due soon. Will it be ready?", heard="Asked about the order")
+            return intent("read_weight")
 
     gemini = app_ctx.gemini = Gemini()
     lyzr = app_ctx.lyzr = Lyzr()
+    assert [n for n, _ in call_policy(app_ctx, "gemini").classify.brains] == ["gemini", "lyzr"]
+    assert [n for n, _ in call_policy(app_ctx, "lyzr").classify.brains] == ["lyzr", "gemini"]
     app_ctx.settings.call_brain = "gemini"
-    chain = demo_policy(app_ctx, "gemini")
-    assert (chain.name, chain.fallback.name) == ("gemini", "lyzr") and isinstance(chain.fallback, DemoBrainPolicy)
-    assert demo_policy(app_ctx, "lyzr").name == "lyzr"
     _, call = connected_call(client, app_ctx, carrier)
     gemini.answers.append(LLMUnavailable("overloaded_503"))
-    reply = calls.say(app_ctx, call, "repeat the order")
-    assert reply.lines == ["The necklace is due soon. Will it be ready?"]
+    reply = calls.say(app_ctx, call, "how many grams")
+    assert reply.lines[0] == line("en", "read_weight", weight="62.400")
     assert calls._load(app_ctx, call)["trace"][-1]["via"] == "lyzr"
-    assert "RULES:" in lyzr.messages[0] and "change_language" in lyzr.messages[0]  # same master prompt and tools
+    assert "RULES:" in lyzr.messages[0] and "read_fine_gold" in lyzr.messages[0]
+
+
+def test_safety_net_replaces_lines_outside_the_call_script(caplog):
+    from app.agent.call_flow import guard
+
+    reply = Reply(["మీకు нужны రోజులు", "సరే, 2 రోజులు.", "ok మీరు"], english=["a", "b", "c"])
+    out = guard(reply, "te", "call_x")
+    assert out.lines == [line("te", "sorry"), "సరే, 2 రోజులు.", line("te", "sorry")]
+    assert "outside the te script" in caplog.text
+    assert not clean("२ दिन", "hi") and clean("₹12,500. ठीक है?", "hi") and clean("ಹಿಸಾಬ್‌ನಿಂದ", "kn")
+
+
+def test_every_template_is_in_the_review_document():
+    from pathlib import Path
+
+    doc = (Path(__file__).parents[3] / "docs" / "CALL_TEMPLATES.md").read_text()
+    missing = [t for row in TEMPLATES.values() for t in row if t not in doc]
+    assert not missing, missing
 
 
 @pytest.mark.parametrize(("said", "current", "wanted"), [
@@ -233,7 +259,7 @@ def test_caller_audio_reaches_the_brain_and_changes_the_job_live(
         await bridge.ws.send_json({"event": "mockSpeech", "lines": lines})
 
     monkeypatch.setattr(Bridge, "speak", speak)
-    gemini.answers.append({**tool("log_note", text="On track, said on the call"), "say": "OK. Labour?"})
+    gemini.answers.append(intent("on_track"))
     if slow:  # the brain takes longer than the filler delay: he hears "one moment" first, then the answer
         import app.telephony.bridge as bridge_module
 
@@ -253,10 +279,10 @@ def test_caller_audio_reaches_the_brain_and_changes_the_job_live(
         socket.send_json({"event": "media", "media": {"payload": "/w=="}})
         if slow:
             assert socket.receive_json()["lines"] == ["ಒಂದು ನಿಮಿಷ."]
-        assert "OK. Labour?" in socket.receive_json()["lines"]
+        assert any("₹" in text for text in socket.receive_json()["lines"])  # the labour question, from a template
         socket.send_json({"event": "media", "media": {"payload": "/w=="}})
         socket.receive_json()  # "OK, from now on I will speak …"
-        gemini.answers.append(say("Labour?"))
+        gemini.answers.append(intent("confirm_yes"))
         socket.send_json({"event": "media", "media": {"payload": "/w=="}})
         if slow:
             assert socket.receive_json()["lines"] == ["ఒక్క నిమిషం."]  # the filler is in the new language
@@ -269,7 +295,7 @@ def test_caller_audio_reaches_the_brain_and_changes_the_job_live(
     assert [line["text"] for line in panel["transcript"] if line["role"] == "karigar"] == [GOOD[lang], switch, "ok"]
     job = client.get(f"/api/jobs/{room['job_id']}").json()
     note = next(e for e in job["timeline"] if e["payload"].get("call_id") == agent_call)
-    assert note["payload"]["text"] == "On track, said on the call"
+    assert note["payload"]["text"] == "Karigar said the job is on track during the practice call."
     assert any(topic == shop_topic(room["shop_id"]) and msg.get("kind") == "call" for topic, msg in sent)
 
 
@@ -287,14 +313,13 @@ def test_practice_call_uses_the_brain_even_when_call_brain_is_script(client, app
     app_ctx.settings.call_brain = "script"
     app_ctx.gemini = Gemini()
     _, call = connected_call(client, app_ctx, carrier)
-    assert isinstance(calls._policy(app_ctx, calls._load(app_ctx, call)["state"]), DemoBrainPolicy)
+    assert isinstance(calls._policy(app_ctx, calls._load(app_ctx, call)["state"]), CallFlow)
 
 
 def test_dry_run_runs_the_call_brain_without_a_phone_call(client, anon, app_ctx, carrier):  # noqa: F811
     gemini = app_ctx.gemini = Gemini()
     practice(client)
-    gemini.answers += [say("The necklace weighs it all.", english="The necklace weighs it all."),
-                       {**tool("log_note", text="on track"), "say": "Good. Labour?"}]
+    gemini.answers += [intent("read_weight"), intent("on_track")]
     body = {"language": "kn", "utterances": ["how many grams", "the order is good", "Telugu please"]}
     assert client.post("/api/demo/phone-line/dry-run", json=body).status_code == 404  # off without DRY_RUN_TOKEN
     app_ctx.settings.dry_run_token = "t" * 32
@@ -321,16 +346,6 @@ def test_grams_are_wrong_records_an_objection_without_asking_back(client, app_ct
     assert said in problem["text"]
     panel = client.get(f"/api/calls/{call}").json()
     assert [e["tool"] for e in panel["live_feed"] if e["kind"] == "action"] == ["report_problem"]
-
-
-@pytest.mark.parametrize(("line", "lang", "out"), [
-    ("ಹಾರ ತೂಕ 62.400 grams.", "kn", "ಹಾರ ತೂಕ 62.400 ಗ್ರಾಂ."), ("ಹಾರ 10.000 ಗ್ರಾಮ್ ಇದೆ", "kn", "ಹಾರ 10.000 ಗ್ರಾಂ ಇದೆ"),
-    ("హారం 10.000 grams", "te", "హారం 10.000 గ్రాములు"), ("The necklace is 10.000 grams.", "en", "The necklace is 10.000 grams."),
-])
-def test_grams_are_spoken_in_the_callers_language(line, lang, out):
-    from app.agent.demo_brain import spoken_units
-
-    assert spoken_units(line, lang) == out
 
 
 def menu_gate(client, app_ctx, mock):

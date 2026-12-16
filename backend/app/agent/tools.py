@@ -104,6 +104,7 @@ class ToolBox:
         s = self._resolve(job_no)
         return {"id": s["job_id"], "job_no": s["job_no"], "item": s["item"], "karat": s["karat"],
                 "issued": format_mg(issued_gross_mg(s)), "wastage_percent": s["wastage_bp"] / 100,
+                "issued_mg": issued_gross_mg(s), "fine_mg": fine_gold_mg(s["issues"]),
                 "labour_paise": s["labour_paise"], "due_date": s["due_date"], "status": s["status"],
                 "occasion": s.get("occasion"), "gold_held_mg": gold_held_mg(s), "owed_paise": owed_paise(s),
                 "pending_date_change": (pending_due_proposal(s) or {}).get("new_date")}
@@ -176,6 +177,16 @@ class ToolBox:
         if "job_no" in clean and clean["job_no"] is not None:
             clean["job_no"] = int(clean["job_no"])
         return fn(**clean)
+
+
+def fine_gold_mg(issues: list[dict]) -> int:
+    """Pure gold in what was issued: gross x fineness, rounded to the mg once (62.400 g of 916 -> 57.158 g)."""
+    from decimal import ROUND_HALF_UP, Decimal
+
+    from app.domain.units import fine_mg
+
+    total = sum((fine_mg(i["gross_mg"], i["fineness"]) for i in issues), Decimal(0))
+    return int(total.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
 def read_back_and_agreed(new: date, agent_said: list[str], heard: str) -> bool:
