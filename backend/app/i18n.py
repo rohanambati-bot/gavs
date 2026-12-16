@@ -257,12 +257,12 @@ T["hi"].update(
 )
 T["en"].update(
     ready_ack="Job #{job_no} was marked ready.\nReceipt code: {code}",
-    return_logged="Return on job #{job_no} recorded. Piece {piece}, scrap {scrap}, dust {dust}.\nReceipt code: {code}",
+    return_logged="Return on job #{job_no} recorded. Gold in piece {piece}, scrap {scrap}, dust {dust}.\nReceipt code: {code}",
     return_corrected="The shop corrected the return for job #{job_no} and recalculated the loss.\nReceipt code: {code}",
 )
 T["hi"].update(
     ready_ack="जॉब #{job_no} तैयार है, दर्ज हुआ।\nरसीद कोड: {code}",
-    return_logged="जॉब #{job_no} की वापसी दर्ज हुई। गहना {piece}, बचा सोना {scrap}, धूल {dust}।\nरसीद कोड: {code}",
+    return_logged="जॉब #{job_no} की वापसी दर्ज हुई। गहने में सोना {piece}, बचा सोना {scrap}, धूल {dust}।\nरसीद कोड: {code}",
     return_corrected="दुकान ने जॉब #{job_no} की वापसी सुधारी और कमी फिर निकाली।\nरसीद कोड: {code}",
 )
 T.update(kn=KN, te=TE)

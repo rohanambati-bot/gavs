@@ -35,6 +35,8 @@ export type JobCard = {
   wastage_bp: number;
   labour_paise: number;
   gold_held_mg: number;
+  returned_gold_mg: number;
+  outstanding_gold_mg: number;
   owed_paise: number | null;
   verdict: "green" | "amber" | "red" | null;
   excess_mg: number | null;
