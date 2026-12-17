@@ -328,3 +328,18 @@ def test_karigar_home_carries_rate_and_versions_and_he_can_ask_for_more_days(cli
     done = client.post(f"/api/p/{open_job['parchi_token']}/confirm", json={"version_seq": open_job["version_seq"]},
                        headers=origin)
     assert done.status_code == 200
+
+
+def test_an_empty_pool_hands_out_the_lean_shop_so_a_visitor_never_waits_for_the_other_karigars(app_ctx, monkeypatch):
+    from app.services import jury_pool
+
+    monkeypatch.setattr(app_ctx.settings, "jury_pool_size", 2)
+    monkeypatch.setattr(jury_pool, "refill_soon", lambda ctx: None)  # no background build in this test
+    entry = jury_pool.take_or_build(app_ctx, "en")
+    with app_ctx.engine.connect() as conn:
+        count = conn.scalar(select(func.count()).select_from(karigars).where(karigars.c.shop_id == entry["shop_id"]))
+    assert count == 1
+    full = jury_pool.build(app_ctx, "en")
+    with app_ctx.engine.connect() as conn:
+        count = conn.scalar(select(func.count()).select_from(karigars).where(karigars.c.shop_id == full["shop_id"]))
+    assert count == 4

@@ -36,7 +36,7 @@ def targets(ctx: AppContext) -> dict[str, int]:
     return {lang: (size if lang == "en" else min(size, 1)) for lang in LANGS}
 
 
-def build(ctx: AppContext, language: str) -> dict:
+def build(ctx: AppContext, language: str, crew: bool = True) -> dict:
     """Create one fresh synthetic shop with its practice karigar and issued job (no session is touched)."""
     today = ctx.clock.today()
     # +999 is deliberately non-dialable, matching the existing demo seed policy.
@@ -55,7 +55,8 @@ def build(ctx: AppContext, language: str) -> dict:
     out = jobs.issue_job(ctx, shop_id=shop_id, karigar_id=worker["id"], item="haar", karat=22,
                          gross_mg=62_400, wastage_bp=800, labour_paise=2_500_000,
                          due_date=today + timedelta(days=3), channel="jury_demo")
-    _crew(ctx, shop_id, worker["id"], language)
+    if crew:
+        _crew(ctx, shop_id, worker["id"], language)
     return {"shop_id": shop_id, "karigar_id": worker["id"], "job_id": out.job["job_id"], "language": language,
             "receipt": {"code": receipt_code(out.event["hash"]), "seq": out.event["seq"]},
             "day": today.isoformat(), "built": time.time()}
@@ -79,23 +80,16 @@ def _crew(ctx: AppContext, shop_id: str, ramesh: str, language: str) -> None:
                                                        phone=f"+999{secrets.randbelow(10**9):09d}", language=language,
                                                        calls_consent=True, data_consent=True)["id"]
                               for name, _ in CREW)
-    for kid in (salim, bapi, dilip):
-        pin.set_pin(own, kid, "2468", call_ref="jury-practice")
+    # No PINs for these three: only Ramesh's settlement is approved in the demo, and each hash costs time.
 
     def at(days: int, hour: int) -> datetime:
         return datetime.combine(today + timedelta(days=days), datetime.min.time()).replace(hour=hour)
 
-    # Ramesh: two earlier jobs, settled and paid (his past work). Salim: one settled but unpaid, one open.
-    past = [
-        _past_job(own, karigar_id=ramesh, issued=at(-40, 11), item="chain", gross_g="24.600", wastage=6,
-                  labour="7200", due_days=8, back_days=7, piece_g="22.950", scrap_g="0.140", dust_g="0.080",
-                  shop_id=shop_id),
-        _past_job(own, karigar_id=ramesh, issued=at(-20, 11), item="kangan", gross_g="38.200", wastage=7,
-                  labour="11500", due_days=10, back_days=10, piece_g="34.980", scrap_g="0.420", dust_g="0.180",
-                  shop_id=shop_id),
-    ]
-    _past_job(own, karigar_id=salim, issued=at(-12, 12), item="kangan", gross_g="40.000", wastage=7, labour="12000",
-              due_days=7, back_days=6, piece_g="36.880", scrap_g="0.310", dust_g="0.120", paid=False, shop_id=shop_id)
+    # Ramesh: one earlier job, settled and paid (his past work). Salim: one open job he has confirmed.
+    # Kept small on purpose: every command is ~2 s on production, and the pool must keep up with visitors.
+    past = [_past_job(own, karigar_id=ramesh, issued=at(-20, 11), item="kangan", gross_g="38.200", wastage=7,
+                      labour="11500", due_days=10, back_days=10, piece_g="34.980", scrap_g="0.420", dust_g="0.180",
+                      shop_id=shop_id)]
     with clock_at(own, at(-2, 16)):
         o = jobs.issue_job(own, shop_id=shop_id, karigar_id=salim, item="payal", karat=22, gross_mg=28_500,
                            wastage_bp=700, labour_paise=850_000, due_date=today + timedelta(days=5))
@@ -107,8 +101,8 @@ def _crew(ctx: AppContext, shop_id: str, ramesh: str, language: str) -> None:
     with clock_at(own, at(0, 9)):
         jobs.issue_job(own, shop_id=shop_id, karigar_id=bapi, item="chain", karat=22, gross_mg=18_250,
                        wastage_bp=600, labour_paise=520_000, due_date=today + timedelta(days=10))
-    # Dilip: one due today, one two days overdue, both confirmed.
-    for days_ago, item, gross, due_in in ((6, "chain", 22_400, 0), (9, "kangan", 30_000, -2)):
+    # Dilip: two days overdue, confirmed.
+    for days_ago, item, gross, due_in in ((9, "kangan", 30_000, -2),):
         with clock_at(own, at(-days_ago, 15)):
             o = jobs.issue_job(own, shop_id=shop_id, karigar_id=dilip, item=item, karat=22, gross_mg=gross,
                                wastage_bp=700, labour_paise=700_000, due_date=today + timedelta(days=due_in))
@@ -150,7 +144,10 @@ def take(ctx: AppContext, language: str) -> dict | None:
 def take_or_build(ctx: AppContext, language: str) -> dict:
     found = take(ctx, language)
     refill_soon(ctx)
-    return found or build(ctx, language)
+    # With a pool configured, a visitor who finds it empty gets the lean shop (Ramesh only, about 5 s on production):
+    # the other karigars cost ~25 s more, which only the background refill can afford. Without a pool (tests, dev)
+    # every build is the full shop.
+    return found or build(ctx, language, crew=ctx.settings.jury_pool_size <= 0)
 
 
 def refill(ctx: AppContext) -> int:
