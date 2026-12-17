@@ -10,6 +10,7 @@ a karigar's personal details be erased without breaking the chain.
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from sqlalchemy import (
@@ -29,6 +30,7 @@ from sqlalchemy import (
     UniqueConstraint,
     create_engine,
     event,
+    exc,
     inspect,
     text,
 )
@@ -345,7 +347,82 @@ def make_engine(url: str) -> Engine:
     # Supabase supplies plain PostgreSQL URLs. Use the installed psycopg v3 driver.
     if url.startswith(("postgres://", "postgresql://")):
         url = "postgresql+psycopg://" + url.split("://", 1)[1]
-    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5, hide_parameters=True)
+    # The database is a long way from the app (Render Singapore -> Supabase Mumbai, ~90 ms a round trip), so every
+    # avoidable round trip counts. TCP keepalives hold idle pooled connections open; see _ping_when_idle.
+    eng = create_engine(url, pool_size=5, max_overflow=5, pool_recycle=1800, hide_parameters=True,
+                        connect_args={"keepalives": 1, "keepalives_idle": 30, "keepalives_interval": 10,
+                                      "keepalives_count": 3})
+    _ping_when_idle(eng, IDLE_PING_S)
+    return eng
+
+
+IDLE_PING_S = 30.0
+
+
+def describe_link(url: str) -> str:
+    """How the app reaches Postgres, for the startup log: pooler kind and port only, never the host or credentials."""
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    kind = ("supavisor transaction mode" if parts.port == 6543 else "supavisor session mode") \
+        if host.endswith("pooler.supabase.com") else "direct" if host.endswith("supabase.co") else "other"
+    return f"{kind} (port {parts.port or 5432})"
+
+
+def time_round_trips(engine: Engine) -> dict[str, float]:
+    """Milliseconds: a fresh connection (TCP + TLS + auth), SELECT 1 on that connection, and a pooled checkout plus
+    SELECT 1, as a request pays it. Medians of five."""
+    import statistics
+
+    def ms(t0: float) -> float:
+        return (time.perf_counter() - t0) * 1000
+
+    t0 = time.perf_counter()
+    raw = engine.raw_connection()  # at startup the pool is empty, so this is a new connection
+    fresh = ms(t0)
+    warm = []
+    try:
+        for _ in range(5):
+            t0 = time.perf_counter()
+            cur = raw.cursor()
+            cur.execute("SELECT 1")
+            cur.fetchall()
+            cur.close()
+            warm.append(ms(t0))
+        raw.rollback()
+    finally:
+        raw.close()  # back to the pool
+    pooled = []
+    for _ in range(5):
+        t0 = time.perf_counter()
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1")).all()
+        pooled.append(ms(t0))
+    return {"fresh_connect": round(fresh), "select1_warm": round(statistics.median(warm)),
+            "select1_warm_min": round(min(warm)), "pooled_checkout_select1": round(statistics.median(pooled))}
+
+
+def _ping_when_idle(engine: Engine, idle_s: float) -> None:
+    """pool_pre_ping costs one round trip on every checkout. Ping only a connection that sat idle long enough to have
+    been dropped by the pooler or the network; a dead one raises DisconnectionError, so the pool replaces it before
+    the request uses it (same safety as pool_pre_ping, without the cost when the app is busy)."""
+
+    @event.listens_for(engine, "checkin")
+    def _checkin(dbapi_conn, record):
+        record.info["idle_since"] = time.monotonic()
+
+    @event.listens_for(engine, "checkout")
+    def _checkout(dbapi_conn, record, proxy):
+        since = record.info.get("idle_since")
+        if since is None or time.monotonic() - since < idle_s:
+            return
+        try:
+            alive = engine.dialect.do_ping(dbapi_conn)
+        except Exception as e:  # any failure means the connection cannot be trusted
+            raise exc.DisconnectionError() from e
+        if not alive:
+            raise exc.DisconnectionError()
 
 
 def write_begin(engine: Engine):

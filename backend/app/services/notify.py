@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 
@@ -30,6 +31,26 @@ from app.services.store import UnitOfWork
 
 log = logging.getLogger(__name__)
 
+# One worker, so messages leave in the order they were written.
+_sender = ThreadPoolExecutor(max_workers=1, thread_name_prefix="message-send")
+
+
+def _send_soon(ctx: AppContext, message_id: str) -> None:
+    """On the far production database a send is two more transactions (~0.8 s): send after the response instead of
+    making the person who tapped wait. The message is already committed as queued, so nothing is lost if the send
+    fails. SQLite (tests, local runs) sends inline, so a test sees the result at once."""
+    if ctx.engine.dialect.name != "postgresql":
+        dispatch(ctx, message_id)
+        return
+
+    def run() -> None:
+        try:
+            dispatch(ctx, message_id)
+        except Exception:  # the message stays queued/sending for the retry sweep; never lost
+            log.exception("message send failed: %s", message_id)
+
+    _sender.submit(run)
+
 WINDOW = timedelta(hours=24)
 INBOUND_PREFIX = {"openwa": "owa_", "meta": "mwa_"}
 
@@ -39,7 +60,9 @@ def queue(uow: UnitOfWork, ctx: AppContext, *, shop_id: str, to_role: str, kind:
           job_id: str | None = None, event: dict | None = None, template_text: str | None = None) -> str:
     mid = new_id("msg")
     if karigar_id and to_role == "karigar":
-        language = uow.conn.execute(select(karigars.c.language).where(karigars.c.id == karigar_id)).scalar()
+        known = uow.rows.get(("karigar", karigar_id))
+        language = known["language"] if known else uow.conn.execute(
+            select(karigars.c.language).where(karigars.c.id == karigar_id)).scalar()
     else:
         language = uow.conn.execute(select(shops.c.language).where(shops.c.id == shop_id)).scalar()
     uow.conn.execute(insert(messages).values(
@@ -53,7 +76,7 @@ def queue(uow: UnitOfWork, ctx: AppContext, *, shop_id: str, to_role: str, kind:
     if ctx.wake_whatsapp is not None:
         uow.after_commit(ctx.wake_whatsapp)
     else:
-        uow.after_commit(lambda: dispatch(ctx, mid))
+        uow.after_commit(lambda: _send_soon(ctx, mid))
     return mid
 
 
@@ -262,10 +285,12 @@ class Outbox:
 # ------------------------------------------------------------------ composers
 
 
-def _who(conn: Connection, job: dict) -> tuple[dict, dict]:
-    k = conn.execute(select(karigars).where(karigars.c.id == job["karigar_id"])).mappings().first()
-    s = conn.execute(select(shops).where(shops.c.id == job["shop_id"])).mappings().first()
-    return dict(k), dict(s)
+def _who(uow: UnitOfWork, job: dict) -> tuple[dict, dict]:
+    """The job's karigar and shop, read once per transaction (copies, so a caller's change never leaks)."""
+    for table, key, id_ in ((karigars, "karigar", job["karigar_id"]), (shops, "shop", job["shop_id"])):
+        if (key, id_) not in uow.rows:
+            uow.rows[(key, id_)] = dict(uow.conn.execute(select(table).where(table.c.id == id_)).mappings().one())
+    return dict(uow.rows[("karigar", job["karigar_id"])]), dict(uow.rows[("shop", job["shop_id"])])
 
 
 def _demo_suffix(ctx: AppContext, lang: str) -> str:
@@ -273,7 +298,7 @@ def _demo_suffix(ctx: AppContext, lang: str) -> str:
 
 
 def parchi_message(uow: UnitOfWork, ctx: AppContext, state: dict, event: dict, *, variant: str = "issued") -> None:
-    k, shop = _who(uow.conn, state)
+    k, shop = _who(uow, state)
     lang = k["language"]
     gross = sum(i["gross_mg"] for i in state["issues"])
     fine = sum(i["gross_mg"] * i["fineness"] for i in state["issues"]) // 1000
@@ -305,7 +330,7 @@ def _pct(bp: int) -> str:
 
 def karigar_text(uow: UnitOfWork, ctx: AppContext, state: dict, key: str, *, event: dict | None = None,
                  kind: str | None = None, buttons: list[tuple[str, str]] | None = None, **kw) -> None:
-    k, shop = _who(uow.conn, state)
+    k, shop = _who(uow, state)
     lang = k["language"]
     code = receipt_code(event["hash"]) if event else ""
     body = t(lang, key, job_no=state["job_no"], code=code,
@@ -315,7 +340,7 @@ def karigar_text(uow: UnitOfWork, ctx: AppContext, state: dict, key: str, *, eve
 
 
 def settlement_message(uow: UnitOfWork, ctx: AppContext, state: dict, event: dict) -> None:
-    k, _shop = _who(uow.conn, state)
+    k, _shop = _who(uow, state)
     lang = k["language"]
     loss, st = state["loss"], state["settlement"]
     decision = {
@@ -343,7 +368,7 @@ def settlement_message(uow: UnitOfWork, ctx: AppContext, state: dict, event: dic
 
 
 def payment_message(uow: UnitOfWork, ctx: AppContext, state: dict, event: dict) -> None:
-    k, _ = _who(uow.conn, state)
+    k, _ = _who(uow, state)
     lang = k["language"]
     p = state["payments"][-1]
     karigar_text(uow, ctx, state, "payment_receipt", event=event, kind="payment_receipt",
@@ -354,7 +379,7 @@ def payment_message(uow: UnitOfWork, ctx: AppContext, state: dict, event: dict) 
 
 
 def owner_message(uow: UnitOfWork, ctx: AppContext, state: dict, key: str, *, buttons=None, **kw) -> None:
-    k, shop = _who(uow.conn, state)
+    k, shop = _who(uow, state)
     lang = shop["language"]
     body = owner_t(lang, key, karigar=display_name(k, lang), job_no=state["job_no"], **kw)
     if not shop["owner_phone"]:
