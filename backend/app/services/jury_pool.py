@@ -38,6 +38,7 @@ def targets(ctx: AppContext) -> dict[str, int]:
 
 def build(ctx: AppContext, language: str, crew: bool = True) -> dict:
     """Create one fresh synthetic shop with its practice karigar and issued job (no session is touched)."""
+    started = time.perf_counter()
     today = ctx.clock.today()
     # +999 is deliberately non-dialable, matching the existing demo seed policy.
     phone = f"+999{secrets.randbelow(10**9):09d}"
@@ -57,6 +58,7 @@ def build(ctx: AppContext, language: str, crew: bool = True) -> dict:
                          due_date=today + timedelta(days=3), channel="jury_demo")
     if crew:
         _crew(ctx, shop_id, worker["id"], language)
+    log.warning("practice shop built: language=%s crew=%s in %.1f s", language, crew, time.perf_counter() - started)
     return {"shop_id": shop_id, "karigar_id": worker["id"], "job_id": out.job["job_id"], "language": language,
             "receipt": {"code": receipt_code(out.event["hash"]), "seq": out.event["seq"]},
             "day": today.isoformat(), "built": time.time()}

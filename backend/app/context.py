@@ -55,8 +55,20 @@ class AppContext:
             conn.execute(insert(app_settings).values(key=key, value=value))
 
 
+def _log_db_timing(engine: Engine, url: str) -> None:
+    """Startup only: what one database round trip costs from this server (numbers and pooler kind, no secrets)."""
+    from app.db import describe_link, time_round_trips
+
+    try:
+        log.warning("database link: %s; round trips (ms): %s", describe_link(url), time_round_trips(engine))
+    except Exception:  # a diagnostic must never stop the app from starting
+        log.exception("database timing failed")
+
+
 def build_context(settings: Settings, *, engine: Engine | None = None) -> AppContext:
     engine = engine or make_engine(settings.database_url)
+    if engine.dialect.name == "postgresql":
+        _log_db_timing(engine, settings.database_url)
     if settings.app_env in {"prod", "jury"}:
         verify_schema(engine)
     else:

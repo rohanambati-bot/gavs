@@ -26,6 +26,9 @@ from app.services.staff import current_staff
 class UnitOfWork:
     conn: Connection
     _after: list[Callable[[], None]] = field(default_factory=list)
+    # Rows read once per transaction by the message helpers (karigar, shop): each read is a ~90 ms round trip on
+    # production. Lives only as long as this transaction.
+    rows: dict[tuple[str, str], dict] = field(default_factory=dict)
 
     def after_commit(self, fn: Callable[[], None]) -> None:
         self._after.append(fn)
