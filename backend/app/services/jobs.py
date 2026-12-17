@@ -14,7 +14,7 @@ from sqlalchemy import select, update
 from app.context import AppContext
 from app.core.realtime import job_topic, karigar_topic, shop_topic
 from app.core.security import new_id
-from app.db import jobs, karigars, refiner_requests, uploads
+from app.db import jobs, karigars, read_only, refiner_requests, uploads
 from app.domain.job import (
     Actor,
     EventType,
@@ -666,7 +666,7 @@ def karigar_dispute_payment(ctx: AppContext, *, job_id: str, payment_seq: int, t
 def job_by_parchi_token(ctx: AppContext, token: str) -> dict | None:
     if not token or len(token) > 64:
         return None
-    with ctx.engine.connect() as conn:
+    with read_only(ctx.engine) as conn:
         row = conn.execute(select(jobs).join(karigars, karigars.c.id == jobs.c.karigar_id).where(
             jobs.c.parchi_token_hash == token_hash(token), karigars.c.erased_at.is_(None))).mappings().first()
     return dict(row) if row else None
