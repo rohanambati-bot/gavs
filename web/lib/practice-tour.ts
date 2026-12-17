@@ -19,6 +19,10 @@ export type PracticeTour = {
   /** Stage 3, the real call: why the live line could not be used, and when the call was requested. */
   callIssue?: string;
   dialedAt?: number;
+  /** Step 5: the karigar's decision was pending at some point (so a settled job means the judge approved). */
+  sawWorkerPending?: boolean;
+  /** Step 5: the job the tour opened for a second try after an approval. */
+  freshJob?: string;
   settlementStartedAt?: number;
   receipt?: string;
   finished?: boolean;

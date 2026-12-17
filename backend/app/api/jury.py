@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -10,7 +11,7 @@ from pydantic import BaseModel, Field
 from app.api import owner
 from app.api.deps import ApiError, check_origin, enforce_rate_limit, get_ctx, require_demo, set_session, shop_owner
 from app.context import AppContext
-from app.services import jury_pool, views
+from app.services import directory, jobs, jury_pool, views
 from app.services.links import parchi_url, portal_url
 
 router = APIRouter(prefix="/api/demo/jury", dependencies=[Depends(require_demo)])
@@ -95,3 +96,28 @@ def reserve(request: Request, body: JuryStartIn, ctx: AppContext = Depends(get_c
     entry = jury_pool.take_or_build(ctx, body.language)
     return {"reservation": jury_pool.reservation(ctx, entry), "language": body.language,
             "bootstrap": _first_screen(ctx, entry["shop_id"])}
+
+
+@router.post("/fresh-deduction", status_code=201)
+def fresh_deduction(request: Request, shop_id: str = Depends(shop_owner), ctx: AppContext = Depends(get_ctx)):
+    """For the guided tour: a second practice job, returned, with a labour deduction awaiting the karigar.
+
+    A settled record never reopens (that is the ledger's promise), so when the judge approved the first
+    deduction the tour shows a rejection on a new job with the same practice terms.
+    """
+    check_origin(request, ctx)
+    if not shop_id.startswith("shop_jury_"):
+        raise ApiError(403, "practice_only", "Only a practice workspace can create a fresh deduction")
+    enforce_rate_limit(request, "jury_fresh", 6)
+    with ctx.engine.connect() as conn:
+        workers = directory.list_karigars(conn, shop_id)
+    if not workers:
+        raise ApiError(409, "no_karigar", "The practice karigar is missing")
+    today = ctx.clock.today()
+    job_id = jobs.issue_job(ctx, shop_id=shop_id, karigar_id=workers[0]["id"], item="haar", karat=22,
+                            gross_mg=62_400, wastage_bp=800, labour_paise=2_500_000,
+                            due_date=today + timedelta(days=3), channel="jury_demo").job["job_id"]
+    jobs.log_return(ctx, shop_id=shop_id, job_id=job_id, piece_mg=52_310, stones_mg=0, scrap_mg=2_940,
+                    dust_mg=538, karat=None, final=True)
+    jobs.propose_settlement(ctx, shop_id=shop_id, job_id=job_id, option="adjust_pay")
+    return {"job_id": job_id, "parchi_url": parchi_url(ctx.settings, job_id)}

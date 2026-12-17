@@ -6,7 +6,11 @@ type Copy = {
   label: string; next: string; back: string; skip: string; pause: string; resume: string; exit: string; restart: string;
   loading: string; locate: string; resumeHere: string; practiceDraft: string; practiceReturn: string;
   complete: string; partial: string; impact: string; continue: string; evidence: string; simulated: string;
-  blocked: string; blockedBody: string; slowHandoff: string; call: CallCopy;
+  blocked: string; blockedBody: string; slowHandoff: string; call: CallCopy; settle: SettleCopy;
+};
+type SettleCopy = {
+  approvedInstead: string; alreadySettled: string; latestReceipt: string; preparing: string; syncing: string;
+  fresh: string; continueOn: string;
 };
 type CallCopy = {
   pin: string; ringing: string; listen: string; time: string; onTrack: string; objection: string;
@@ -30,6 +34,14 @@ export const TOUR_COPY: Record<Lang, Copy> = {
     continue: "Continue exploring", evidence: "View technical evidence", simulated: "Browser simulation · no live message or carrier call",
     blocked: "One rejection. Settlement blocked.", blockedBody: "The objection is saved and disputed terms cannot be finalized by one party.",
     slowHandoff: "Taking longer than usual, continue",
+    settle: {
+      approvedInstead: "You approved it. In real life, one rejection blocks it. Let's try that.",
+      alreadySettled: "Both sides already approved this settlement, so it can no longer change. Start a fresh deduction to see a rejection, or continue.",
+      latestReceipt: "No objection was recorded, so this checks the record's latest receipt instead.",
+      preparing: "Preparing a fresh deduction on a new practice job…",
+      syncing: "Sending the changes saved on this phone…",
+      fresh: "Start a fresh deduction", continueOn: "Continue",
+    },
     call: {
       pin: "On the call, pick your language (1 English, 2 Hindi, 3 Telugu, 4 Kannada), then enter this PIN:",
       ringing: "Calling you now. Answer your phone.",
@@ -71,6 +83,14 @@ export const TOUR_COPY: Record<Lang, Copy> = {
     blocked: "आपत्ति दर्ज। निपटारा रुका।",
     blockedBody: "आपत्ति सुरक्षित है। कोई एक पक्ष विवादित शर्तें लागू नहीं कर सकता।",
     slowHandoff: "सामान्य से ज़्यादा समय लग रहा है, आगे बढ़ें",
+    settle: {
+      approvedInstead: "आपने मंज़ूर कर दिया। असल में एक असहमति ही इसे रोक देती है। आइए यह आज़माएँ।",
+      alreadySettled: "दोनों पक्ष यह निपटारा मंज़ूर कर चुके हैं, अब यह नहीं बदलेगा। असहमति देखने के लिए नई कटौती शुरू करें, या आगे बढ़ें।",
+      latestReceipt: "कोई आपत्ति दर्ज नहीं हुई, इसलिए रिकॉर्ड की सबसे नई रसीद जाँची जा रही है।",
+      preparing: "नए अभ्यास काम पर नई कटौती तैयार हो रही है…",
+      syncing: "इस फ़ोन पर सहेजे बदलाव भेजे जा रहे हैं…",
+      fresh: "नई कटौती शुरू करें", continueOn: "आगे बढ़ें",
+    },
     call: {
       pin: "कॉल पर अपनी भाषा चुनें (1 English, 2 हिंदी, 3 తెలుగు, 4 ಕನ್ನಡ), फिर यह पिन डालें:",
       ringing: "आपको कॉल जा रही है। फ़ोन उठाइए।",
@@ -112,6 +132,14 @@ export const TOUR_COPY: Record<Lang, Copy> = {
     blocked: "ಆಕ್ಷೇಪ ದಾಖಲು. ಇತ್ಯರ್ಥ ತಡೆ.",
     blockedBody: "ಆಕ್ಷೇಪ ಉಳಿಯುತ್ತದೆ. ಒಬ್ಬರೇ ವಿವಾದಿತ ಷರತ್ತು ಅಂತಿಮಗೊಳಿಸಲಾಗದು.",
     slowHandoff: "ಸಾಮಾನ್ಯಕ್ಕಿಂತ ಹೆಚ್ಚು ಸಮಯ ತೆಗೆದುಕೊಳ್ಳುತ್ತಿದೆ, ಮುಂದುವರಿಯಿರಿ",
+    settle: {
+      approvedInstead: "ನೀವು ಒಪ್ಪಿಗೆ ಕೊಟ್ಟಿರಿ. ನಿಜದಲ್ಲಿ ಒಂದು ಆಕ್ಷೇಪವೇ ಇದನ್ನು ತಡೆಯುತ್ತದೆ. ಅದನ್ನು ಪ್ರಯತ್ನಿಸೋಣ.",
+      alreadySettled: "ಇಬ್ಬರೂ ಈ ಇತ್ಯರ್ಥಕ್ಕೆ ಒಪ್ಪಿದ್ದಾರೆ, ಇನ್ನು ಇದು ಬದಲಾಗದು. ಆಕ್ಷೇಪ ನೋಡಲು ಹೊಸ ಕಡಿತ ಆರಂಭಿಸಿ, ಅಥವಾ ಮುಂದುವರಿಯಿರಿ.",
+      latestReceipt: "ಯಾವ ಆಕ್ಷೇಪವೂ ದಾಖಲಾಗಿಲ್ಲ, ಆದ್ದರಿಂದ ದಾಖಲೆಯ ಇತ್ತೀಚಿನ ರಸೀದಿಯನ್ನು ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ.",
+      preparing: "ಹೊಸ ಅಭ್ಯಾಸ ಕೆಲಸದಲ್ಲಿ ಹೊಸ ಕಡಿತ ಸಿದ್ಧವಾಗುತ್ತಿದೆ…",
+      syncing: "ಈ ಫೋನ್‌ನಲ್ಲಿ ಉಳಿಸಿದ ಬದಲಾವಣೆಗಳನ್ನು ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ…",
+      fresh: "ಹೊಸ ಕಡಿತ ಆರಂಭಿಸಿ", continueOn: "ಮುಂದುವರಿಯಿರಿ",
+    },
     call: {
       pin: "ಕರೆಯಲ್ಲಿ ನಿಮ್ಮ ಭಾಷೆ ಆರಿಸಿ (1 English, 2 हिंदी, 3 తెలుగు, 4 ಕನ್ನಡ), ನಂತರ ಈ ಪಿನ್ ಹಾಕಿ:",
       ringing: "ನಿಮಗೆ ಕರೆ ಬರುತ್ತಿದೆ. ಫೋನ್ ಎತ್ತಿ.",
@@ -153,6 +181,14 @@ export const TOUR_COPY: Record<Lang, Copy> = {
     blocked: "అభ్యంతరం నమోదైంది. పరిష్కారం ఆగింది.",
     blockedBody: "అభ్యంతరం రికార్డులో ఉంటుంది. వివాదాస్పద నిబంధనలను ఒకరు ఒంటరిగా అమలు చేయలేరు.",
     slowHandoff: "సాధారణం కంటే ఎక్కువ సమయం పడుతోంది, కొనసాగించండి",
+    settle: {
+      approvedInstead: "మీరు ఆమోదించారు. నిజంగా ఒక్క తిరస్కరణే దీన్ని ఆపుతుంది. అది ప్రయత్నిద్దాం.",
+      alreadySettled: "ఇద్దరూ ఈ పరిష్కారాన్ని ఆమోదించారు, ఇక ఇది మారదు. తిరస్కరణ చూడడానికి కొత్త కోత ప్రారంభించండి, లేదా కొనసాగించండి.",
+      latestReceipt: "ఏ అభ్యంతరమూ నమోదు కాలేదు, కాబట్టి రికార్డులోని తాజా రసీదును తనిఖీ చేస్తున్నాం.",
+      preparing: "కొత్త అభ్యాస పనిపై కొత్త కోత సిద్ధమవుతోంది…",
+      syncing: "ఈ ఫోన్‌లో దాచిన మార్పులు పంపుతున్నాం…",
+      fresh: "కొత్త కోత ప్రారంభించండి", continueOn: "కొనసాగించండి",
+    },
     call: {
       pin: "కాల్‌లో మీ భాష ఎంచుకోండి (1 English, 2 हिंदी, 3 తెలుగు, 4 ಕನ್ನಡ), తర్వాత ఈ పిన్ ఇవ్వండి:",
       ringing: "మీకు కాల్ వస్తోంది. ఫోన్ ఎత్తండి.",

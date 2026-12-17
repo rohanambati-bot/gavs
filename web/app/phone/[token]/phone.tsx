@@ -7,7 +7,7 @@ import useSWR from "swr";
 import { CallScreen } from "@/components/karigar/call-screen";
 import { type AiHandoff, KeypadCall } from "@/components/karigar/keypad-call";
 import { WaThread } from "@/components/karigar/wa-thread";
-import { api, errorText, fetcher } from "@/lib/api";
+import { api, errorText, fetcher, directStream } from "@/lib/api";
 import { LANGS, LANG_NAMES, type Lang } from "@/lib/format";
 import { translate, useT } from "@/lib/i18n";
 import { useLive } from "@/lib/live";
@@ -75,7 +75,7 @@ export function PhoneScreen() {
   const ring = candidate && !done.has(candidate.call_id) ? candidate : null;
   const finish = (id: string) => setDone((d) => new Set(d).add(id));
 
-  const connected = useLive(`/api/stream/k/${token}`, (m) => {
+  const connected = useLive(directStream(`/api/stream/k/${token}`), (m) => {
     if (m.kind === "call_ringing" && m.call_id && m.token) {
       setPushed({ call_id: m.call_id, token: m.token, purpose: m.purpose ?? "manual" });
     } else if (m.kind === "call_ended" && m.call_id) {

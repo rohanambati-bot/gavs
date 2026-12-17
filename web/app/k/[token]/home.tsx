@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CopyButton, DemoRibbon, Money, Skeleton, Weight } from "@/components/ui/primitives";
 import { QR } from "@/components/ui/qr";
 import { StatusPill } from "@/components/ui/status";
-import { api, errorText, fetcher } from "@/lib/api";
+import { api, errorText, fetcher, directStream } from "@/lib/api";
 import { fmtDate, fmtDateTime, itemName, type Lang } from "@/lib/format";
 import { usePreferLang, useT } from "@/lib/i18n";
 import { useLive } from "@/lib/live";
@@ -70,7 +70,7 @@ function Portal({ token }: { token: string }) {
   const combined = useSWR(portals.length ? [shopsPath, portals] as const : null,
     ([path, selected]) => api<Home>(path, { body: { portals: selected } }));
   usePreferLang(data?.karigar.language);
-  useLive(`/api/stream/k/${token}`, () => { void mutate(); if (portals.length) void combined.mutate(); });
+  useLive(directStream(`/api/stream/k/${token}`), () => { void mutate(); if (portals.length) void combined.mutate(); });
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [call, setCall] = useState<{ id: string; token: string; opening: CallTurns } | null>(null);

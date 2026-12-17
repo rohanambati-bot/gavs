@@ -103,7 +103,7 @@ test("guided tour, every step (call step skipped), then the job page", async ({ 
   await page.locator('[data-tour="return-form"] button[type="submit"]').click();
   const settlement = page.locator('[data-tour="settlement-owner"]:visible');
   await settlement.getByRole("button", { name: "Approve and send to karigar", exact: true }).click();
-  await page.getByLabel("Karigar’s four-digit PIN").fill("2468");
+  await page.getByLabel("Karigar’s four-digit PIN").filter({ visible: true }).fill("2468");
   await page.getByRole("button", { name: "Disagree", exact: true }).click();
   await page.getByRole("textbox", { name: "What is wrong?" }).fill("Please check the dust before reducing my pay.");
   await page.getByRole("button", { name: "Send", exact: true }).click();
