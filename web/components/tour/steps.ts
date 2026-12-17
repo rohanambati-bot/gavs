@@ -11,6 +11,8 @@ export type TourLine = {
 /** Stage 3: the real AI call. dial -> ringing -> live -> approve; fallback when the live line cannot be used. */
 export type CallPhase = "dial" | "ringing" | "live" | "approve" | "approved" | "nothing" | "fallback";
 // A retry can work after these; the others last the day (cap, balance) or need the owner (line off, test mode).
+/** Steps 5–6 when the judge did not reject: approved instead, already settled, or no objection receipt. */
+export type SettlePhase = "approvedInstead" | "alreadySettled" | "latestReceipt";
 export const RETRY_ISSUES = new Set(["failed", "not_answered", "rate_limited", "balance_unavailable"]);
 
 export function callStep(tour: PracticeTour, line: TourLine | undefined, callJob: JobDetail | undefined) {
@@ -41,6 +43,11 @@ export function describeStep(tour: PracticeTour, job: JobDetail | undefined, pat
   const receipt = job?.timeline.find(e => e.seq === settlement?.dispute?.seq)?.receipt_code;
   const validJob = Boolean(job && id === job.id && id !== tour.practice.job_id && job.karigar.id === tour.practice.karigar_id);
   const awaitingWorker = Boolean(settlement?.approvals.owner && !settlement.approvals.karigar && !settlement.dispute);
+  const settled = job?.status === "settled" || job?.status === "paid";
+  // Step 6 checks the objection's receipt; without an objection, the record's latest receipt instead.
+  const latest = job?.timeline.reduce<{ seq: number; code?: string | null } | undefined>(
+    (best, e) => e.receipt_code && (!best || e.seq > best.seq) ? { seq: e.seq, code: e.receipt_code } : best, undefined)?.code;
+  const checkCode = receipt ?? latest ?? undefined;
   switch (tour.stage) {
     case 0: return { path: "/", anchor: "gold-book", ready: true };
     case 1: return { path: pathname === "/jobs/new" ? pathname : "/", anchor: pathname === "/jobs/new" ? "practice-draft" : "create-parchi", ready: validJob, auto: true };
@@ -53,11 +60,15 @@ export function describeStep(tour: PracticeTour, job: JobDetail | undefined, pat
           anchor: pathname === returnPath ? "practice-return" : "begin-return", ready: false };
       }
       if (disputed) return { path: record, anchor: "settlement-blocked", ready: true };
+      // Both sides approved: a settled record never reopens, so the tour offers a fresh deduction to reject.
+      if (settled) return { path: record, anchor: "transaction-history", ready: false,
+        phase: (tour.sawWorkerPending && !tour.freshJob ? "approvedInstead" : "alreadySettled") as SettlePhase };
       return { path: awaitingWorker ? parchi : record, anchor: awaitingWorker ? "worker-settlement" : "settlement-owner", ready: false };
     }
-    case 5: return { path: receipt ? `/check?prefill=${encodeURIComponent(receipt)}` : record,
-      anchor: receipt ? tour.receipt === receipt ? "receipt-result" : "receipt-check" : "transaction-history",
-      ready: Boolean(receipt && tour.receipt === receipt) };
+    case 5: return { path: checkCode ? `/check?prefill=${encodeURIComponent(checkCode)}` : record,
+      anchor: checkCode ? tour.receipt === checkCode ? "receipt-result" : "receipt-check" : "transaction-history",
+      ready: Boolean(checkCode && tour.receipt === checkCode),
+      ...(checkCode && !receipt ? { phase: "latestReceipt" as SettlePhase } : {}) };
     default: return { path: record, anchor: "owner-record", ready: false };
   }
 }

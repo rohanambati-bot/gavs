@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import useSWR, { useSWRConfig } from "swr";
 import { api, errorText, fetcher } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
+import { flush, useOutbox } from "@/lib/offline";
 import { useT } from "@/lib/i18n";
 import { startPracticeTour, updatePracticeTour, type Practice, type PracticeTour } from "@/lib/practice-tour";
 import type { JobDetail } from "@/lib/types";
@@ -44,6 +45,10 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
   const [checkingRestart, setCheckingRestart] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [slowHandoff, setSlowHandoff] = useState<number>();
+  const [freshBusy, setFreshBusy] = useState(false);
+  // Changes saved on this phone during a dropped connection are sent first; no step is judged before they arrive.
+  const queued = useOutbox();
+  const syncing = queued.length > 0;
   const heading = useRef<HTMLHeadingElement>(null);
   const lastRoute = useRef("");
   const isDemo = me?.demo === true && me.shop_id === tour.practice.shop_id;
@@ -62,7 +67,8 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
     { refreshInterval: value => value?.status === "in_progress" || !value ? 2000 : 0 });
   const { data: callJob, mutate: refreshCallJob } = useSWR<JobDetail>(
     callId && line?.job_id ? `/api/jobs/${line.job_id}` : null, fetcher, { refreshInterval: 2000 });
-  const step = describeStep(tour, job, pathname, line, callJob);
+  const described = describeStep(tour, job, pathname, line, callJob);
+  const step = syncing ? { ...described, ready: false } : described;
   const pathMatches = pathname === step.path.split("?")[0];
   const missingJob = tour.stage > 1 && tour.stage !== 3 && !job; // the call step works on the call's own job
   const openingWorker = tour.stage === 4 && step.anchor === "worker-settlement";
@@ -74,6 +80,23 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
   const waitingForWorker = tour.stage === 4 && !step.ready && (!openingWorker || !pathMatches || !area);
   const handoffStartedAt = waitingForWorker ? tour.settlementStartedAt : undefined;
   const showHandoffRecovery = handoffStartedAt !== undefined && slowHandoff === handoffStartedAt;
+
+  async function freshDeduction() {
+    if (freshBusy) return;
+    setFreshBusy(true);
+    setFailure(null);
+    try {
+      const fresh = await api<{ job_id: string }>("/api/demo/jury/fresh-deduction", { body: {} });
+      updatePracticeTour(current => current.stage !== 4 ? current : {
+        ...current, job: fresh.job_id, freshJob: fresh.job_id, sawWorkerPending: false, settlementStartedAt: Date.now(),
+      });
+      lastRoute.current = "";
+    } catch (e) {
+      setFailure(errorText(e));
+    } finally {
+      setFreshBusy(false);
+    }
+  }
 
   function move(next: number, record: boolean) {
     updatePracticeTour(current => current.stage !== tour.stage || current.mode !== "active" ? current : {
@@ -135,6 +158,31 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
       ? { ...current, callIssue: "not_answered" } : current), Math.max(0, tour.dialedAt + RING_LIMIT_MS - Date.now()));
     return () => window.clearTimeout(timer);
   }, [calling, tour.dialedAt, tour.callIssue, line?.status]);
+
+  useEffect(() => {
+    // Seeing the karigar's decision pending means a later "settled" was the judge approving it.
+    if (active && tour.stage === 4 && described.anchor === "worker-settlement" && !tour.sawWorkerPending) {
+      updatePracticeTour(current => current.stage === 4 ? { ...current, sawWorkerPending: true } : current);
+    }
+  }, [active, tour.stage, described.anchor, tour.sawWorkerPending]);
+
+  const settlePhase = "phase" in described ? described.phase : undefined;
+  useEffect(() => {
+    // The judge approved instead of rejecting: open a fresh deduction to reject, once, automatically.
+    if (!active || settlePhase !== "approvedInstead") return;
+    const timer = window.setTimeout(() => void freshDeduction(), 1200); // long enough to read why
+    return () => window.clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- freshDeduction guards itself
+  }, [active, settlePhase]);
+
+  useEffect(() => {
+    // A dropped connection never fires "offline"; keep sending the saved changes while the tour waits on them.
+    if (!active || !syncing) return;
+    const timer = window.setInterval(() => void flush().then(r => {
+      if (r.sent || r.failed.length) void mutate(k => typeof k === "string" && k.startsWith("/api/"));
+    }), 4000);
+    return () => window.clearInterval(timer);
+  }, [active, syncing, mutate]);
 
   useEffect(() => { if (callFeed) void refreshCallJob(); }, [callFeed?.live_feed?.length, callFeed?.status, callFeed, refreshCallJob]);
 
@@ -232,7 +280,10 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
     : phase === "approve" ? words.call.approve : phase === "approved" ? words.call.approved
     : phase === "nothing" ? words.call.nothing : undefined;
   const showPin = (phase === "ringing" || phase === "live") && line?.pin && !callFeed?.live_feed?.length;
-  const prompt = blocked ? words.blockedBody : !pathMatches || missingJob ? words.loading : callPrompt ?? instructions;
+  const settleWords = phase === "approvedInstead" ? words.settle.approvedInstead
+    : phase === "alreadySettled" ? words.settle.alreadySettled : phase === "latestReceipt" ? words.settle.latestReceipt : undefined;
+  const prompt = syncing ? words.settle.syncing : blocked ? words.blockedBody
+    : freshBusy ? words.settle.preparing : settleWords ?? (!pathMatches || missingJob ? words.loading : callPrompt ?? instructions);
   const retry = phase === "fallback" && issue && RETRY_ISSUES.has(issue);
   return createPortal(<div className="tour-layer" data-testid="product-tour" data-stage={tour.stage + 1} data-path-ready={pathMatches}>
     {area && <div className="tour-spotlight" aria-hidden style={{ left: area.x, top: area.y, width: area.width, height: area.height }} />}
@@ -263,10 +314,15 @@ export function ImmersiveTour({ tour }: { tour: PracticeTour }) {
           void refreshLine();
         }}>{words.call.tryAgain}</button>}
         <button type="button" onClick={() => move(tour.stage + 1, false)}>{phase === "fallback" ? words.call.skipStep : words.skip}</button>
+        {phase === "alreadySettled" && !freshBusy && <>
+          <button type="button" className="tour-primary" onClick={() => void freshDeduction()}>{words.settle.fresh}</button>
+          <button type="button" onClick={() => move(tour.stage + 1, false)}>{words.settle.continueOn}</button>
+        </>}
         {showHandoffRecovery && (
           <button type="button" onClick={() => {
+            // Always moves forward: open the karigar's view, or go on to the next step.
             if (openingWorker) window.location.assign(step.path);
-            else void refreshJob();
+            else move(tour.stage + 1, false);
           }}>{words.slowHandoff}</button>
         )}
         {!showHandoffRecovery && (jobError || !area || !pathMatches) && (

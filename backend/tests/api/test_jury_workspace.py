@@ -288,3 +288,14 @@ def test_large_json_responses_are_gzipped(anon):
     entry = anon.post("/api/demo/jury/enter", json={"language": "en"})
     job = anon.get(f"/api/jobs/{entry.json()['job_id']}", headers={"Accept-Encoding": "gzip"})
     assert job.headers.get("content-encoding") == "gzip"
+
+
+def test_fresh_deduction_gives_the_tour_a_new_job_awaiting_the_karigar(anon, owner):
+    anon.post("/api/demo/jury/enter", json={"language": "en"})
+    fresh = anon.post("/api/demo/jury/fresh-deduction")
+    assert fresh.status_code == 201
+    job = anon.get(f"/api/jobs/{fresh.json()['job_id']}").json()
+    st = job["state"]["settlement"]
+    assert st["option"] == "adjust_pay" and st["adjust_paise"] < 0
+    assert st["approvals"]["owner"] and not st["approvals"]["karigar"] and st["dispute"] is None
+    assert owner.post("/api/demo/jury/fresh-deduction").json()["error"]["code"] == "practice_only"

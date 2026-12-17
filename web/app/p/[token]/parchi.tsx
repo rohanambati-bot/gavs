@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
 import { Card, DemoRibbon, Money, ReceiptCode, Skeleton, Weight } from "@/components/ui/primitives";
 import { Sheet } from "@/components/ui/sheet";
-import { api, errorText } from "@/lib/api";
+import { api, errorText, directStream } from "@/lib/api";
 import { fmtDate, fmtDateTime, formatMg, formatPaise } from "@/lib/format";
 import { usePreferLang, useT } from "@/lib/i18n";
 import { useLive } from "@/lib/live";
@@ -79,7 +79,7 @@ export function ParchiScreen() {
     { refreshInterval: current => guided && !current?.settlement?.owner_approved ? 2500 : 0 },
   );
   usePreferLang(data?.karigar.language);
-  useLive(`/api/stream/p/${token}`, () => mutate());
+  useLive(directStream(`/api/stream/p/${token}`), () => mutate());
   const [busy, setBusy] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [dispute, setDispute] = useState<{ kind: "parchi" | "settlement"; seq: number } | null>(null);
@@ -102,7 +102,7 @@ export function ParchiScreen() {
     setBusy(key);
     setProblem(null);
     try {
-      const r = await api<{ result: string; parchi: ParchiView }>(path, { body });
+      const r = await api<{ result: string; parchi: ParchiView }>(path, { body, retry: true });
       mutate(r.parchi, { revalidate: false });
       if (r.result === "already_confirmed") setFlash(w.already);
       else if (["stale_version", "stale_proposal"].includes(r.result)) setProblem(w.stale);
@@ -193,13 +193,16 @@ export function ParchiScreen() {
                 {guided && data.practice_workspace === tour.practice.shop_id &&
                   <p className="text-sm text-muted">{w.practicePin} {tour.practice.pin_hint}</p>}
                 <div className="grid grid-cols-2 gap-2">
-                <Button size="lg" variant="ok" disabled={!pinReady} loading={busy === "settle"} onClick={async () => {
+                {/* In the guided step the point is the karigar's veto: Disagree leads, Approve steps back. */}
+                <Button size="lg" variant={guided ? "ghost" : "ok"} disabled={!pinReady} loading={busy === "settle"} onClick={async () => {
                   await act("settle", `/api/p/${token}/settlement`, { approve: true, proposal_seq: s.seq, pin: settlementPin }, w.settled);
                   setSettlementPin("");
                 }}>
                   {w.approve}
                 </Button>
-                <Button size="lg" variant="secondary" disabled={!pinReady} onClick={() => setDispute({ kind: "settlement", seq: s.seq })}>{w.disagree}</Button>
+                <Button size="lg" variant={guided ? "primary" : "secondary"} disabled={!pinReady} data-tour="worker-reject"
+                  className={guided ? "order-first ring-2 ring-gold ring-offset-2" : ""}
+                  onClick={() => setDispute({ kind: "settlement", seq: s.seq })}>{w.disagree}</Button>
                 </div>
               </div>
             ) : s.karigar_approved && s.owner_approved ? (

@@ -17,6 +17,8 @@ type Options = {
   form?: FormData;
   signal?: AbortSignal;
   headers?: Record<string, string>;
+  /** The server treats a repeat as a no-op (e.g. the karigar's confirm, approve or dispute). */
+  retry?: boolean;
 };
 
 export async function api<T = unknown>(path: string, opts: Options = {}): Promise<T> {
@@ -32,7 +34,7 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
   let res: Response;
   // A dropped HTTP/2 connection fails every request on it; the next request opens a new one. Retry once
   // where repeating is harmless: reads, and writes the server deduplicates by Idempotency-Key.
-  const repeatable = init.method === "GET" || Object.keys(headers).some(h => h.toLowerCase() === "idempotency-key");
+  const repeatable = init.method === "GET" || opts.retry || Object.keys(headers).some(h => h.toLowerCase() === "idempotency-key");
   for (let attempt = 0; ; attempt++) {
     try {
       res = await fetch(path, { ...init, credentials: "same-origin", cache: "no-store" });
@@ -79,4 +81,14 @@ export function keypadSocketUrl(path: string) {
   const url = new URL(path, process.env.NEXT_PUBLIC_API_ORIGIN || window.location.origin);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.href;
+}
+
+/**
+ * Token-scoped live streams (parchi, karigar home) open straight to the API origin, like the owner's ticketed
+ * stream. A long proxied stream shared the web origin's HTTP/2 connection; when that connection died every
+ * request on it failed ("Can't reach the server").
+ */
+export function directStream(path: string) {
+  const origin = process.env.NEXT_PUBLIC_API_ORIGIN?.replace(/\/$/, "");
+  return origin ? origin + path : path;
 }
