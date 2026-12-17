@@ -306,6 +306,20 @@ def karigar_summary(ctx: AppContext, conn: Connection, k: dict) -> dict[str, Any
     }
 
 
+def owner_job_detail(ctx: AppContext, conn: Connection, shop_id: str, job_id: str) -> dict[str, Any] | None:
+    """What GET /api/jobs/{id} returns; also pushed on the owner's live stream. None when the job is not this shop's."""
+    if conn.dialect.name == "postgresql":
+        return postgres_job_detail(ctx, conn, shop_id, job_id)
+    row = conn.execute(select(jobs).where(jobs.c.id == job_id, jobs.c.shop_id == shop_id)).mappings().first()
+    if row is None:
+        return None
+    out = job_detail(ctx, conn, dict(row))
+    from app.services import gst, refiner
+
+    challan = gst.job_challan(ctx, conn, shop_id, out["state"])
+    return {**out, "refiner": refiner.for_job(ctx, job_id, conn, out["state"]), "challan": challan}
+
+
 def today_view(ctx: AppContext, conn: Connection, shop_id: str) -> dict[str, Any]:
     today = ctx.clock.today()
     month_start = today.replace(day=1)

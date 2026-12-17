@@ -56,6 +56,8 @@ export function useRequireLogin() {
  */
 const streamTicket = () => api<{ url: string }>("/api/stream/ticket").then((t) => t.url);
 
+const lastSeq = (job?: JobDetail) => Math.max(0, ...(job?.timeline ?? []).map((e) => e.seq));
+
 export function useOwnerLive(enabled: boolean) {
   const { mutate } = useSWRConfig();
   const connected = useLive(enabled ? "/api/stream" : null, (m) => {
@@ -63,7 +65,12 @@ export function useOwnerLive(enabled: boolean) {
       void mutate(key => Array.isArray(key) && key[0] === "/api/demo/phone-line");
       return;
     }
-    mutate((key) => typeof key === "string" && (
+    // The job came with the message: show it now, without another trip through the proxy.
+    const pushed = m.job && m.job_id ? `/api/jobs/${m.job_id}` : null;
+    // Two quick changes can publish out of order: never let an older snapshot replace a newer one.
+    if (pushed) void mutate(pushed, (cur?: JobDetail) => lastSeq(m.job as JobDetail) >= lastSeq(cur) ? m.job as JobDetail : cur,
+      { revalidate: false });
+    mutate((key) => typeof key === "string" && key !== pushed && (
       key === "/api/today" || key.startsWith("/api/agent/desk") || key.startsWith("/api/jobs") || key.startsWith("/api/karigars") ||
       key === "/api/sim/owner" || (m.job_id ? key.includes(m.job_id) : false) ||
       (key.startsWith("/api/calls/") && m.kind === "call")

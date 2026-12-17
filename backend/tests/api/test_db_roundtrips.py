@@ -55,3 +55,36 @@ def test_a_karigar_dispute_stays_within_its_round_trip_budget(app_ctx):
     jobs.karigar_dispute(app_ctx, job_id=shop["job_id"], version_seq=None, text="wrong weight", channel="parchi_link")
     # The command's own transaction (what the karigar waits for on production; message sends happen after it).
     assert commits and commits[0] <= 9, statements[:commits[0]]
+
+
+def test_the_owner_live_message_carries_the_job_and_karigar_streams_never_do(app_ctx, owner):
+    from app.core.realtime import job_topic, karigar_topic, shop_topic
+    from app.services import jobs, jury_pool
+
+    app_ctx.settings.pin_pepper = "p" * 40
+    shop = jury_pool.build(app_ctx, "en", crew=False)
+    sent: list[tuple[str, dict]] = []
+    app_ctx.hub.listening = lambda topic: topic == shop_topic(shop["shop_id"])  # an owner screen is open
+    app_ctx.hub.publish = lambda topic, msg: sent.append((topic, msg))
+    jobs.karigar_dispute(app_ctx, job_id=shop["job_id"], version_seq=None, text="wrong weight", channel="parchi_link")
+    events = [(topic, m) for topic, m in sent if m.get("kind") == "event"]
+    pushed = next(m for topic, m in events if topic == shop_topic(shop["shop_id"]))["job"]
+    assert pushed["state"]["status"] == "disputed" and pushed["id"] == shop["job_id"]
+    assert "wrong weight" in str(pushed)
+    karigar_side = [m for topic, m in sent if topic in (job_topic(shop["job_id"]), karigar_topic(shop["karigar_id"]))]
+    assert karigar_side and all("job" not in m for m in karigar_side)  # parchi and home streams: bare notice only
+
+
+def test_no_snapshot_is_read_when_no_owner_is_listening(app_ctx):
+    from app.services import jobs, jury_pool, views
+
+    app_ctx.settings.pin_pepper = "p" * 40
+    shop = jury_pool.build(app_ctx, "en", crew=False)
+    calls = []
+    original = views.owner_job_detail
+    views.owner_job_detail = lambda *a, **k: calls.append(1) or original(*a, **k)
+    try:
+        jobs.karigar_dispute(app_ctx, job_id=shop["job_id"], version_seq=None, text="x", channel="parchi_link")
+    finally:
+        views.owner_job_detail = original
+    assert calls == []
