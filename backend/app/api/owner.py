@@ -44,7 +44,7 @@ from app.api.schemas import (
 )
 from app.context import AppContext
 from app.core.security import new_id, verify_passcode
-from app.db import calls, jobs, read_only, staff_accounts, uploads, write_begin
+from app.db import calls, read_only, staff_accounts, uploads, write_begin
 from app.domain.units import UnitError, grams_to_mg, rupees_to_paise
 from app.integrations import lyzr_dictation
 from app.integrations.gemini import LLMUnavailable
@@ -59,21 +59,10 @@ router = APIRouter(prefix="/api")
 
 def _detail(ctx: AppContext, shop_id: str, job_id: str, connection=None) -> dict:
     with (nullcontext(connection) if connection is not None else read_only(ctx.engine)) as conn:
-        if conn.dialect.name == "postgresql":
-            result = views.postgres_job_detail(ctx, conn, shop_id, job_id)
-            if result is None:
-                raise ApiError(404, "no_job", "job not found")
-            return result
-        row = conn.execute(select(jobs).where(jobs.c.id == job_id, jobs.c.shop_id == shop_id)).mappings().first()
-        if row is None:
-            raise ApiError(404, "no_job", "job not found")
-        out = views.job_detail(ctx, conn, dict(row))
-        from app.services import gst
-
-        challan = gst.job_challan(ctx, conn, shop_id, out["state"])
-        from app.services import refiner
-
-        return {**out, "refiner": refiner.for_job(ctx, job_id, conn, out["state"]), "challan": challan}
+        result = views.owner_job_detail(ctx, conn, shop_id, job_id)
+    if result is None:
+        raise ApiError(404, "no_job", "job not found")
+    return result
 
 
 # ----------------------------------------------------------------------- auth

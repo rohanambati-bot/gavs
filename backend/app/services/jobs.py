@@ -56,11 +56,30 @@ def _published(uow: UnitOfWork, ctx: AppContext, state: dict, event: dict) -> No
            "status": state["status"], "karigar_id": state["karigar_id"]}
 
     def _go():
-        ctx.hub.publish(shop_topic(state["shop_id"]), msg)
         ctx.hub.publish(job_topic(state["job_id"]), msg)
         ctx.hub.publish(karigar_topic(state["karigar_id"]), msg)
+        ctx.hub.publish(shop_topic(state["shop_id"]), _with_job(ctx, state, msg))
 
     uow.after_commit(_go)
+
+
+def _with_job(ctx: AppContext, state: dict, msg: dict) -> dict:
+    """The owner's live message carries the job exactly as GET /api/jobs/{id} returns it, so the owner's screen
+    updates without another trip through the web proxy (~0.5 s on production). Only when someone is listening on the
+    shop's own topic; the karigar's streams (job and karigar topics) only ever get the bare notice."""
+    if not ctx.hub.listening(shop_topic(state["shop_id"])):
+        return msg
+    from fastapi.encoders import jsonable_encoder
+
+    from app.services import views
+
+    try:
+        with read_only(ctx.engine) as conn:
+            detail = views.owner_job_detail(ctx, conn, state["shop_id"], state["job_id"])
+    except Exception:  # the bare notice still makes the owner's screen refetch
+        log.exception("live job snapshot failed")
+        return msg
+    return {**msg, "job": jsonable_encoder(detail)} if detail else msg
 
 
 def _record(uow: UnitOfWork, ctx: AppContext, job_id: str, etype: EventType, payload: dict, actor: Actor,

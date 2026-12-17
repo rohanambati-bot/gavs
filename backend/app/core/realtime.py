@@ -45,6 +45,10 @@ class Hub:
             with self._lock:
                 self._subs.discard(sub)
 
+    def listening(self, topic: str) -> bool:
+        with self._lock:
+            return any(topic in s.topics for s in self._subs)
+
     @property
     def subscriber_count(self) -> int:
         with self._lock:

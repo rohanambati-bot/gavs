@@ -7,6 +7,8 @@ export type LiveMessage = {
   topic: string;
   kind: string;
   job_id?: string;
+  /** The owner's stream only: the job as GET /api/jobs/{id} returns it, after this change. */
+  job?: unknown;
   call_id?: string;
   type?: string;
   status?: string;
@@ -53,8 +55,8 @@ export function useLive(url: string | null, onMessage: (m: LiveMessage) => void,
       seen = Date.now();
       try {
         const msg = JSON.parse(ev.data) as LiveMessage;
-        if (["call_ringing", "call_ended", "call", "language"].includes(msg.kind)) {
-          handler.current(msg); // a ringing phone must not wait
+        if (["call_ringing", "call_ended", "call", "language"].includes(msg.kind) || msg.job) {
+          handler.current(msg); // a ringing phone must not wait; nor a change that already carries the new job
           return;
         }
         pending.push(msg);
