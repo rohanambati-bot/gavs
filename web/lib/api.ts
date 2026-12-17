@@ -30,10 +30,19 @@ export async function api<T = unknown>(path: string, opts: Options = {}): Promis
   }
   if (Object.keys(headers).length) init.headers = headers;
   let res: Response;
-  try {
-    res = await fetch(path, { ...init, credentials: "same-origin", cache: "no-store" });
-  } catch {
-    throw new ApiError(0, "offline", "Can't reach the server. Check the connection and try again.");
+  // A dropped HTTP/2 connection fails every request on it; the next request opens a new one. Retry once
+  // where repeating is harmless: reads, and writes the server deduplicates by Idempotency-Key.
+  const repeatable = init.method === "GET" || Object.keys(headers).some(h => h.toLowerCase() === "idempotency-key");
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetch(path, { ...init, credentials: "same-origin", cache: "no-store" });
+      break;
+    } catch {
+      if (opts.signal?.aborted || !repeatable || attempt > 0) {
+        throw new ApiError(0, "offline", "Can't reach the server. Check the connection and try again.");
+      }
+      await new Promise(resolve => setTimeout(resolve, 400));
+    }
   }
   const type = res.headers.get("content-type") ?? "";
   if (!res.ok) {

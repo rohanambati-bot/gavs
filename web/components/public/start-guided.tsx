@@ -13,8 +13,9 @@ import { ServerWaking } from "./server-waking";
 import { SUBMISSION_COPY } from "@/lib/submission-copy";
 
 type Mode = "guided" | "explore";
-type Entered = Practice & { bootstrap?: { me: unknown; today: unknown } };
-type Held = { reservation: string; language: string } | null;
+type Bootstrap = { me: unknown; today: unknown };
+type Entered = Practice & { bootstrap?: Bootstrap };
+type Held = { reservation: string; language: string; bootstrap?: Bootstrap } | null;
 
 /** The welcome page sets a fresh workspace aside while the visitor reads; only a click grants its session. */
 export function StartGuidedExperience({ allowExplore = false }: { allowExplore?: boolean }) {
@@ -34,6 +35,7 @@ export function StartGuidedExperience({ allowExplore = false }: { allowExplore?:
     if (!allowExplore) return;
     router.prefetch("/");
     void reserve(lang);
+    void import("@/components/tour/tour"); // the guide's code, ready before the click
   // eslint-disable-next-line react-hooks/exhaustive-deps -- reserve once, in the language shown first
   }, [allowExplore]);
   async function start(mode: Mode) {
@@ -50,7 +52,8 @@ export function StartGuidedExperience({ allowExplore = false }: { allowExplore?:
       const reservation = held?.language === lang ? held.reservation : undefined;
       const practice = await api<Entered>("/api/demo/jury/enter", { body: { language: lang, reservation }, signal });
       if (!practice.shop_id || !practice.job_id) throw new Error("Invalid demo session");
-      const { bootstrap, ...session } = practice;
+      const { bootstrap: fresh, ...session } = practice;
+      const bootstrap = fresh ?? (reservation ? held?.bootstrap : undefined);
       try { sessionStorage.setItem("hgh-jury-session", JSON.stringify(session)); } catch { /* The demo session cookie still works. */ }
       writeStored("hgh-welcome-seen", "1");
       writeStored("hgh-tour-pending", "");

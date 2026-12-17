@@ -59,6 +59,7 @@ def _start_workspace(request: Request, response: Response, body: JuryStartIn | N
     """
     language = body.language if body else "en"
     entry = jury_pool.redeem(ctx, body.reservation if body else None, language)
+    redeemed = entry is not None  # its first screen went to the browser with the reservation
     if entry is None:  # a reservation was built under the rate limit already
         enforce_rate_limit(request, "jury_start", ctx.settings.jury_start_per_minute)
         _checks(request, ctx)
@@ -67,17 +68,21 @@ def _start_workspace(request: Request, response: Response, body: JuryStartIn | N
     portal = portal_url(ctx.settings, worker)
     set_session(response, ctx, shop_id)
     response.headers["Cache-Control"] = "no-store"
-    with ctx.engine.connect() as conn:
-        today = views.today_view(ctx, conn, shop_id)
     return {
         "demo": True, "shop_id": shop_id, "karigar_id": worker, "job_id": job_id,
         "parchi_url": parchi_url(ctx.settings, job_id), "portal_url": portal,
         "phone_url": portal.replace("/k/", "/phone/", 1),
         "receipt": entry["receipt"],
         "pin_hint": "2468",
-        # The dashboard's first screen, so it renders without another round trip.
-        "bootstrap": {"me": owner.me(shop_id=shop_id, ctx=ctx), "today": today},
+        **({} if redeemed else {"bootstrap": _first_screen(ctx, shop_id)}),
     }
+
+
+def _first_screen(ctx: AppContext, shop_id: str) -> dict:
+    """The dashboard's first screen, so it renders without another round trip."""
+    with ctx.engine.connect() as conn:
+        today = views.today_view(ctx, conn, shop_id)
+    return {"me": owner.me(shop_id=shop_id, ctx=ctx), "today": today}
 
 
 @router.post("/reserve", status_code=201)
@@ -88,4 +93,5 @@ def reserve(request: Request, body: JuryStartIn, ctx: AppContext = Depends(get_c
     enforce_rate_limit(request, "jury_start", ctx.settings.jury_start_per_minute)
     _checks(request, ctx)
     entry = jury_pool.take_or_build(ctx, body.language)
-    return {"reservation": jury_pool.reservation(ctx, entry), "language": body.language}
+    return {"reservation": jury_pool.reservation(ctx, entry), "language": body.language,
+            "bootstrap": _first_screen(ctx, entry["shop_id"])}

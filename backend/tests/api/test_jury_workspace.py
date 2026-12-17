@@ -255,7 +255,8 @@ def test_reservation_switches_no_session_and_is_redeemed_once(anon, app_ctx, dem
     token = reserved.json()["reservation"]
     entry = anon.post("/api/demo/jury/enter", json={"language": "en", "reservation": token}).json()
     assert anon.get("/api/auth/me").json()["shop_id"] == entry["shop_id"]
-    boot = entry["bootstrap"]
+    assert "bootstrap" not in entry  # the reservation already carried the first screen
+    boot = reserved.json()["bootstrap"]
     assert boot["me"]["shop_id"] == entry["shop_id"] and boot["today"] == anon.get("/api/today").json()
     # A second tab with the same token gets its own workspace, never the first visitor's.
     with Client(anon.app, base_url=str(anon.base_url)) as other:
@@ -264,7 +265,8 @@ def test_reservation_switches_no_session_and_is_redeemed_once(anon, app_ctx, dem
     # A token for another language, or a forged one, is ignored the same way.
     forged = token[:-2] + ("AA" if not token.endswith("AA") else "BB")
     for body in ({"language": "te", "reservation": token}, {"language": "en", "reservation": forged}):
-        assert anon.post("/api/demo/jury/enter", json=body).json()["shop_id"] not in (entry["shop_id"],)
+        fresh = anon.post("/api/demo/jury/enter", json=body).json()
+        assert fresh["shop_id"] != entry["shop_id"] and fresh["bootstrap"]["me"]["shop_id"] == fresh["shop_id"]
 
 
 def test_pool_hands_out_prebuilt_workspaces_once_and_drops_stale_ones(app_ctx, monkeypatch):
