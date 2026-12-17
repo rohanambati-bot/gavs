@@ -159,12 +159,14 @@ def test_demo_worker_portals_do_not_link_matching_phones_across_workspaces(clien
     first = _sign_in(client)
     second = _sign_in(anon)
     with write_begin(app_ctx.engine) as conn:
-        first_worker = conn.execute(select(karigars.c.id, karigars.c.phone)
-                                    .where(karigars.c.shop_id == first)).one()
-        second_worker = conn.scalar(select(karigars.c.id).where(karigars.c.shop_id == second))
+        first_worker = conn.execute(select(karigars.c.id, karigars.c.phone).where(
+            karigars.c.shop_id == first, karigars.c.name.like("Ramesh%"))).one()
+        second_worker = conn.scalar(select(karigars.c.id).where(karigars.c.shop_id == second,
+                                                                karigars.c.name.like("Ramesh%")))
         conn.execute(update(karigars).where(karigars.c.id == second_worker).values(phone=first_worker.phone))
-    for browser in (client, anon):
-        own_job = browser.get("/api/jobs").json()[0]["id"]
+    for browser, worker in ((client, first_worker.id), (anon, second_worker)):
+        own_job = next(j["id"] for j in browser.get("/api/jobs").json()
+                       if j["karigar"]["id"] == worker and j["status"] == "issued")
         commands.karigar_confirm(app_ctx, job_id=own_job, version_seq=None, channel="jury_test")
     for browser, worker in ((client, first_worker.id), (anon, second_worker)):
         code = portal_token(app_ctx.settings, worker)
@@ -299,3 +301,30 @@ def test_fresh_deduction_gives_the_tour_a_new_job_awaiting_the_karigar(anon, own
     assert st["option"] == "adjust_pay" and st["adjust_paise"] < 0
     assert st["approvals"]["owner"] and not st["approvals"]["karigar"] and st["dispute"] is None
     assert owner.post("/api/demo/jury/fresh-deduction").json()["error"]["code"] == "practice_only"
+
+
+def test_karigar_home_carries_rate_and_versions_and_he_can_ask_for_more_days(client, app_ctx):
+    from datetime import date, timedelta
+
+    from app.services.links import portal_token
+
+    shop = _sign_in(client)
+    with app_ctx.engine.connect() as conn:
+        ramesh = conn.scalar(select(karigars.c.id).where(karigars.c.shop_id == shop, karigars.c.name.like("Ramesh%")))
+        crew = conn.scalar(select(func.count()).select_from(karigars).where(karigars.c.shop_id == shop))
+    assert crew == 4
+    home = client.get(f"/api/k/{portal_token(app_ctx.settings, ramesh)}").json()
+    assert home["rate"]["source"].startswith("Demo fixture") and home["rate"]["karat"] == 22
+    open_job = next(j for j in home["jobs"] if j["status"] == "issued")
+    assert {j["status"] for j in home["jobs"]} >= {"issued", "paid"}  # active and past work
+    origin = {"Origin": "http://testserver"}
+    asked = client.post(f"/api/p/{open_job['parchi_token']}/more-days", json={"days": 2, "reason": "stones late"},
+                        headers=origin)
+    assert asked.status_code == 200, asked.text
+    pending = [p for p in client.get(f"/api/jobs/{open_job['id']}").json()["state"]["due_proposals"]
+               if p["status"] == "pending"]
+    assert [p["new_date"] for p in pending] == [(date.fromisoformat(open_job["due_date"]) + timedelta(days=2)).isoformat()]
+    assert client.post(f"/api/p/{open_job['parchi_token']}/more-days", json={"days": 0}, headers=origin).status_code == 422
+    done = client.post(f"/api/p/{open_job['parchi_token']}/confirm", json={"version_seq": open_job["version_seq"]},
+                       headers=origin)
+    assert done.status_code == 200

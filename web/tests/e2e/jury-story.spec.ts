@@ -119,13 +119,14 @@ test("guided AI draft stays unissued until human review and creates a second act
   await expect(story.getByRole("button", { name: "Next stage" })).toBeDisabled();
   await owner.getByRole("button", { name: "Or type it", exact: true }).click();
   await owner.getByRole("textbox", { name: "Or type it", exact: true }).fill("Ramesh ko 10 gram 22 carat haar diya, 8% wastage, 5 tareekh tak");
+  const jobsBefore = (await (await page.request.get("/api/jobs")).json()).length; // the practice shop has several karigars and jobs
   const parsed = page.waitForResponse((r) => r.url().endsWith("/api/voice/parse-job") && r.request().method() === "POST");
   await owner.getByRole("button", { name: "Fill the form", exact: true }).click();
   expect((await parsed).ok()).toBeTruthy();
   await expect(owner.locator("#weight")).toHaveValue("10");
   await expect(owner.locator('[data-jury-parsed="true"]')).toBeVisible();
   await expect(story.getByRole("button", { name: "Next stage" })).toBeDisabled();
-  expect((await (await page.request.get("/api/jobs")).json()).length).toBe(1);
+  expect((await (await page.request.get("/api/jobs")).json()).length).toBe(jobsBefore); // the draft is not issued
   // Review and correct the human-controlled fields before issuing the separate demonstration draft.
   await owner.locator("#karigar").selectOption(session.karigar_id);
   await owner.locator("#labour").fill("1000");
@@ -136,8 +137,8 @@ test("guided AI draft stays unissued until human review and creates a second act
   await expect(owner.locator('[data-jury="owner-record"]')).toBeVisible();
   await expect(story.getByRole("button", { name: "Next stage" })).toBeEnabled();
   const jobs = await (await page.request.get("/api/jobs")).json();
-  expect(jobs).toHaveLength(2);
+  expect(jobs).toHaveLength(jobsBefore + 1);
   expect(jobs.find((j: { id: string }) => j.id === session.job_id).issued_mg).toBe(62400);
-  expect(jobs.find((j: { id: string }) => j.id !== session.job_id).issued_mg).toBe(10000);
+  expect(jobs[0].issued_mg).toBe(10000); // the newest job is the reviewed draft
   expect(draftLookups).toEqual([]);
 });

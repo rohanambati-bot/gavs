@@ -33,8 +33,8 @@ export function useDesk(jobId?: string) {
   return useSWR<AgentDesk>(jobId ? `/api/agent/desk?job_id=${jobId}` : "/api/agent/desk", fetcher, opts);
 }
 
-export function useKarigars() {
-  return useSWR<KarigarSummary[]>("/api/karigars", fetcher, opts);
+export function useKarigars(enabled = true) {
+  return useSWR<KarigarSummary[]>(enabled ? "/api/karigars" : null, fetcher, opts);
 }
 
 /** Send the owner to the login screen when the session is missing or expired. */

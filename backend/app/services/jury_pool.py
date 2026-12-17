@@ -7,17 +7,19 @@ used by exactly one visitor: `take` pops it under a row lock, and a reservation 
 
 from __future__ import annotations
 
+import copy
+import dataclasses
 import logging
 import secrets
 import threading
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import select, text, update
 
 from app.context import AppContext
 from app.core.security import new_id, sign, unsign
-from app.db import app_settings, write_begin
+from app.db import app_settings, messages, write_begin
 from app.domain.units import receipt_code
 from app.services import directory, jobs, pin
 
@@ -53,9 +55,64 @@ def build(ctx: AppContext, language: str) -> dict:
     out = jobs.issue_job(ctx, shop_id=shop_id, karigar_id=worker["id"], item="haar", karat=22,
                          gross_mg=62_400, wastage_bp=800, labour_paise=2_500_000,
                          due_date=today + timedelta(days=3), channel="jury_demo")
+    _crew(ctx, shop_id, worker["id"], language)
     return {"shop_id": shop_id, "karigar_id": worker["id"], "job_id": out.job["job_id"], "language": language,
             "receipt": {"code": receipt_code(out.event["hash"]), "seq": out.event["seq"]},
             "day": today.isoformat(), "built": time.time()}
+
+
+CREW = (("Salim · jury practice", "Salim"), ("Bapi · jury practice", "Bapi"), ("Dilip · jury practice", "Dilip"))
+
+
+def _crew(ctx: AppContext, shop_id: str, ramesh: str, language: str) -> None:
+    """Three more karigars in mixed states and Ramesh's past work, so both homes show a real shop.
+    Added after the practice job, so the tour's job, karigar and receipt are unchanged."""
+    from app.seed import _past_job, clock_at
+
+    # A private clock: the pool builds in a background thread and must not move the shared one under live requests.
+    own = dataclasses.replace(ctx, clock=copy.copy(ctx.clock))
+    today = own.clock.today()
+    with write_begin(own.engine) as conn:
+        directory.set_rate(conn, own.clock, shop_id=shop_id, day=(today - timedelta(days=60)).isoformat(), karat=22,
+                           paise_per_g=1_190_000, source="Demo fixture · not a live quote")
+        salim, bapi, dilip = (directory.create_karigar(conn, own.clock, own.settings, shop_id=shop_id, name=name,
+                                                       phone=f"+999{secrets.randbelow(10**9):09d}", language=language,
+                                                       calls_consent=True, data_consent=True)["id"]
+                              for name, _ in CREW)
+    for kid in (salim, bapi, dilip):
+        pin.set_pin(own, kid, "2468", call_ref="jury-practice")
+
+    def at(days: int, hour: int) -> datetime:
+        return datetime.combine(today + timedelta(days=days), datetime.min.time()).replace(hour=hour)
+
+    # Ramesh: two earlier jobs, settled and paid (his past work). Salim: one settled but unpaid, one open.
+    past = [
+        _past_job(own, karigar_id=ramesh, issued=at(-40, 11), item="chain", gross_g="24.600", wastage=6,
+                  labour="7200", due_days=8, back_days=7, piece_g="22.950", scrap_g="0.140", dust_g="0.080",
+                  shop_id=shop_id),
+        _past_job(own, karigar_id=ramesh, issued=at(-20, 11), item="kangan", gross_g="38.200", wastage=7,
+                  labour="11500", due_days=10, back_days=10, piece_g="34.980", scrap_g="0.420", dust_g="0.180",
+                  shop_id=shop_id),
+    ]
+    _past_job(own, karigar_id=salim, issued=at(-12, 12), item="kangan", gross_g="40.000", wastage=7, labour="12000",
+              due_days=7, back_days=6, piece_g="36.880", scrap_g="0.310", dust_g="0.120", paid=False, shop_id=shop_id)
+    with clock_at(own, at(-2, 16)):
+        o = jobs.issue_job(own, shop_id=shop_id, karigar_id=salim, item="payal", karat=22, gross_mg=28_500,
+                           wastage_bp=700, labour_paise=850_000, due_date=today + timedelta(days=5))
+        jobs.karigar_confirm(own, job_id=o.job["job_id"], version_seq=None, channel="whatsapp")
+    # Finished work keeps its chat history but not its old reply buttons: the tour's chat must offer one "Correct".
+    with write_begin(own.engine) as conn:
+        conn.execute(update(messages).where(messages.c.job_id.in_(past)).values(buttons=None))
+    # Bapi: issued this morning, not confirmed yet.
+    with clock_at(own, at(0, 9)):
+        jobs.issue_job(own, shop_id=shop_id, karigar_id=bapi, item="chain", karat=22, gross_mg=18_250,
+                       wastage_bp=600, labour_paise=520_000, due_date=today + timedelta(days=10))
+    # Dilip: one due today, one two days overdue, both confirmed.
+    for days_ago, item, gross, due_in in ((6, "chain", 22_400, 0), (9, "kangan", 30_000, -2)):
+        with clock_at(own, at(-days_ago, 15)):
+            o = jobs.issue_job(own, shop_id=shop_id, karigar_id=dilip, item=item, karat=22, gross_mg=gross,
+                               wastage_bp=700, labour_paise=700_000, due_date=today + timedelta(days=due_in))
+            jobs.karigar_confirm(own, job_id=o.job["job_id"], version_seq=None, channel="whatsapp")
 
 
 def _box(conn):

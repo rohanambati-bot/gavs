@@ -8,6 +8,7 @@ import { AskCard } from "@/components/owner/ask-card";
 import { DateChangeCard } from "@/components/owner/date-change";
 import { JuryEntry } from "@/components/owner/jury-entry";
 import { JobRow } from "@/components/owner/job-row";
+import { KarigarsOut, NeedsYou } from "@/components/owner/needs-you";
 import { PhoneLine } from "@/components/owner/phone-line";
 import { Button } from "@/components/ui/button";
 import { Card, Empty, Money, SectionTitle, Skeleton, Weight } from "@/components/ui/primitives";
@@ -78,6 +79,8 @@ export function TodayScreen() {
         </Link>
       </div>
 
+      <NeedsYou data={data} lang={lang} />
+
       {data.date_changes.length > 0 && (
         <section>
           <SectionTitle count={data.date_changes.length}>{t("today.date_changes")}</SectionTitle>
@@ -97,6 +100,8 @@ export function TodayScreen() {
         <Group title={t("today.due_soon")} jobs={dueSoon} today={data.today} empty={t("today.nothing")} />
         <Group title={t("today.awaiting_settlement")} jobs={data.awaiting_settlement} today={data.today} empty={t("today.nothing")} />
       </div>
+
+      <KarigarsOut lang={lang} />
 
       <section>
         <SectionTitle count={data.open_jobs.length}
