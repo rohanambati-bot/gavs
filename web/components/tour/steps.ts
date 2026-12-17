@@ -47,7 +47,8 @@ export function describeStep(tour: PracticeTour, job: JobDetail | undefined, pat
   // Step 6 checks the objection's receipt; without an objection, the record's latest receipt instead.
   const latest = job?.timeline.reduce<{ seq: number; code?: string | null } | undefined>(
     (best, e) => e.receipt_code && (!best || e.seq > best.seq) ? { seq: e.seq, code: e.receipt_code } : best, undefined)?.code;
-  const checkCode = receipt ?? latest ?? undefined;
+  // With an objection, wait for its own receipt (the job can lag a moment behind the dispute); never bounce to another.
+  const checkCode = settlement?.dispute ? receipt ?? undefined : latest ?? undefined;
   switch (tour.stage) {
     case 0: return { path: "/", anchor: "gold-book", ready: true };
     case 1: return { path: pathname === "/jobs/new" ? pathname : "/", anchor: pathname === "/jobs/new" ? "practice-draft" : "create-parchi", ready: validJob, auto: true };
