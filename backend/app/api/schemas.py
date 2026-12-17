@@ -252,6 +252,11 @@ class DisputeIn(Strict):
     audio_id: str | None = Field(default=None, max_length=40)
 
 
+class MoreDaysIn(Strict):
+    days: int = Field(ge=1, le=30)
+    reason: str = Field(default="", max_length=300)
+
+
 class ConfirmIn(Strict):
     version_seq: int | None = None
 

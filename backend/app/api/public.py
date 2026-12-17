@@ -22,6 +22,7 @@ from app.api.deps import ApiError, get_ctx, limit, session_payload
 from app.api.schemas import (
     ConfirmIn,
     DisputeIn,
+    MoreDaysIn,
     PaymentConfirmIn,
     PaymentDisputeIn,
     PortalLinksIn,
@@ -72,6 +73,20 @@ def parchi_get(token: str, request: Request, ctx: AppContext = Depends(get_ctx))
 def parchi_confirm(token: str, body: ConfirmIn, ctx: AppContext = Depends(get_ctx)):
     job = _job(ctx, token)
     out = cmd.karigar_confirm(ctx, job_id=job["id"], version_seq=body.version_seq, channel="parchi_link")
+    return {"result": out.result, "parchi": _parchi(ctx, job["id"])}
+
+
+@router.post("/p/{token}/more-days", dependencies=PUBLIC_LIMIT)
+def parchi_more_days(token: str, body: MoreDaysIn, ctx: AppContext = Depends(get_ctx)):
+    """The karigar asks for more time; the owner approves or declines it on his side."""
+    from datetime import date, timedelta
+
+    from app.domain.job import Actor
+
+    job = _job(ctx, token)
+    new_date = date.fromisoformat(job["state"]["due_date"]) + timedelta(days=body.days)
+    out = cmd.propose_due_date(ctx, job_id=job["id"], new_date=max(new_date, ctx.clock.today()), reason=body.reason,
+                               actor=Actor.KARIGAR, channel="parchi_link")
     return {"result": out.result, "parchi": _parchi(ctx, job["id"])}
 
 
@@ -175,16 +190,23 @@ def _portal(ctx: AppContext, k: dict, allowed_ids: set[str] | None) -> dict:
         shop = directory.get_shop(conn, k["shop_id"])
         states = [r.state for r in conn.execute(select(jobs.c.state).where(jobs.c.karigar_id == k["id"]))]
         dues = views.karigar_dues(conn, k["id"])
+        rates = directory.latest_rates(conn, k["shop_id"], ctx.clock.today().isoformat())
+        rate = next((r for r in rates if r["karat"] == 22), None)
     from app.services.links import parchi_token
 
     today = ctx.clock.today()
     return {
-        "karigar": {"name": directory.display_name(k), "name_local": k["name_local"], "language": k["language"],
+        "karigar": {"id": k["id"], "name": directory.display_name(k), "name_local": k["name_local"],
+                    "language": k["language"],
                     "calls_consent": bool(k["calls_consent_at"])},
         "shop": {"name": shop["name"], "name_local": shop["name_local"]},
-        "jobs": sorted(({**views.job_card(s, k, today), "parchi_token": parchi_token(ctx.settings, s["job_id"])}
+        "jobs": sorted(({**views.job_card(s, k, today), "parchi_token": parchi_token(ctx.settings, s["job_id"]),
+                         "version_seq": s["version_seq"]}
                         for s in states), key=lambda c: c["job_no"], reverse=True),
         "dues": dues,
+        # The shop's own reference rate for the day: a figure the owner entered, never a live market quote.
+        "rate": {"karat": 22, "paise_per_g": rate["paise_per_g"], "date": rate["date"], "source": rate["source"]}
+        if rate else None,
         "shares": records.list_shares(ctx, k["id"]),
         "other_shops": _other_shops(ctx, k, today, allowed_ids),
         "keypad_number": ctx.settings.plivo_number if ctx.settings.telephony_provider == "plivo" else None,

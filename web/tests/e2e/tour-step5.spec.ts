@@ -73,15 +73,13 @@ test("a judge who approves at step 5 is offered the rejection on a fresh deducti
 test("a connection drop in step 5 is retried, and saved changes are sent before the step moves on", async ({ page }) => {
   const { guide, id } = await toCallStep(page);
   await skipCall(guide);
-  let drops = 0;
-  await page.route(`**/api/jobs/${id}/returns`, async route => {
-    if (drops < 4) { drops++; return route.abort("internetdisconnected"); } // the send, its retry and the guided retry
-    return route.continue();
-  });
+  let offline = true; // every send fails until the waiting state has been checked
+  await page.route(`**/api/jobs/${id}/returns`, route => offline ? route.abort("internetdisconnected") : route.continue());
   await startReturn(page);
   await expect(page.getByText("Return saved on this phone").first()).toBeVisible({ timeout: 20_000 });
   await expect(guide).toContainText("Sending the changes saved on this phone…");
   await expect(guide.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+  offline = false;
   // The outbox keeps trying while connected; once it lands, the step continues with the settlement.
   await expect(guide).not.toContainText("Sending the changes saved", { timeout: 20_000 });
   await expect.poll(async () => ((await (await page.request.get(`/api/jobs/${id}`)).json()) as JobDetail).state.returns.length)

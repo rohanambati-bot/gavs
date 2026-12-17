@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleSwitch } from "@/components/role-switch";
 import { BookOpenCheck, ChevronDown, Clock3, FlaskConical, Home, Layers, Plus, Settings, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -157,6 +158,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
             <HeaderTools compact />
           </div>
         </header>
+        {demo && <RoleSwitch current="owner" />}
         <OfflineBanner />
         <main className="mx-auto w-full max-w-6xl px-4 pb-32 pt-5 sm:px-6 md:pb-12 md:pt-8">
           {demo && <DemoClockChip />}

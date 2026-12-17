@@ -6,7 +6,9 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { CallScreen } from "@/components/karigar/call-screen";
+import { ActiveJobs, DeadlineStrip, PastWork, RateCard, type PortalJob, type PortalRate } from "@/components/karigar/karigar-dashboard";
 import { PublicHeader } from "@/components/karigar/public-header";
+import { RoleSwitch } from "@/components/role-switch";
 import { Button } from "@/components/ui/button";
 import { Card, CopyButton, DemoRibbon, Money, Skeleton, Weight } from "@/components/ui/primitives";
 import { QR } from "@/components/ui/qr";
@@ -20,10 +22,11 @@ import type { CallTurns, Dues, JobCard } from "@/lib/types";
 const phoneLine = process.env.NEXT_PUBLIC_LYZR_HELPLINE_NUMBER ?? "";
 
 type Home = {
-  karigar: { name: string; name_local: string | null; language: Lang; calls_consent: boolean };
+  karigar: { id: string; name: string; name_local: string | null; language: Lang; calls_consent: boolean };
   shop: { name: string; name_local: string | null };
-  jobs: (JobCard & { parchi_token: string })[];
+  jobs: PortalJob[];
   dues: Dues;
+  rate?: PortalRate;
   /** His work with other jewellers, linked by his verified number. Each shop still sees only its own jobs. */
   other_shops?: { shop: { name: string; name_local: string | null }; jobs: (JobCard & { parchi_token: string })[]; dues: Dues }[];
   shares: { id: string; created_at: string; expires_at: string; active: boolean }[];
@@ -133,6 +136,7 @@ function Portal({ token }: { token: string }) {
   return (
     <div className="min-h-dvh pb-16" lang={lang}>
       <PublicHeader title={shop} sub="Har Gram Hisab" />
+      {data.demo && <RoleSwitch current="karigar" karigarId={data.karigar.id} />}
       <main className="mx-auto max-w-2xl space-y-5 px-4 pt-6">
         {data.demo && <DemoRibbon label={{ en: "Demo · simulated data", hi: "डेमो · नकली डेटा", kn: "ಡೆಮೊ · ನಕಲಿ ಡೇಟಾ", te: "డెమో · నకిలీ డేటా" }[lang]} />}
         <h1 className="font-display text-3xl font-semibold">{w.hello}, {name} {lang === "hi" ? "जी" : ""} 🙏</h1>
@@ -160,10 +164,11 @@ function Portal({ token }: { token: string }) {
           </button>
         )}
 
-        <section>
-          <h2 className="mb-2 font-display text-xl font-semibold">{w.jobs}{others.length ? ` · ${shop}` : ""}</h2>
-          <JobLinks jobs={data.jobs} lang={lang} />
-        </section>
+        {others.length > 0 && <h2 className="font-display text-xl font-semibold">{w.jobs} · {shop}</h2>}
+        <ActiveJobs jobs={data.jobs} lang={lang} onChange={() => { void mutate(); }} />
+        <DeadlineStrip jobs={data.jobs} lang={lang} />
+        <RateCard rate={data.rate ?? null} lang={lang} />
+        <PastWork jobs={data.jobs} lang={lang} />
 
         {!data.demo && (
           <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void addShop(); }}>

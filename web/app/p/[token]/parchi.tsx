@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { PublicHeader } from "@/components/karigar/public-header";
+import { RoleSwitch } from "@/components/role-switch";
 import { LossCard } from "@/components/parchi/loss-card";
 import { TermChanges } from "@/components/parchi/term-changes";
 import { ParchiSlip } from "@/components/parchi/slip";
@@ -119,6 +120,8 @@ export function ParchiScreen() {
   return (
     <div className="min-h-dvh pb-16" lang={lang}>
       <PublicHeader title={shop} sub={`${w.title} · #${data.job.job_no}`} />
+      {/* Not during the guided tour: its steps move between the two sides themselves. */}
+      {data.demo && tour?.mode !== "active" && <RoleSwitch current="karigar" />}
       <main data-jury="worker-record" className="mx-auto max-w-2xl space-y-5 px-4 pt-5">
         <h1 className="sr-only">{w.title} · #{data.job.job_no} · {shop}</h1>
         {data.demo && <div className="flex justify-center"><DemoRibbon label={{ en: "Demo · simulated data", hi: "डेमो · नकली डेटा", kn: "ಡೆಮೊ · ನಕಲಿ ಡೇಟಾ", te: "డెమో · నకిలీ డేటా" }[lang]} /></div>}
