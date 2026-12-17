@@ -32,7 +32,7 @@ from app.api.schemas import (
 )
 from app.context import AppContext
 from app.core.security import new_id
-from app.db import calls, jobs, uploads, write_begin
+from app.db import calls, jobs, read_only, uploads, write_begin
 from app.integrations.sarvam import SpeechUnavailable
 from app.integrations.storage import UploadRejected
 from app.services import directory, ledger, pin, records, views
@@ -51,7 +51,7 @@ def _job(ctx: AppContext, token: str) -> dict:
 
 
 def _parchi(ctx: AppContext, job_id: str) -> dict:
-    with ctx.engine.connect() as conn:
+    with read_only(ctx.engine) as conn:
         row = conn.execute(select(jobs).where(jobs.c.id == job_id)).mappings().one()
         return views.parchi_view(ctx, conn, dict(row))
 

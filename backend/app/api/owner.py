@@ -44,7 +44,7 @@ from app.api.schemas import (
 )
 from app.context import AppContext
 from app.core.security import new_id, verify_passcode
-from app.db import calls, jobs, staff_accounts, uploads, write_begin
+from app.db import calls, jobs, read_only, staff_accounts, uploads, write_begin
 from app.domain.units import UnitError, grams_to_mg, rupees_to_paise
 from app.integrations import lyzr_dictation
 from app.integrations.gemini import LLMUnavailable
@@ -58,7 +58,7 @@ router = APIRouter(prefix="/api")
 
 
 def _detail(ctx: AppContext, shop_id: str, job_id: str, connection=None) -> dict:
-    with (nullcontext(connection) if connection is not None else ctx.engine.connect()) as conn:
+    with (nullcontext(connection) if connection is not None else read_only(ctx.engine)) as conn:
         if conn.dialect.name == "postgresql":
             result = views.postgres_job_detail(ctx, conn, shop_id, job_id)
             if result is None:
@@ -168,7 +168,7 @@ def itc04(fy: int, half: str = "all", shop_id: str = Depends(owner_shop), ctx: A
 
 @router.get("/today")
 def today(shop_id: str = Depends(owner_shop), ctx: AppContext = Depends(get_ctx)):
-    with ctx.engine.connect() as conn:
+    with read_only(ctx.engine) as conn:
         return views.today_view(ctx, conn, shop_id)
 
 

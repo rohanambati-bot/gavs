@@ -51,6 +51,11 @@ def _send_soon(ctx: AppContext, message_id: str) -> None:
 
     _sender.submit(run)
 
+
+def wait_for_sends(timeout: float = 10.0) -> None:
+    """Return once every send queued so far has run (one worker, so a no-op job finishes last)."""
+    _sender.submit(lambda: None).result(timeout)
+
 WINDOW = timedelta(hours=24)
 INBOUND_PREFIX = {"openwa": "owa_", "meta": "mwa_"}
 

@@ -32,7 +32,11 @@ def test_full_lifecycle(seeded, shop_id, ramesh):
     job_id = out.job["job_id"]
     assert out.job["status"] == Status.ISSUED
 
-    # The parchi reached his WhatsApp, with buttons and the receipt code of the issue event.
+    # The parchi reached his WhatsApp, with buttons and the receipt code of the issue event (on Postgres the send runs
+    # just after the command, off the request).
+    from app.services.notify import wait_for_sends
+
+    wait_for_sends()
     parchi = karigar_messages(ctx, ramesh)[-1]
     assert parchi["kind"] == "parchi_issued" and parchi["status"] == "sent"
     assert "62.400 g" in parchi["body"] and "57.158 g" in parchi["body"]
