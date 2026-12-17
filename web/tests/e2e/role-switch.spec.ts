@@ -35,7 +35,7 @@ test("owner and karigar homes show the same shop, and each side's change reaches
   await expect(visible(worker, "karigar-rate")).toContainText("Demo fixture");
   await expect(visible(worker, "karigar-rate")).toContainText("Not a live market price");
   await expect(visible(worker, "deadline-calendar").locator("li")).toHaveCount(14);
-  await expect(visible(worker, "karigar-past-work").getByRole("link")).toHaveCount(2);
+  await expect(visible(worker, "karigar-past-work").getByRole("link")).toHaveCount(1);
   const job = visible(worker, "karigar-job").first();
   await expect(job).toContainText("22K");
 
