@@ -15,7 +15,7 @@ function watch(page: Page) {
   const errors: string[] = [];
   page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
   page.on("pageerror", e => errors.push(String(e)));
-  page.on("requestfailed", r => console.log("FAILED", r.method(), r.url().slice(0, 120), r.failure()?.errorText));
+  page.on("requestfailed", r => r.failure()?.errorText !== "net::ERR_ABORTED" && console.log("FAILED", r.method(), r.url().slice(0, 120), r.failure()?.errorText));
   return errors;
 }
 async function noStuckSpinner(page: Page) {
@@ -39,10 +39,13 @@ async function hydrated(page: Page) {
 
 async function openWelcome(page: Page, label: string) {
   const t = performance.now();
+  // Clicks are timed after the background reservation, as for a visitor who reads for a few seconds.
+  const reserved = page.waitForResponse(r => r.url().endsWith("/api/demo/jury/reserve"), { timeout: 20_000 }).catch(() => null);
   await page.goto("/welcome");
   await expect(page.getByRole("button", { name: "Start guided experience" })).toBeEnabled();
   await hydrated(page);
   record(`welcome ready (${label})`, since(t));
+  await reserved;
 }
 
 test("speed: welcome, demo shop and tour start, cold then warm", async ({ page }) => {
