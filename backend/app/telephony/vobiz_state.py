@@ -122,7 +122,7 @@ def duplicate(ctx, box: dict, shop: str, attempt: str, number: str, language: st
 def reserve(ctx, shop: str, worker: str, number: str, language: str, attempt: str, ident: str) -> tuple[dict, bool]:
     if row := duplicate(ctx, read(ctx), shop, attempt, number, language):
         return row, False
-    if not number_allowed(ctx.settings.vobiz_dial_allowlist, number):
+    if not number_allowed(ctx.settings.vobiz_test_allowlist, number):
         raise LineUnavailable("test_number")
     if reason := budget_reason(ctx):
         raise LineUnavailable(reason)

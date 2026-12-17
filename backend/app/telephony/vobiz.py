@@ -126,7 +126,7 @@ class VobizProvider:
 
     def place_call(self, ctx, *, call_id: str, to_phone: str) -> str:
         s = ctx.settings
-        if not s.vobiz_live_enabled or not number_allowed(s.vobiz_dial_allowlist, to_phone):
+        if not s.vobiz_live_enabled or not number_allowed(s.vobiz_test_allowlist, to_phone):
             raise VobizError("The callback number is not eligible")
         base = s.public_api_url.rstrip("/") + PREFIX
         query = urlencode({"call_id": call_id, "k": s.vobiz_webhook_token, "sig": digest(ctx, "callback", call_id)})

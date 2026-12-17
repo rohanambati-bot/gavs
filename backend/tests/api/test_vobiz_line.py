@@ -201,7 +201,7 @@ def test_call_submissions_are_limited_by_workspace_and_source_ip(client, carrier
 
 def test_dial_allowlist_accepts_equivalent_input_and_blocks_other_numbers(client, app_ctx, carrier):
     practice(client)
-    app_ctx.settings.vobiz_dial_allowlist = "(+91) 90000.00011"
+    app_ctx.settings.vobiz_test_allowlist = "(+91) 90000.00011"
     assert submission(client, OTHER).json()["error"]["code"] == "test_number"
     assert submission(client).status_code == 200
     assert len(carrier["outbound"]) == 1
@@ -450,3 +450,12 @@ def test_balance_counts_promo_credit_that_vobiz_spends_first():
     http = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(200, json=body)))
     ctx = SimpleNamespace(settings=SimpleNamespace(vobiz_auth_id="a", vobiz_auth_token="t"))
     assert VobizProvider(http).available_balance(ctx) == Decimal("45.00")  # ₹5 paid alone would block calls
+
+
+def test_the_retired_dial_allowlist_variable_no_longer_restricts_dialing(monkeypatch):
+    from app.config import Settings
+
+    monkeypatch.setenv("VOBIZ_DIAL_ALLOWLIST", "+919000000011")
+    assert Settings(_env_file=None).vobiz_test_allowlist == ""  # public; VOBIZ_TEST_ALLOWLIST is the new switch
+    monkeypatch.setenv("VOBIZ_TEST_ALLOWLIST", "+919000000011")
+    assert Settings(_env_file=None).vobiz_test_allowlist == "+919000000011"

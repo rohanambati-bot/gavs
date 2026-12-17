@@ -106,6 +106,8 @@ def build_context(settings: Settings, *, engine: Engine | None = None) -> AppCon
         carrier_gemini = GeminiClient(carrier, meter=RequestMeter(engine, carrier))
         log.warning("carrier call brains: gemini=%s lyzr=%s call_brain=%s", carrier_gemini.enabled,
                     carrier_lyzr.ready("call"), carrier.call_brain)  # booleans only: never a key
+        listed = len([n for n in settings.vobiz_test_allowlist.split(",") if n.strip()])
+        log.warning("live dialing: %s", f"test allowlist ({listed} numbers)" if listed else "public")  # count only
         ctx.carrier_ctx = replace(
             ctx, settings=carrier, carrier_voice=True, sarvam=SarvamClient(carrier, meter=CharMeter(engine, carrier)),
             lyzr=carrier_lyzr, gemini=carrier_gemini, ai=AI(carrier_lyzr, carrier_gemini),

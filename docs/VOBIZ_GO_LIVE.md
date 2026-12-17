@@ -19,7 +19,7 @@ Keep the existing database, HTTPS origins, and production secrets. Enter carrier
 | `VOBIZ_SARVAM_API_KEY` | Carrier-only speech recognition and synthesis |
 | `PUBLIC_API_URL` | `https://har-gram-hisab-api.onrender.com` |
 | `PUBLIC_WEB_URL`, `CORS_ORIGINS`, `PIN_PEPPER`, `SECRET_KEY` | Retain the existing production values |
-| `VOBIZ_DIAL_ALLOWLIST` | Comma-separated approved test handsets. Leave set until public dialing is approved. |
+| `VOBIZ_TEST_ALLOWLIST` | Optional comma-separated handsets for a test period. Unset = public dialing (caps still apply). Replaced `VOBIZ_DIAL_ALLOWLIST`, which is now ignored. |
 | `VOBIZ_CALLS_PER_NUMBER_PER_DAY` | `1` |
 | `VOBIZ_CALLS_PER_DAY` | `15`, or lower |
 | `VOBIZ_MIN_BALANCE_RUPEES` | `10`, or higher. An unreadable INR balance blocks dialing. |
